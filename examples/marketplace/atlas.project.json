@@ -2,7 +2,7 @@
   "format": "atlas-project/1",
   "product": "Market",
   "layers": {
-    "analysis": ["domain.atlas", "scenarios.atlas"],
+    "analysis": ["domain.atlas", "requirements.atlas", "scenarios.atlas"],
     "code": ["implementation.atlas"],
     "tests": ["tests.atlas"]
   }

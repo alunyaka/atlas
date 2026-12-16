@@ -1,3 +1,8 @@
+import { overviewLink, summaryView } from './summary.js'
+import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
+import { mountGraph } from './graph.js'
+import { mountEditor } from './editor.js'
+import { requirementView } from './views.js'
 import { indexModel, icon, button, esc, tile, count, edgesLabel, casesLabel } from './model.js'
 import { mountMap, overviewHeader } from './map.js'
 import { moduleView, moduleList, gapsView, routeView, wireView } from './views.js'
@@ -11,6 +16,7 @@ const expanded = new Set(['modules'])
 let model, source, release, toastTimer
 const hash = () => location.hash || '#/'
 const groups = {
+  requirements: ['Требования', 'files', 'requirement'],
   modules: ['Модули', 'boxes', 'module'],
   scenarios: ['Сценарии', 'route', 'scenario'],
   tests: ['Автотесты', 'flask-conical', 'test'],
@@ -22,12 +28,16 @@ function header() {
       <a href="#/" aria-label="Atlas, главная"><img src="assets/atlas.svg" alt="" width="34"><b>Atlas</b></a>
       ${button('collapse', 'panel-left', 'Свернуть навигацию', 19)}
     </div>
-    <div class="project">${icon('store', 18)}<strong>${esc(model.data.product.title)}</strong></div>
+    ${
+      source.user
+        ? teamHeader(source, model.data.product.title)
+        : `<div class="project">${icon('store', 18)}<strong>${esc(model.data.product.title)}</strong></div>
     ${source.branch ? `<button class="branch" data-action="source">${icon('git-branch', 15)}${esc(source.branch)}</button>` : ''}
     <div class="header-end">
       ${button('help', 'circle-help', 'Как пользоваться Atlas', 20)}
       <button class="primary" data-action="share" aria-label="Поделиться">${icon('share-2', 16)}<span>Поделиться</span></button>
     </div>`
+    }`
 }
 
 function sidebar() {
@@ -35,9 +45,10 @@ function sidebar() {
   side.innerHTML = `<div class="side-search"><label>${icon('search', 17)}
     <input id="query" type="search" autocomplete="off" placeholder="Поиск по проекту" aria-label="Поиск по проекту"><kbd>/</kbd></label></div>
     <nav></nav>
-    <a class="coverage" href="#/gaps"><div><strong>Проверки с тестами</strong><span>${ready}<em> / ${total}</em></span></div>
+    <a class="coverage" href="${gaps.length ? '#/gaps' : '#/summary'}"><div><strong>Проверки с тестами</strong><span>${ready}<em> / ${total}</em></span></div>
       <div class="meter" aria-hidden="true">${Array.from({ length: Math.min(total, 50) }, (_, i) => `<i class="${i < Math.round((ready / Math.max(1, total)) * Math.min(total, 50)) ? 'filled' : ''}"></i>`).join('')}</div>
-      <span class="gap-count">${gaps.length} без теста${icon('arrow-up-right', 14)}</span></a>`
+      <span class="gap-count">${gaps.length ? gaps.length + ' без теста' : total ? 'Все проверки с тестами' : 'Проверки не заданы'}${icon('arrow-up-right', 14)}</span></a>`
+  if (source.access.tests === 'none') $('.coverage').remove()
   $('#query').oninput = navigation
   $('#query').onkeydown = (e) => {
     if (e.key === 'Enter') $('nav a')?.click()
@@ -63,13 +74,14 @@ function navigation() {
         has(
           m.id,
           m.title || '',
+          m.text || '',
           m.target || '',
           m.scenario || '',
           m.given || '',
           ...Object.values(m.expects || {}),
         ),
     )
-    if (!entries.length && q) continue
+    if (!entries.length) continue
     const open = q || expanded.has(key)
     html += `<button class="group" data-group="${key}" aria-expanded="${!!open}" ${q ? 'disabled' : ''}>
       ${icon(symbol, 18)}${title}<span>${entries.length}</span>${!q ? icon('chevron-right', 15) : ''}
@@ -105,14 +117,17 @@ function navigation() {
     if (hits.length) html += `<div class="group">Переходы<span>${hits.length}</span></div>${hits.join('')}`
   }
   $('nav').innerHTML = html || '<p class="empty">Ничего не найдено</p>'
-  $('.coverage').classList.toggle('current', hash() === '#/gaps')
+  $('.coverage')?.classList.toggle('current', hash() === '#/gaps')
 }
 
 function render() {
-  const [type, id, sub] = hash().slice(2).split('/')
+  const [type, id, sub, check] = hash().slice(2).split('/')
   release?.()
   release = null
   modal.close()
+  const editing = type === 'edit' && source.writable && !pinned
+  document.body.classList.toggle('editing', !!editing)
+  if (source.user) header()
   menu(false)
   const group = Object.keys(groups).find((k) => groups[k][2] === type)
   if (group) {
@@ -128,28 +143,67 @@ function render() {
   main.className = ''
   const picked = group && model[group].find((item) => item.id === id)
   const available =
+    [...model.links.keys()].every((k) =>
+      [
+        'Payment/Order',
+        'Order/Seller',
+        'Seller/Shipment',
+        'Shipment/Order',
+        'Order/Refund',
+        'Refund/Order',
+      ].includes(k),
+    ) &&
     model.modules.length === 5 &&
     ['Order', 'Refund', 'Shipment', 'Seller', 'Payment'].every((id) => Object.hasOwn(model.data.modules, id))
   let title = 'Карта продукта'
-  if (type === '' || type === 'list') {
-    const map = available && type !== 'list'
+  if (editing) {
+    title = 'Редактор'
+    release = mountEditor(main, {
+      model,
+      source,
+      request,
+      close: () => {
+        history.replaceState(null, '', location.search + '#/')
+        location.reload()
+      },
+      committed: () => {
+        history.replaceState(null, '', location.search + '#/')
+        location.reload()
+      },
+    })
+  } else if (type === '' || type === 'list') {
+    const map = type !== 'list'
     const stats = [
       count(model.modules.length, ['модуль', 'модуля', 'модулей']),
       edgesLabel(model.modules.reduce((n, m) => n + m.edges.length, 0)),
       casesLabel(model.scenarios.length),
     ]
     main.className = map ? 'map-view' : 'list-view'
-    main.innerHTML = `<div class="map-title"><div><h1>${title}</h1><div class="stats">${stats.join('<i></i>')}</div></div>
-      ${overviewHeader(map, available)}</div>`
-    if (map) release = mountMap(main, model)
-    else main.insertAdjacentHTML('beforeend', moduleList(model))
-  } else if (type === 'gaps') {
+    main.innerHTML = `<div class="map-title"><div><h1>${title}</h1><div class="stats">${stats.join('<i></i>')}</div>${overviewLink(model)}</div>
+      ${overviewHeader(map, true)}</div>`
+    if (map && available) release = mountMap(main, model)
+    else if (map) {
+      $('.layer-settings').remove()
+      main.insertAdjacentHTML('beforeend', '<div class="graph-container"></div>')
+      release = mountGraph($('.graph-container'), model)
+    } else main.insertAdjacentHTML('beforeend', moduleList(model))
+  } else if (type === 'summary' || type === 'runs') {
+    title = 'Сводка и риски'
+    main.innerHTML = summaryView(model)
+  } else if (type === 'gaps' && source.access.tests !== 'none') {
     title = 'Проверки без автотеста'
     main.innerHTML = gapsView(model)
   } else if (picked) {
     title = picked.title || picked.id
-    if (type === 'module') main.innerHTML = moduleView(model, picked, sub)
-    else {
+    if (type === 'requirement') main.innerHTML = requirementView(model, picked)
+    else if (type === 'module') {
+      main.innerHTML = moduleView(model, picked, sub)
+      const graph = $('#state-graph')
+      const details = graph.closest('details')
+      details.ontoggle = () => {
+        if (details.open && !release && graph.isConnected) release = mountGraph(graph, model, picked)
+      }
+    } else {
       const test = type === 'test' ? picked : null
       main.innerHTML = routeView(model, test ? model.data.scenarios[picked.scenario] : picked, test)
     }
@@ -158,8 +212,13 @@ function render() {
     main.innerHTML = `<div class="page"><h1>${title}</h1><a class="tag-link" href="#/">Карта продукта</a></div>`
   }
   main.scrollTop = 0
+  if (type === 'runs') $('#runs')?.scrollIntoView()
   if (type === 'module' && sub) document.getElementById('edge-' + sub)?.scrollIntoView({ block: 'center' })
-  if (type === 'scenario' && sub) reveal(sub)
+  if (type === 'scenario' && sub === 'check' && check) {
+    const dest = document.getElementById('check-' + check)
+    dest?.classList.add('selected-check')
+    dest?.scrollIntoView({ block: 'center' })
+  } else if (type === 'scenario' && sub) reveal(sub)
   document.title = title + ' · ' + model.data.product.title + ' · Atlas'
   main.dataset.route = hash()
 }
@@ -182,6 +241,7 @@ function menu(open) {
   $('[data-action=menu]')?.setAttribute('aria-expanded', open)
 }
 function show(html) {
+  modal.classList.remove('wide')
   modal.innerHTML = html
   modal.showModal()
 }
@@ -205,6 +265,7 @@ async function copy(value, success) {
   }
 }
 const actions = {
+  reload: () => location.reload(),
   menu: () => menu(!document.body.classList.contains('drawer')),
   close: () => menu(false),
   dismiss: () => modal.close(),
@@ -233,13 +294,13 @@ const actions = {
     <p>Перетаскивайте фон для перемещения. Масштаб меняется колесом или кнопками «+» и «−». Кнопка с рамкой возвращает всю карту.</p>
     <h3>Сценарии и автотесты</h3>
     <p>Откройте «Автотесты» в меню и выберите тест. Все шаги сценария показаны по порядку. Нажмите на шаг, чтобы узнать его причину и реализацию.</p>
-    <p>Связь теста с проверкой заявлена в модели. Результатов запусков нет.</p>
+    <p>Связь с тестом описывает план проверки. Результат pytest относится к конкретному коммиту и виден в карточке автотеста, когда получен отчёт CI.</p>
     <h3>Поиск</h3><p>Клавиша <kbd>/</kbd> открывает поиск по проекту. Ищите по названию, идентификатору, пути теста, обработчику или номеру задачи.</p>`,
     ),
 }
 
 function events() {
-  document.addEventListener('click', (e) => {
+  document.addEventListener('click', async (e) => {
     if (e.target === modal && e.target.getBoundingClientRect().width) {
       const r = modal.getBoundingClientRect()
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
@@ -267,10 +328,24 @@ function events() {
     }
     if (wire) show(wireView(model, wire))
     if (via) reveal(via)
-    if (action && Object.hasOwn(actions, action)) actions[action]()
+    try {
+      if (el.dataset.openSource) await actions.openFile(el.dataset.openSource)
+      if (el.dataset.compare) await actions.diff(el.dataset.compare)
+      if (action && Object.hasOwn(actions, action)) await actions[action]()
+    } catch (err) {
+      dialog(
+        'Действие не выполнено',
+        '<p>' +
+          esc(err.message) +
+          '</p><p><a class="tag-link" href="' +
+          esc(location.href) +
+          '" data-action="reload">Обновить страницу</a></p>',
+      )
+    }
   })
   document.addEventListener('keydown', (e) => {
-    if (modal.open || e.altKey || e.ctrlKey || e.metaKey) return
+    if (modal.open || document.body.classList.contains('editing') || e.altKey || e.ctrlKey || e.metaKey)
+      return
     if (e.key === 'Escape') {
       if ($('#query').value) {
         $('#query').value = ''
@@ -295,17 +370,19 @@ function events() {
 }
 
 try {
-  const [project, info] = await Promise.all(
-    ['/api/model', '/api/source'].map(async (url) => (await fetch(url)).json()),
-  )
-  if (project.error) throw new Error(project.error)
-  model = indexModel(project)
-  source = info
-  header()
-  sidebar()
-  render()
-  events()
-} catch (error) {
-  main.innerHTML = `<div class="page"><h1>Не удалось открыть проект</h1><p>${esc(error.message)}</p><a class="tag-link" href="">Попробовать ещё раз</a></div>`
-  console.error(error)
+  const result = await start()
+  if (result) {
+    model = indexModel(result.model)
+    model.source = source = result.source
+    if (source.user) {
+      document.body.classList.add('team')
+      Object.assign(actions, workspaceActions(model, dialog, copy, alertUser))
+    } else header()
+    sidebar()
+    render()
+    events()
+  }
+} catch (err) {
+  problem(err)
+  console.error(err)
 }

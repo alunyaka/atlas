@@ -8,6 +8,7 @@
 
 | Задача | Где менять |
 |---|---|
+| Задать требования и связать их с переходами и сценариями | [requirements.atlas](requirements.atlas) |
 | Описать допустимые состояния и события | [domain.atlas](domain.atlas) |
 | Проверить порядок событий и договориться об ожидаемом результате | [scenarios.atlas](scenarios.atlas) |
 | Указать обработчик, статус и задачу | [implementation.atlas](implementation.atlas) |

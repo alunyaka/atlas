@@ -1,0 +1,43 @@
+atlas "0.1"
+
+requirement payment_once "Повтор подтверждения оплаты" {
+  priority critical
+  text "Повтор сообщения банка с тем же идентификатором списания не меняет сумму оплаты и не создаёт второе задание на сборку."
+  transitions Payment.capture, Payment.duplicate, Order.pay
+  scenarios duplicate_payment, late_duplicate
+}
+
+requirement separate_shipments "Доставка от нескольких продавцов" {
+  priority critical
+  text "Каждый продавец отправляет свои товары отдельной посылкой. Заказ доставлен целиком, только когда покупатель получил все посылки с разными номерами."
+  transitions Seller.pack, Shipment.dispatch, Shipment.deliver, Order.first, Order.finish
+  scenarios split_delivery
+}
+
+requirement cancel_before_capture "Отмена до подтверждения оплаты" {
+  priority high
+  text "Покупатель может отменить заказ до подтверждения оплаты. Отменённый заказ нельзя передавать на сборку. Пока банк не подтвердил списание, возвращать деньги не нужно."
+  transitions Order.cancel
+  scenarios cancel_unpaid, late_duplicate
+}
+
+requirement late_payment "Возврат после отмены заказа" {
+  priority critical
+  text "Если банк подтвердил списание после отмены, покупателю нужно вернуть всю сумму ровно один раз. Заказ закрывается после подтверждения возврата банком."
+  transitions Order.late, Refund.start, Refund.settle, Order.close
+  scenarios late_duplicate, retry_refund
+}
+
+requirement refund_limit "Лимит возврата за товар" {
+  priority critical
+  text "После доставки можно вернуть не больше цены товара и остатка оплаты. При превышении лимита покупатель видит доступную сумму. Оплата сохраняется, запрос в банк не уходит."
+  transitions Order.single, Order.return_item, Refund.start, Refund.reject, Order.decline, Refund.settle, Order.refund_item
+  scenarios partial_refund, over_limit
+}
+
+requirement retry_key "Повтор возврата после сбоя банка" {
+  priority high
+  text "После временного отказа банка система повторяет запрос с тем же ключом операции. Покупатель получает деньги один раз."
+  transitions Refund.fail, Refund.retry, Refund.settle
+  scenarios retry_refund
+}

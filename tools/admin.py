@@ -1,0 +1,272 @@
+"""Local-only account and project administration for a single Atlas installation."""
+
+import argparse
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path, PurePosixPath
+
+ROLES = {
+    "viewer": "read,read,read",
+    "analyst": "edit,read,read",
+    "developer": "read,edit,read",
+    "qa": "read,read,edit",
+    "owner": "edit,edit,edit",
+    "guest": "read,none,none",
+}
+LAYERS = ("analysis", "code", "tests")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, remote TEXT NOT NULL, root TEXT NOT NULL,
+    base TEXT NOT NULL, code TEXT NOT NULL, tests TEXT NOT NULL, token TEXT);
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY, password TEXT NOT NULL, email TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS grants (
+    user TEXT REFERENCES users(id), project TEXT REFERENCES projects(id),
+    rights TEXT NOT NULL, PRIMARY KEY(user, project));
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY, user TEXT REFERENCES users(id), csrf TEXT, expiry INTEGER);
+CREATE TABLE IF NOT EXISTS attempts (account TEXT PRIMARY KEY, started INTEGER, count INTEGER);
+CREATE TABLE IF NOT EXISTS drafts (
+    user TEXT, project TEXT, branch TEXT, payload TEXT NOT NULL, PRIMARY KEY(user, project, branch));
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY, project TEXT, revision TEXT, payload TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS by_version ON runs(project,revision,id);
+CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY, created INTEGER, user TEXT, action TEXT, project TEXT,
+    branch TEXT, revision TEXT);
+"""
+
+
+def home():
+    return Path(os.getenv("ATLAS_HOME", ".atlas-data")).resolve()
+
+
+def key(value):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", value):
+        raise ValueError("ID должен начинаться с буквы или цифры и содержать только A–Z, a–z, 0–9, _ или -")
+    return value
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    return salt + "$" + hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 600000).hex()
+
+
+def permissions(value):
+    parts = ROLES.get(value, value).split(",")
+    if len(parts) != 3 or parts[0] == "none" or set(parts) - {"none", "read", "edit"}:
+        raise ValueError("Нужны права analysis,code,tests. Доступ к аналитике обязателен.")
+    return dict(zip(LAYERS, parts))
+
+
+class Store:
+    def __init__(self, path):
+        self.home = Path(path)
+        self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.file = self.home / "atlas.sqlite"
+        with self.db() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.file, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def audit(self, user, action, project="", branch="", revision=""):
+        with self.db() as db:
+            db.execute(
+                "INSERT INTO audit VALUES(NULL,?,?,?,?,?,?)",
+                (int(time.time()), user, action, project, branch, revision),
+            )
+
+    def account(self, name, password, email):
+        key(name)
+        if not re.fullmatch(r"[^@<>\s]+@[^@<>\s]+", email) or len(email) > 254 or not email.isprintable():
+            raise ValueError("Нужен корректный email автора коммита")
+        if not 12 <= len(password) <= 256:
+            raise ValueError("Длина пароля от 12 до 256 символов")
+        with self.db() as db:
+            db.execute(
+                """INSERT INTO users VALUES(?,?,?) ON CONFLICT(id)
+                DO UPDATE SET password=excluded.password,email=excluded.email""",
+                (name, password_hash(password), email),
+            )
+            db.execute("DELETE FROM sessions WHERE user=?", (name,))
+            db.execute("DELETE FROM attempts WHERE account=?", (name,))
+
+    def login(self, name, password):
+        now = int(time.time())
+        with self.db() as db:
+            db.execute("DELETE FROM sessions WHERE expiry<=?", (now,))
+            db.execute("DELETE FROM attempts WHERE started<?", (now - 300,))
+            row = db.execute("SELECT * FROM users WHERE id=?", (name,)).fetchone()
+            account = name if row else "*"
+            db.execute(
+                """INSERT INTO attempts VALUES(?,?,1)
+                ON CONFLICT(account) DO UPDATE SET count=count+1""",
+                (account, now),
+            )
+            count = db.execute("SELECT count FROM attempts WHERE account=?", (account,)).fetchone()[0]
+        if count > 10:
+            raise TimeoutError
+        expected = row["password"] if row else "f" * 32 + "$" + "0" * 64
+        if not hmac.compare_digest(expected, password_hash(password, expected.split("$")[0])) or not row:
+            return None
+        session, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+        with self.db() as db:
+            db.execute("DELETE FROM attempts WHERE account=?", (account,))
+            db.execute(
+                """INSERT INTO sessions SELECT ?,id,?,? FROM users
+                WHERE id=? AND password=?""",
+                (digest(session), csrf, now + 28800, name, expected),
+            )
+        return session
+
+    def grant(self, name, project, role):
+        with self.db() as db:
+            if role == "revoke":
+                db.execute("DELETE FROM grants WHERE user=? AND project=?", (name, project))
+            else:
+                rights = json.dumps(permissions(role))
+                db.execute("INSERT OR REPLACE INTO grants VALUES(?,?,?)", (name, project, rights))
+            db.execute("DELETE FROM sessions WHERE user=?", (name,))
+        self.audit(name, "access:" + role, project)
+
+    def register(self, project, remote, root, base, title="", code="", tests=""):
+        key(project)
+
+        def directory(raw):
+            if not raw or any(not part or part.startswith(".") for part in raw.split("/")) or "\\" in raw:
+                raise ValueError("Нужны относительные подкаталоги Git без скрытых компонентов")
+            return str(PurePosixPath(raw))
+
+        for value in (code, tests):
+            for d in value.split(",") if value else []:
+                directory(d)
+        root = directory(root) if root not in ("", ".") else ""
+        with self.db() as db:
+            db.execute(
+                "INSERT INTO projects VALUES(?,?,?,?,?,?,?,NULL)",
+                (project, title or project, remote, root, base, code, tests),
+            )
+
+
+def main():
+    os.umask(0o077)
+    cli = argparse.ArgumentParser(description="Администрирование Atlas. Каталог задаётся через ATLAS_HOME.")
+    sub = cli.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("user", help="Создать учётную запись или сменить пароль")
+    p.add_argument("name")
+    p.add_argument("--email", required=True)
+    p = sub.add_parser("project", help="Подключить доверенный репозиторий")
+    p.add_argument("id")
+    p.add_argument("remote")
+    p.add_argument("--title", default="")
+    p.add_argument("--root", default="atlas")
+    p.add_argument("--base", default="main")
+    p.add_argument("--code", default="", help="Разрешённые каталоги исходников через запятую")
+    p.add_argument("--tests", default="", help="Разрешённые каталоги тестов через запятую")
+    p = sub.add_parser("grant")
+    p.add_argument("user")
+    p.add_argument("project")
+    p.add_argument("role", help="viewer, analyst, developer, qa, guest, owner, revoke либо read,edit,none")
+    p = sub.add_parser("ci-token", help="Выпустить новый ключ загрузки отчётов")
+    p.add_argument("project")
+    p.add_argument("--revoke", action="store_true")
+    sub.add_parser("list")
+    sub.add_parser("audit")
+    p = sub.add_parser("backup")
+    p.add_argument("destination")
+    a = cli.parse_args()
+    state = Store(home())
+    try:
+        if a.command == "user":
+            password = getpass.getpass("Пароль (от 12 символов): ")
+            if password != getpass.getpass("Повторите пароль: "):
+                cli.error("Пароли не совпадают")
+            state.account(a.name, password, a.email)
+        elif a.command == "project":
+            from .repo import Repo, RepoError
+            from .service import parse_files
+            from tempfile import TemporaryDirectory
+
+            with state.db() as db:
+                if db.execute("SELECT id FROM projects WHERE id=?", (a.id,)).fetchone():
+                    cli.error("Этот проект уже подключён")
+            key(a.id)
+            cache = state.home / "cache" / a.id
+            cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                # A mistyped URL must not reserve the project ID on disk.
+                with TemporaryDirectory(dir=cache.parent) as temp:
+                    repo = Repo(Path(temp), a.remote, a.root, a.base)
+                    repo.refresh()
+                    revision = repo.branches().get(a.base)
+                    if not revision:
+                        cli.error("Нет указанной основной ветки")
+                    data, _ = parse_files(repo.files(revision))
+                    if not cache.exists():
+                        Path(temp).rename(cache)
+            except RepoError as exc:
+                cli.error(str(exc))
+            state.register(
+                a.id, a.remote, a.root, a.base, a.title or data["product"]["title"], a.code, a.tests
+            )
+            print(a.id, data["product"]["title"], revision)
+        elif a.command == "grant":
+            state.grant(a.user, a.project, a.role)
+        elif a.command == "ci-token":
+            token = secrets.token_urlsafe(36)
+            with state.db() as db:
+                if not db.execute(
+                    "UPDATE projects SET token=? WHERE id=?",
+                    (None if a.revoke else digest(token), a.project),
+                ).rowcount:
+                    cli.error("Проект не найден")
+            if not a.revoke:
+                print(token)
+        elif a.command == "backup":
+            path = Path(a.destination)
+            path.touch(mode=0o600, exist_ok=False)
+            with state.db() as db, sqlite3.connect(path) as dest:
+                db.backup(dest)
+                dest.execute("DELETE FROM sessions")
+        else:
+            with state.db() as db:
+                queries = (
+                    ["SELECT * FROM audit ORDER BY id DESC LIMIT 100"]
+                    if a.command == "audit"
+                    else [
+                        "SELECT id,title,base,root FROM projects",
+                        "SELECT id,email FROM users",
+                        "SELECT * FROM grants",
+                    ]
+                )
+                for sql in queries:
+                    for row in db.execute(sql):
+                        print(dict(row))
+    except (ValueError, sqlite3.IntegrityError, OSError) as exc:
+        cli.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

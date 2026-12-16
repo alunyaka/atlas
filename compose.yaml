@@ -1,0 +1,19 @@
+services:
+  atlas:
+    build: .
+    image: atlas-local:mvp
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ATLAS_PORT:-3000}:3000"
+    environment:
+      ATLAS_HTTP_LOCAL: "${ATLAS_HTTP_LOCAL:-0}"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  data:

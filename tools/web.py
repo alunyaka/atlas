@@ -66,6 +66,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = self.path.partition("?")[0]
+        if url == "/api/session":
+            return self.json(200, {"local": True})
         if url == "/api/model":
             try:
                 model = load(self.server.project)

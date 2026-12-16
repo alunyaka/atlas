@@ -1,0 +1,265 @@
+.atlas-graph {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  isolation: isolate;
+}
+.atlas-graph .g-world,
+.atlas-graph .g-wires {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: visible;
+}
+.atlas-graph .g-wires {
+  pointer-events: none;
+  stroke-linejoin: round;
+}
+.atlas-graph .g-wires g {
+  stroke: #95a6c1;
+  stroke-width: 1.75;
+  fill: none;
+  transition:
+    stroke 0.14s,
+    opacity 0.14s;
+}
+.atlas-graph .g-wires circle {
+  fill: white;
+}
+.atlas-graph .g-wires .g-lit {
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+.atlas-graph .g-card,
+.atlas-graph .g-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: white;
+  border: 1px solid #dbe3ee;
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow:
+    0 2px 4px #11214d06,
+    0 5px 14px #25375907,
+    0 11px 26px #162c4806;
+  transition:
+    opacity 0.15s,
+    box-shadow 0.16s,
+    border-color 0.16s,
+    color 0.15s;
+}
+.atlas-graph .g-card strong,
+.atlas-graph .g-tag span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.28;
+  font-size: 14px;
+  font-weight: 620;
+  letter-spacing: -0.25px;
+  max-width: 100%;
+}
+.atlas-graph code {
+  display: block;
+  color: #657690;
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+.atlas-graph .g-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0px 6px;
+  font-size: 11.5px;
+  font-weight: 590;
+  line-height: 14px;
+  border-radius: 12px;
+  margin-bottom: 2px;
+  flex-shrink: 0;
+  color: var(--blue);
+  background: #e7f0ff;
+  border: 1px solid #bfd4ff;
+}
+.atlas-graph .g-initial,
+.atlas-graph .g-final {
+  padding: 5px 9px;
+}
+.atlas-graph .g-initial {
+  border-color: #b3cbff;
+}
+.atlas-graph .g-final {
+  border-color: #9dddc9;
+}
+.atlas-graph .g-final .g-badge {
+  background: #e2f8f0;
+  border-color: #abdfcf;
+  color: #047858;
+}
+.atlas-graph .node.g-card {
+  text-align: left;
+  justify-content: start;
+  align-items: stretch;
+  padding: 14px 16px;
+  z-index: auto;
+}
+.atlas-graph .g-heading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.atlas-graph .g-heading > div {
+  min-width: 0;
+}
+.atlas-graph .g-heading > .icon {
+  margin-left: auto;
+  color: #93a3ba;
+}
+.atlas-graph .g-heading strong {
+  font-size: 15px;
+}
+.atlas-graph .g-meta,
+.atlas-graph .g-status {
+  font-size: 12.5px;
+  color: var(--secondary);
+  margin-top: auto;
+}
+.atlas-graph .g-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #edf0f5;
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.atlas-graph .g-status b {
+  color: var(--ink);
+}
+.atlas-graph .g-tag {
+  width: max-content;
+  padding: 5px 9px;
+  min-height: 30px;
+  background: white;
+  box-shadow: 0 2px 3px #344d7606;
+  border-radius: 7px;
+  color: #465873;
+}
+.atlas-graph .g-tag span {
+  font-size: 12.5px;
+  font-weight: 510;
+}
+.atlas-graph .g-tag code {
+  margin: 0;
+  color: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.atlas-graph .g-tag.g-lit,
+.atlas-graph .g-tag:hover {
+  color: var(--blue);
+  border-color: #a9c5ff;
+}
+.atlas-graph .g-card.g-lit {
+  border-color: var(--tone, var(--blue));
+}
+.atlas-graph .g-card[aria-pressed='true'],
+.atlas-graph .g-card:hover,
+.atlas-graph .g-card:focus-visible {
+  box-shadow:
+    0 7px 22px #1e407516,
+    0 0 0 3px var(--tint, #dceaff);
+}
+.atlas-graph .g-dim {
+  opacity: 0.46;
+}
+.atlas-graph .g-wires .g-dim {
+  opacity: 0.27;
+}
+.atlas-graph.g-drag,
+.atlas-graph.g-drag .g-world * {
+  cursor: grabbing;
+}
+.atlas-graph .g-controls {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow:
+    0 3px 12px #2538560c,
+    0 1px 2px #25385606;
+  cursor: default;
+}
+.atlas-graph .g-controls button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--secondary);
+}
+.atlas-graph .g-controls button:hover {
+  background: #f4f7fc;
+}
+.atlas-graph .g-controls [data-action='reset'] {
+  width: 56px;
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.atlas-graph .g-controls button:disabled {
+  opacity: 0.42;
+}
+.atlas-graph .g-controls i {
+  height: 19px;
+  border-left: 1px solid var(--line);
+  margin: 0 5px;
+}
+.atlas-graph.g-no-code .g-status,
+.atlas-graph.g-no-code .bar {
+  display: none;
+}
+.atlas-graph.g-compact .node.g-card {
+  padding: 10px 11px;
+}
+.atlas-graph.g-compact .g-heading > .icon {
+  display: none;
+}
+.atlas-graph.g-compact .g-heading .tile {
+  width: 26px;
+  height: 30px;
+}
+.atlas-graph.g-compact .tile .icon {
+  width: 17px;
+}
+.atlas-graph.g-compact .g-heading {
+  gap: 6px;
+}
+.atlas-graph.g-compact .g-heading strong {
+  font-size: 13.5px;
+}
+.atlas-graph.g-compact .g-meta {
+  font-size: 11.5px;
+  letter-spacing: -0.3px;
+}

@@ -1,0 +1,99 @@
+atlas "0.1"
+
+scenario routine_case "Первая линия решила вопрос" {
+  priority high
+  given "Анна сообщила о проблеме с принтером. Первая линия установила драйвер."
+  use form: Intake
+  use triage: Triage
+  use job: Work
+  use response: Notice
+  step received: form.accept
+  step ranked: triage.standard via received
+  step assigned: job.assign via ranked
+  step closed: job.solve
+  step notified: response.reply via closed
+  expect assigned_first "Пробелы по краям описания убраны, заявка назначена первой линии"
+  expect resolved "Заявка закрыта с решением «Установлен драйвер»"
+  expect author_reply "В исходящих только одно сообщение для Анны с решением"
+}
+
+scenario blank_case "Заявка без описания" {
+  priority high
+  given "Анна прислала пробелы и перевод строки вместо описания."
+  use form: Intake
+  use response: Notice
+  step declined: form.reject
+  step prompted: response.clarify via declined
+  expect unassigned "Заявка возвращена, команда не назначена"
+  expect prompt "В исходящих только просьба к Анне описать проблему"
+}
+
+scenario outage_case "Общий сбой устранил дежурный" {
+  priority critical
+  given "Олег сообщил о недоступности почты для всех. Дежурный восстановил почту."
+  use form: Intake
+  use triage: Triage
+  use job: Work
+  use alert: Notice
+  use response: Notice
+  step received: form.accept
+  step ranked: triage.urgent via received
+  step escalated: job.expedite via ranked
+  step paged: alert.page via escalated
+  step closed: job.finish
+  step notified: response.reply via closed
+  expect immediate "До первого события таймера заявка уже у дежурного, ему адресовано одно сообщение с описанием"
+  expect fixed "Заявка закрыта с решением «Почта восстановлена»"
+  expect two_recipients "После сообщения дежурному в исходящих ровно один ответ Олегу с решением"
+}
+
+scenario sla_boundary "Порог ожидания в 30 минут" {
+  priority critical
+  given "Обычная заявка Анны о принтере без решения. Таймер сообщает о 29 и 30 минутах с регистрации."
+  use form: Intake
+  use triage: Triage
+  use job: Work
+  use alert: Notice
+  step received: form.accept
+  step ranked: triage.standard via received
+  step assigned: job.assign via ranked
+  step waiting: job.wait
+  step escalated: job.escalate
+  step paged: alert.page via escalated
+  expect before "На 29-й минуте заявка у первой линии, сообщений нет"
+  expect on_time "На 30-й минуте заявку получил дежурный, ему адресовано одно сообщение с описанием"
+}
+
+scenario delayed_timer "Таймер опоздал и сработал повторно" {
+  priority high
+  given "Обычная заявка без решения. Через 40 минут таймер прислал два одинаковых события."
+  use form: Intake
+  use triage: Triage
+  use job: Work
+  use alert: Notice
+  step received: form.accept
+  step ranked: triage.standard via received
+  step assigned: job.assign via ranked
+  step escalated: job.escalate
+  step paged: alert.page via escalated
+  step repeated: job.ignore
+  expect late "Первое событие сразу передало заявку дежурному и добавило ему одно сообщение"
+  expect once "После повтора дежурный остался исполнителем, сообщение осталось единственным"
+}
+
+scenario wrong_team "Первая линия ответила после эскалации" {
+  priority critical
+  given "После 30 минут ожидания первая линия пытается закрыть обычную заявку."
+  use form: Intake
+  use triage: Triage
+  use job: Work
+  use alert: Notice
+  step received: form.accept
+  step ranked: triage.standard via received
+  step assigned: job.assign via ranked
+  step escalated: job.escalate
+  step paged: alert.page via escalated
+  step denied: job.deny
+  expect retained "Ответ отклонён, заявка по-прежнему у дежурного, решение отсутствует"
+  expect silent "В исходящих только уведомление дежурного, автору ничего не поставлено в очередь"
+}

@@ -1,0 +1,91 @@
+atlas "0.1"
+
+implement Intake.accept {
+  status done
+  handler "helpdesk.intake.submit"
+  source "helpdesk/intake.py"
+}
+
+implement Intake.reject {
+  status done
+  handler "helpdesk.intake.submit"
+  source "helpdesk/intake.py"
+}
+
+implement Triage.standard {
+  status done
+  handler "helpdesk.triage.classify"
+  source "helpdesk/triage.py"
+}
+
+implement Triage.urgent {
+  status done
+  handler "helpdesk.triage.classify"
+  source "helpdesk/triage.py"
+}
+
+implement Work.assign {
+  status done
+  handler "helpdesk.work.assign"
+  source "helpdesk/work.py"
+}
+
+implement Work.expedite {
+  status done
+  handler "helpdesk.work.expedite"
+  source "helpdesk/work.py"
+}
+
+implement Work.wait {
+  status done
+  handler "helpdesk.work.tick"
+  source "helpdesk/work.py"
+}
+
+implement Work.escalate {
+  status done
+  handler "helpdesk.work.tick"
+  source "helpdesk/work.py"
+}
+
+implement Work.ignore {
+  status done
+  handler "helpdesk.work.tick"
+  source "helpdesk/work.py"
+}
+
+implement Work.solve {
+  status done
+  handler "helpdesk.work.resolve"
+  source "helpdesk/work.py"
+}
+
+implement Work.deny {
+  status done
+  handler "helpdesk.work.resolve"
+  source "helpdesk/work.py"
+}
+
+implement Work.finish {
+  status done
+  handler "helpdesk.work.resolve"
+  source "helpdesk/work.py"
+}
+
+implement Notice.clarify {
+  status done
+  handler "helpdesk.notices.clarify"
+  source "helpdesk/notices.py"
+}
+
+implement Notice.page {
+  status done
+  handler "helpdesk.notices.page"
+  source "helpdesk/notices.py"
+}
+
+implement Notice.reply {
+  status done
+  handler "helpdesk.notices.reply"
+  source "helpdesk/notices.py"
+}

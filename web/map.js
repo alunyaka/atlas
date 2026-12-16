@@ -203,6 +203,10 @@ function wires(model, g) {
 }
 
 export function mountMap(main, model) {
+  if (model.source?.access.code === 'none') {
+    prefs.status = false
+    main.querySelector('[data-layer=status]').closest('label').hidden = true
+  }
   main.insertAdjacentHTML(
     'beforeend',
     `<div class="canvas" aria-label="Схема связей">

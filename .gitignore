@@ -2,3 +2,6 @@ __pycache__/
 *.py[cod]
 .venv/
 /preview.md
+
+.atlas-data/
+.pytest_cache/

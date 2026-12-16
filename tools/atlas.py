@@ -6,6 +6,11 @@ import re
 import sys
 from pathlib import Path
 
+if __package__:
+    from .links import check_links, safe_path
+else:  # python tools/atlas.py
+    from links import check_links, safe_path
+
 
 class AtlasError(ValueError):
     """Некорректная модель или недоступный исходный файл."""
@@ -26,6 +31,8 @@ class Token(str):
         return AtlasError(f"{self.location}: {message}")
 
 
+# Новые слова requirement, text, transitions, scenarios и source контекстны.
+# Старые проекты 0.1 могли использовать каждое из них как идентификатор.
 KEYWORDS = set("""
     atlas product input event module initial state final transition on when emit
     scenario priority critical high normal given use step via expect
@@ -35,7 +42,7 @@ IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 PUNCT = {"{", "}", ":", ".", ",", "->"}
 LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|->|[{}:.,]')
 LAYERS = {
-    "analysis": {"product", "input", "event", "module", "scenario"},
+    "analysis": {"product", "input", "event", "module", "scenario", "requirement"},
     "code": {"implement"},
     "tests": {"test"},
 }
@@ -108,16 +115,19 @@ class Parser:
             raise token.error(f"недопустимый идентификатор {token!r}")
         return token
 
-    def ids(self):
-        ids = [self.identifier()]
-        seen = set(ids)
-        while self.accept(","):
+    def ids(self, *, qualified=False):
+        ids, seen = [], set()
+        while True:
             key = self.identifier()
+            if qualified:
+                self.take(".")
+                key = Token(f"{key}.{self.identifier()}", key.location)
             if key in seen:
                 raise key.error(f"повтор в списке {key}")
             ids.append(key)
             seen.add(key)
-        return ids
+            if not self.accept(","):
+                return ids
 
     def string(self):
         token = self.take()
@@ -138,7 +148,8 @@ class Parser:
         if self.string() != "0.1":
             raise version.error('поддерживается только версия atlas "0.1"')
         while self.current:
-            kind = self.take("product", "input", "event", "module", "scenario", "implement", "test")
+            kind = self.take("product", "input", "event", "module", "scenario",
+                             "requirement", "implement", "test")
             if layer is not None and kind not in LAYERS[layer]:
                 raise kind.error(f"объявление {kind} недопустимо в слое {layer}")
             key = self.identifier()
@@ -153,6 +164,8 @@ class Parser:
                 insert(model["modules"], key, self.module(key), kind)
             elif kind == "scenario":
                 insert(model["scenarios"], key, self.scenario(key), kind)
+            elif kind == "requirement":
+                insert(model["requirements"], key, self.requirement(key), kind)
             elif kind == "implement":
                 binding = self.implementation(key)
                 name = Token(f"{key}.{binding['transition']}", key.location)
@@ -192,6 +205,19 @@ class Parser:
         events = self.ids() if self.accept("emit") else []
         return {"id": name, "source": source, "target": target,
                 "on": trigger, "when": condition, "emit": events}
+
+    def requirement(self, key):
+        title = self.string()
+        self.take("{")
+        self.take("priority")
+        priority = self.take("critical", "high", "normal")
+        self.take("text")
+        text = self.string()
+        transitions = self.ids(qualified=True) if self.accept("transitions") else []
+        scenarios = self.ids() if self.accept("scenarios") else []
+        self.take("}")
+        return {"id": key, "title": title, "priority": priority, "text": text,
+                "transitions": transitions, "scenarios": scenarios}
 
     def scenario(self, key):
         title = self.string()
@@ -239,10 +265,16 @@ class Parser:
         handler = self.string() if self.accept("handler") else None
         if status == "done" and handler is None:
             raise status.error("статус done требует handler")
+        source = None
+        if self.accept("source"):
+            token = self.current
+            source = self.string()
+            if not safe_path(source):
+                raise token.error("source должен быть относительным путём без скрытых сегментов")
         ticket = self.string() if self.accept("ticket") else None
         self.take("}")
         return {"module": module, "transition": transition, "status": status,
-                "handler": handler, "ticket": ticket}
+                "handler": handler, "source": source, "ticket": ticket}
 
     def test(self, key):
         self.take("for")
@@ -298,6 +330,13 @@ def validate(model):
                     raise event.error(f"emit принимает только event, получен input {event}")
     for scenario in model["scenarios"].values():
         check_scenario(model, scenario)
+    for requirement in model["requirements"].values():
+        for ref in requirement["transitions"]:
+            module, transition = ref.split(".")
+            if module not in model["modules"] or transition not in model["modules"][module]["transitions"]:
+                raise ref.error(f"не найдено объявление (transition) {ref}")
+        for scenario in requirement["scenarios"]:
+            resolve(model["scenarios"], scenario, "scenario")
     for binding in model["implements"].values():
         module = resolve(model["modules"], binding["module"], "module")
         resolve(module["transitions"], binding["transition"], "transition")
@@ -376,7 +415,7 @@ def load(path: str | Path) -> dict:
             product, layers = read_manifest(manifest, paths)
     if not paths:
         raise AtlasError(f"{root}:1: не найдены файлы *.atlas")
-    model = {"product": None, "triggers": {}, "modules": {},
+    model = {"product": None, "triggers": {}, "modules": {}, "requirements": {},
              "scenarios": {}, "implements": {}, "tests": {}}
     for file in paths:
         Parser(file).parse(model, layers.get(file))
@@ -391,13 +430,22 @@ def load(path: str | Path) -> dict:
 def main():
     parser = argparse.ArgumentParser(description="Проверка модели Atlas 0.1")
     parser.add_argument("path", help="файл или каталог проекта")
+    parser.add_argument("--check-links", metavar="ROOT", type=Path,
+                        help="проверить обработчики Python и цели pytest от корня репозитория")
     args = parser.parse_args()
     try:
         model = load(args.path)
     except AtlasError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f"OK — {model['product']['title']}. Модулей {len(model['modules'])}, "
+    if args.check_links is not None:
+        errors = check_links(model, args.check_links)
+        if errors:
+            print(*errors, sep="\n", file=sys.stderr)
+            return 1
+        print("Ссылки проверены. Код и тесты не запускались.")
+    print(f"OK — {model['product']['title']}. Требований {len(model['requirements'])}, "
+          f"модулей {len(model['modules'])}, "
           f"сценариев {len(model['scenarios'])}, тестов {len(model['tests'])}.")
     return 0
 

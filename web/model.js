@@ -5,6 +5,10 @@ const appearance = new Map([
   ['Seller', ['store', 'amber']],
   ['Shipment', ['truck', 'violet']],
   ['Refund', ['undo-2', 'pink']],
+  ['Intake', ['files', 'blue']],
+  ['Triage', ['split', 'amber']],
+  ['Work', ['circle-check', 'green']],
+  ['Notice', ['monitor', 'violet']],
 ])
 export const icon = (name, size = 18) =>
   `<svg class="icon" width="${size}" height="${size}" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
@@ -66,5 +70,6 @@ export function indexModel(data) {
       seen.set(s.id, s)
     })
   }
-  return { data, tests, scenarios, modules, links, gaps, total, ready: total - gaps.length }
+  const requirements = Object.values(data.requirements || {})
+  return { data, tests, scenarios, modules, links, gaps, total, requirements, ready: total - gaps.length }
 }

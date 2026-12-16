@@ -2,7 +2,7 @@
    Лексические правила, включая ID, STRING и разделители, заданы в spec.md, раздел 2. *)
 
 file           = "atlas", STRING, { declaration }, EOF ;
-declaration    = product | trigger | module | scenario | implementation | test ;
+declaration    = product | trigger | module | requirement | scenario | implementation | test ;
 product        = "product", ID, STRING ;
 trigger        = ("input" | "event"), ID, STRING ;
 
@@ -11,8 +11,15 @@ state          = ("initial" | "state" | "final"), ID, STRING ;
 transition     = "transition", ID, ID, "->", ID, "on", ID,
                  [ "when", STRING ], [ "emit", ids ] ;
 
+requirement    = "requirement", ID, STRING, "{",
+                 priority, "text", STRING,
+                 [ "transitions", reference, { ",", reference } ],
+                 [ "scenarios", ids ],
+                 "}" ;
+priority       = "priority", ("critical" | "high" | "normal") ;
+
 scenario       = "scenario", ID, STRING, "{",
-                 "priority", ("critical" | "high" | "normal"),
+                 priority,
                  "given", STRING,
                  use, { use }, step, { step }, expectation, { expectation },
                  "}" ;
@@ -22,7 +29,7 @@ expectation    = "expect", ID, STRING ;
 
 implementation = "implement", reference, "{",
                  "status", ("planned" | "doing" | "done"),
-                 [ "handler", STRING ], [ "ticket", STRING ],
+                 [ "handler", STRING ], [ "source", STRING ], [ "ticket", STRING ],
                  "}" ;
 test           = "test", ID, "for", ID, "{",
                  "runner", STRING, "target", STRING, "covers", ids,

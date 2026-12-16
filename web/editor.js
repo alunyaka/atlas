@@ -1,0 +1,1020 @@
+import { icon, esc, count, tile, statesLabel, edgesLabel, stepsLabel } from './model.js'
+
+const layerNames = { analysis: 'Аналитика', code: 'Код', tests: 'Тесты' }
+const kinds = {
+  module: 'Модуль',
+  requirement: 'Требование',
+  scenario: 'Сценарий',
+  product: 'Продукт',
+  input: 'Внешний сигнал',
+  event: 'Событие',
+  implement: 'Реализация',
+  test: 'Автотест',
+  transition: 'Переход',
+  state: 'Состояние',
+  expect: 'Ожидание',
+}
+const priorities = { critical: 'Критический', high: 'Высокий', normal: 'Обычный' }
+const statuses = { planned: 'В плане', doing: 'В работе', done: 'Готово' }
+const newline = (text) => (text.includes('\r\n') ? '\r\n' : '\n')
+const filesLabel = (n) => count(n, ['файл', 'файла', 'файлов'])
+const closeButton =
+  '<button type="button" class="icon-btn" data-ed="dismiss" aria-label="Закрыть">' + icon('x') + '</button>'
+const btn = (action, label, symbol, cls = 'ed-btn') =>
+  `<button type="button" class="${cls}" data-ed="${action}">${symbol ? icon(symbol, 16) : ''}${label}</button>`
+const options = (values, selected) =>
+  Object.entries(values)
+    .map(
+      ([v, label]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(label)}</option>`,
+    )
+    .join('')
+const named = (items) => Object.fromEntries(items.map((m) => [m.id, m.title ? m.title + ' · ' + m.id : m.id]))
+const sourceStates = (mod) => named(Object.values(mod.states).filter((s) => s.kind !== 'final'))
+const events = (data) => Object.values(data.triggers || {})
+const modules = (data) => Object.values(data.modules || {})
+const edges = (data) => modules(data).flatMap((m) => Object.keys(m.transitions).map((id) => m.id + '.' + id))
+const scenarios = (data) => Object.values(data.scenarios || {})
+
+// Locate the original source ranges. Only the server decides whether the model is valid.
+function declarations(text) {
+  const tokens = []
+  for (const match of text.matchAll(/#[^\n\r]*|"(?:[^"\\\n\r]|\\.)*"|[A-Za-z_]\w*|->|\S/g)) {
+    const raw = match[0]
+    if (raw.startsWith('#')) continue
+    const quoted = raw.startsWith('"')
+    const value = quoted ? JSON.parse(raw) : raw
+    tokens.push({ raw, value, quoted, start: match.index, end: match.index + raw.length })
+  }
+  const items = []
+  for (let i = 2; i < tokens.length;) {
+    const start = i
+    const type = tokens[i++].raw
+    if (
+      !['module', 'product', 'input', 'event', 'scenario', 'requirement', 'test', 'implement'].includes(type)
+    )
+      throw Error()
+    let id = tokens[i++].raw
+    if (type === 'implement') {
+      i++
+      id += '.' + tokens[i++].raw
+    }
+    const title = tokens[i]?.quoted ? tokens[i++] : null
+    if (type === 'test') i += 2
+    if (!['product', 'input', 'event'].includes(type)) {
+      if (tokens[i++]?.raw !== '{') throw Error()
+      while (tokens[i]?.raw !== '}') {
+        if (!tokens[i] || tokens[i].raw === '{') throw Error()
+        i++
+      }
+      i++
+    }
+    const group = tokens.slice(start, i)
+    items.push({
+      key: type + ' ' + id,
+      type,
+      id,
+      title,
+      tokens: group,
+      start: group[0].start,
+      end: group.at(-1).end,
+    })
+  }
+  return items
+}
+
+function choice(name, label, values, selected) {
+  return `<label>${label}<select name="${name}" required>${options(values, selected)}</select></label>`
+}
+
+function buildFields(item, data, fields) {
+  const { tokens: t, id, type, title } = item
+  function field(label, token, { select, multi, after, key, list, hint = '' } = {}) {
+    const value = token?.value ?? ''
+    const index = fields.push({ token, after, key, list, value }) - 1
+    const attrs = `data-field="${index}" placeholder="${esc(hint)}"`
+    let input = `<input ${attrs} value="${esc(value)}">`
+    if (multi || String(value).includes('\n'))
+      input = `<textarea ${attrs} rows="3">\n${esc(value)}</textarea>`
+    if (select)
+      input = `<select data-field="${index}">${options({ ...select, ...(!Object.hasOwn(select, value) ? { [value]: value } : {}) }, value)}</select>`
+    return `<label>${label}${input}</label>`
+  }
+
+  // Optional clauses share the anchor of the preceding token when absent.
+  // Patches with identical anchors are applied in declaration order.
+  function clauses(cursor) {
+    return (key, label, settings = {}) => {
+      const after = t[cursor - 1]
+      let token
+      if (t[cursor]?.raw === key) {
+        const keyword = t[cursor++]
+        token = { ...t[cursor++], keyword }
+        if (settings.list) {
+          while ([',', '.'].includes(t[cursor]?.raw)) {
+            token.value += t[cursor].raw === ',' ? ', ' : '.'
+            token.value += t[cursor + 1].raw
+            token.end = t[cursor + 1].end
+            cursor += 2
+          }
+        }
+      }
+      return field(label, token, { ...settings, after, key })
+    }
+  }
+
+  let out = title ? field('Название', title) : ''
+  const priority = t.findIndex((a) => a.raw === 'priority')
+  if (priority >= 0) out += field('Приоритет', t[priority + 1], { select: priorities })
+  if (type === 'scenario') {
+    out += field('Предусловия', t[priority + 3], { multi: true })
+    out += '<h3>Ожидаемые результаты</h3>'
+    t.forEach((v, i) => {
+      if (v.raw === 'expect') out += field(esc(t[i + 1].raw), t[i + 2], { multi: true })
+    })
+    out += btn('expect', 'Добавить ожидание', 'plus', 'ed-link')
+    out += '<p class="muted">Шаги маршрута можно изменить во вкладке DSL.</p>'
+  }
+  if (type === 'requirement') {
+    out += field('Описание', t[priority + 3], { multi: true })
+    const link = clauses(priority + 4)
+    out += link('transitions', 'Переходы', { list: true, hint: 'Модуль.переход через запятую' })
+    out += link('scenarios', 'Сценарии', { list: true, hint: 'Идентификаторы через запятую' })
+  }
+  if (type === 'implement') {
+    const start = t.findIndex((a) => a.raw === 'status') + 1
+    const bind = clauses(start + 1)
+    out +=
+      field('Статус', t[start], { select: statuses }) +
+      bind('handler', 'Обработчик', { hint: 'orders.cancel' }) +
+      bind('source', 'Файл исходного кода', { hint: 'pkg/orders.py' }) +
+      bind('ticket', 'Задача', { hint: 'ORD-42' })
+  }
+  if (type === 'test') {
+    out += field('Сценарий', t[3], { select: named(scenarios(data)) })
+    out += field('Система запуска', t[6]) + field('Путь к тесту', t[8])
+    out += clauses(9)('covers', 'Проверки', { list: true, hint: 'Идентификаторы через запятую' })
+  }
+  if (type === 'module') {
+    const mod = data.modules?.[id]
+    const states = mod?.states || {}
+    const transitions = []
+    const stateFields = []
+    t.forEach((v, i) => {
+      if (['initial', 'state', 'final'].includes(v.raw)) {
+        const kind = { initial: ' · Начальное', state: '', final: ' · Конечное' }[v.raw]
+        stateFields.push(field(esc(t[i + 1].raw) + kind, t[i + 2]))
+      }
+      if (v.raw !== 'transition') return
+      const from = t[i + 2].raw,
+        to = t[i + 4].raw
+      const rules = clauses(i + 7)
+      const name = t[i + 1].raw
+      transitions.push(`<details data-edge="${esc(name)}">
+        <summary><span><b>${esc(name)}</b><span>${esc(states[from]?.title || from)} → ${esc(states[to]?.title || to)}</span></span>${icon('chevron-down', 16)}</summary>
+        <div class="ed-fields"><div class="ed-pair">
+        ${field('Из состояния', t[i + 2], { select: mod ? sourceStates(mod) : {} })}
+        ${field('В состояние', t[i + 4], { select: named(Object.values(states)) })}</div>
+        ${field('Событие', t[i + 6], { select: named(events(data)) })}
+        ${rules('when', 'Условие', { multi: true, hint: 'Без условия' })}
+        ${rules('emit', 'Публикует', { list: true, hint: 'ID событий через запятую' })}</div></details>`)
+    })
+    out += `<div class="ed-row"><h3>Переходы · ${transitions.length}</h3>${btn('transition', 'Добавить переход', 'plus', 'ed-link')}</div>
+      ${transitions.length ? `<div class="ed-list">${transitions.join('')}</div>` : ''}
+      <div class="ed-row"><h3>Состояния · ${stateFields.length}</h3>${btn('state', 'Добавить состояние', 'plus', 'ed-link')}</div>
+      <div class="ed-pair">${stateFields.join('')}</div>`
+  }
+  return out
+}
+
+function patchFields(original, fields) {
+  const patches = []
+  for (const field of fields) {
+    const { value, token, after, key, list } = field
+    if ((token?.value ?? '') === value) continue
+    const quoted = token?.quoted ?? !list
+    const text = quoted ? JSON.stringify(value) : value
+    if (!token) patches.push({ start: after.end, end: after.end, text: ' ' + key + ' ' + text })
+    else if (key && !value) patches.push({ start: token.keyword.start, end: token.end, text: '' })
+    else patches.push({ start: token.start, end: token.end, text })
+  }
+  let offset = 0,
+    result = ''
+  for (const patch of patches.sort((a, b) => a.start - b.start)) {
+    result += original.slice(offset, patch.start) + patch.text
+    offset = patch.end
+  }
+  return result + original.slice(offset)
+}
+
+function preview(data, item) {
+  if (!item || !data)
+    return '<p class="muted">Выберите объект модели в форме или поставьте курсор на его объявление.</p>'
+  const { id, type } = item
+  const heading = (label, symbol) =>
+    `<div class="ed-object">${symbol || '<span class="tile blue">' + icon('layers', 18) + '</span>'}<div><h3>${esc(label)}</h3><code>${esc(id)}</code></div></div>`
+  const list = (rows) => '<ol>' + rows.map((r) => '<li>' + r + '</li>').join('') + '</ol>'
+  const paragraph = (value) => (value ? '<p>' + esc(value) + '</p>' : '')
+  if (type === 'module') {
+    const m = data.modules?.[id]
+    if (!m) return ''
+    const rows = Object.values(m.transitions)
+    return (
+      heading(m.title, tile(id)) +
+      paragraph(statesLabel(Object.keys(m.states).length) + ' · ' + edgesLabel(rows.length)) +
+      list(
+        rows.map(
+          (r) => `<strong>${esc(m.states[r.source].title)} → ${esc(m.states[r.target].title)}</strong>
+      <small>${esc(data.triggers?.[r.on]?.title || r.on)}</small>${paragraph(r.when)}`,
+        ),
+      )
+    )
+  }
+  if (type === 'scenario') {
+    const s = data.scenarios?.[id]
+    if (!s) return ''
+    return (
+      heading(s.title) +
+      paragraph(s.given) +
+      `<h3>${stepsLabel(s.steps.length)}</h3>` +
+      list(
+        s.steps.map((step) => {
+          const mod = data.modules?.[s.use[step.instance]]
+          const edge = mod?.transitions[step.transition]
+          return (
+            esc(mod?.title || step.instance) +
+            ' → ' +
+            esc(mod?.states[edge?.target]?.title || step.transition)
+          )
+        }),
+      ) +
+      '<h3>Проверки</h3>' +
+      Object.values(s.expects).map(paragraph).join('')
+    )
+  }
+  if (type === 'requirement') {
+    const r = data.requirements?.[id]
+    if (!r) return ''
+    return heading(r.title) + paragraph(r.text) + list([...r.transitions, ...r.scenarios].map(esc))
+  }
+  if (type === 'test') {
+    const test = data.tests?.[id]
+    if (!test) return ''
+    const s = data.scenarios?.[test.scenario]
+    return (
+      heading(test.runner) +
+      paragraph(test.target) +
+      paragraph(s?.title || test.scenario) +
+      list(test.covers.map((k) => esc(s?.expects[k] || k)))
+    )
+  }
+  if (type === 'implement') {
+    const imp = data.implements?.[id]
+    if (!imp) return ''
+    return heading(statuses[imp.status]) + [imp.handler, imp.source, imp.ticket].map(paragraph).join('')
+  }
+  return (
+    heading(type === 'product' ? data.product?.title : data.triggers?.[id]?.title || id) +
+    paragraph(kinds[type])
+  )
+}
+
+function compare(path, base, result) {
+  const a = base.split('\n'),
+    b = result.split('\n')
+  let start = 0,
+    end = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  const lines = (arr, sign) =>
+    arr
+      .slice(start, arr.length - end)
+      .map((s) => sign + ' ' + esc(s))
+      .join('\n')
+  return `<details open><summary>${esc(path)} ${icon('chevron-down', 16)}</summary><pre><del>${lines(a, '−')}</del><ins>${lines(b, '+')}</ins></pre></details>`
+}
+
+export function mountEditor(main, { model, source, request, close, committed }) {
+  main.innerHTML = '<section class="editor"><div class="loading">Загрузка файлов…</div></section>'
+  const root = main.querySelector('.editor')
+  const $ = (selector) => root.querySelector(selector)
+  const key = 'atlas.pending.' + JSON.stringify([source.user, source.project, source.branch])
+  let revision, base, layers, files, path, remote, pendingWrite
+  let data = model?.data,
+    mode = 'form',
+    active,
+    items = [],
+    fields = [],
+    original
+  let stopped = false,
+    saving = false,
+    dirty = false,
+    checking = false,
+    valid = false,
+    locked = false
+  let error = '',
+    saveError = '',
+    notice = '',
+    timer,
+    poll,
+    version = 0,
+    refreshing = false
+  const changes = () => Object.fromEntries(Object.entries(files).filter(([p, v]) => v !== base[p]))
+  function snapshot() {
+    const changed = changes()
+    return {
+      revision,
+      changes: changed,
+      base: Object.fromEntries(Object.keys(changed).map((p) => [p, base[p]])),
+    }
+  }
+  function cache(action, value) {
+    try {
+      return sessionStorage[action](key, value)
+    } catch {
+      return null
+    }
+  }
+  function status() {
+    if (stopped || !$('.ed-status')) return
+    const n = Object.keys(changes()).length
+    const pending = dirty || saving
+    $('.ed-status').innerHTML = saveError
+      ? btn('retry', 'Повторить запись', 'refresh-ccw', 'ed-link ed-error')
+      : pending
+        ? icon('clock-3', 16) + 'Сохранение…'
+        : n
+          ? icon('circle-check', 16) + 'Черновик сохранён'
+          : icon('check', 16) + 'Нет изменений'
+    $('.ed-status').title = n ? 'Личный черновик · ' + filesLabel(n) : ''
+    $('.ed-commit').disabled = locked || !n || !!remote || !valid || pending || !!saveError
+    $('.ed-commit').title = !n
+      ? 'Измените файл'
+      : remote
+        ? 'Сначала сравните версии'
+        : !valid
+          ? 'Проверьте модель'
+          : 'Проверить изменения и создать коммит'
+    $('.ed-sha').textContent = revision.slice(0, 8)
+    const headerRevision = document.querySelector('#top .branch code')
+    if (headerRevision) headerRevision.textContent = revision.slice(0, 8)
+    const banner = $('.ed-banner')
+    const warning =
+      saveError ||
+      (remote
+        ? `Ветка обновлена до ${remote.revision.slice(0, 8)}.${n ? ' Правки остались в черновике.' : ''}`
+        : notice)
+    banner.hidden = !warning
+    banner.innerHTML = warning
+      ? icon('circle-alert', 17) +
+        '<span>' +
+        esc(warning) +
+        '</span>' +
+        (remote
+          ? btn('merge', 'Сравнить версии', null, 'ed-link')
+          : saveError
+            ? ''
+            : btn('hide', '', 'x', 'icon-btn'))
+      : ''
+    root.querySelectorAll('[data-file]').forEach((button) => {
+      const p = button.dataset.file
+      button.classList.toggle('ed-modified', files[p] !== base[p])
+    })
+    $('.ed-total').textContent = n ? filesLabel(n) + ' с изменениями' : ''
+  }
+
+  // Serialize draft writes. A response for a previous keystroke must never
+  // clear the recovery copy of a newer edit, even while leaving the editor.
+  function save() {
+    if (saving) return pendingWrite
+    if (!dirty) return
+    pendingWrite = writeDraft()
+    return pendingWrite
+  }
+  async function writeDraft() {
+    saving = true
+    saveError = ''
+    try {
+      while (dirty) {
+        dirty = false
+        const payload = snapshot()
+        status()
+        const ack = await request('draft', payload)
+        if (ack?.revision && ack.revision !== revision && payload.revision === revision) refresh()
+        if (!dirty && cache('getItem') === JSON.stringify(payload)) cache('removeItem')
+      }
+    } catch (e) {
+      dirty = true
+      saveError = 'Не удалось сохранить черновик. ' + e.message
+    } finally {
+      saving = false
+      status()
+    }
+  }
+  function changed() {
+    dirty = true
+    cache('setItem', JSON.stringify(snapshot()))
+    checkSoon()
+    save()
+  }
+  function feedback() {
+    if (stopped) return
+    const panel = $('.ed-diagnostics')
+    const match = error.match(/^(.*?\.atlas):(\d+):\s*([\s\S]*)$/)
+    const target = match && Object.keys(files).find((p) => p === match[1] || match[1].endsWith('/' + p))
+    const jump = target
+      ? `<button class="ed-link" data-ed="jump" data-path="${esc(target)}" data-line="${Number(match[2])}">${esc(target)} · Строка ${Number(match[2])} ${icon('arrow-up-right', 14)}</button>`
+      : ''
+    panel.innerHTML = `<div class="ed-row"><h3>Диагностика</h3>${btn('validate', 'Проверить', 'refresh-ccw', 'ed-link')}</div>
+      ${
+        error
+          ? `<div class="ed-invalid">${jump}<p>${esc(target ? match[3] : error)}</p></div>`
+          : checking
+            ? '<p class="muted">Проверяем модель…</p>'
+            : valid
+              ? `<p class="ed-valid">${icon('circle-check', 17)}В модели нет ошибок</p>`
+              : '<p class="muted">Сравните версии для проверки.</p>'
+      }`
+    $('.ed-tabs [data-ed="review"]').classList.toggle('ed-error', !!error)
+    $('.ed-tabs [data-ed="review"]').textContent = error ? 'Ошибка' : 'Проверка'
+    drawPreview()
+    status()
+  }
+  function drawPreview() {
+    $('.ed-preview').innerHTML = valid
+      ? preview(data, active)
+      : `<p class="muted">${checking ? 'Обновляем предпросмотр…' : 'Предпросмотр появится после успешной проверки.'}</p>`
+  }
+  function checkSoon(delay = 340) {
+    clearTimeout(timer)
+    const epoch = ++version
+    checking = !remote
+    valid = false
+    error = ''
+    feedback()
+    if (!remote)
+      timer = setTimeout(async () => {
+        try {
+          const result = await request('validate', { revision, changes: changes() })
+          if (epoch !== version || stopped) return
+          data = result.model
+          valid = true
+        } catch (e) {
+          if (epoch !== version || stopped) return
+          if (e.status === 409) {
+            error = e.message
+            await refresh()
+          } else error = e.message
+        }
+        if (epoch !== version || stopped) return
+        checking = false
+        feedback()
+      }, delay)
+  }
+
+  function showPanel(name) {
+    root.dataset.panel = name
+    root
+      .querySelectorAll('.ed-tabs button')
+      .forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.ed === name)))
+  }
+  function fileList() {
+    $('.ed-files').innerHTML =
+      `<h2>${icon('files', 17)}Файлы проекта</h2>` +
+      Object.entries(layerNames)
+        .map(([layer, label]) => {
+          const paths = Object.keys(files).filter((p) => layers[p] === layer)
+          if (!paths.length) return ''
+          return (
+            `<h3>${label}</h3>` +
+            paths
+              .map(
+                (p) =>
+                  `<button data-file="${esc(p)}" ${path === p ? 'aria-current="true"' : ''}>${icon('file-code-2', 16)}<span>${esc(p)}</span></button>`,
+              )
+              .join('')
+          )
+        })
+        .join('') +
+      '<p class="muted ed-total"></p>'
+    status()
+  }
+  function chooseItem(text, key, position) {
+    try {
+      items = declarations(text)
+    } catch {
+      items = []
+    }
+    active =
+      position !== undefined ? items.findLast((i) => i.start <= position) : items.find((i) => i.key === key)
+    active ??= items.find((i) => i.type === 'module') || items[0]
+  }
+  function openFile(p, { key, position, edge } = {}) {
+    path = p
+    original = files[p]
+    fields = []
+    chooseItem(original, key, position)
+    fileList()
+    showPanel('write')
+    $('.ed-path').textContent = path
+    $('.ed-path').title = path
+    root
+      .querySelectorAll('.ed-switch button')
+      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ed === mode)))
+    const body = $('.ed-body')
+    if (mode === 'form') {
+      let html = ''
+      try {
+        if (active) {
+          const values = Object.fromEntries(
+            items.map((it) => [
+              it.key,
+              kinds[it.type] + ' · ' + (it.title?.value || it.id) + (it.title ? ' (' + it.id + ')' : ''),
+            ]),
+          )
+          html = `<div class="ed-fields"><label>Объект<select data-picker>${options(values, active.key)}</select></label>
+            ${buildFields(active, data, fields)}</div>`
+        }
+      } catch {
+        html = ''
+      }
+      body.innerHTML = `<div class="ed-scroll">${html || '<div class="ed-empty">Добавьте объект или откройте DSL для прямой правки файла.</div>'}</div>`
+      if (edge) {
+        const el = [...body.querySelectorAll('[data-edge]')].find((x) => x.dataset.edge === edge)
+        if (el) {
+          el.open = true
+          el.scrollIntoView({ block: 'nearest' })
+        }
+      }
+    } else {
+      body.innerHTML = `<div class="ed-source"><pre aria-hidden="true"></pre><textarea aria-label="Исходный текст DSL" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>`
+      const area = $('.ed-source textarea')
+      area.value = original
+      const pre = $('.ed-source pre')
+      function gutter() {
+        pre.textContent = Array.from({ length: area.value.split('\n').length }, (_, i) => i + 1).join('\n')
+        pre.scrollTop = area.scrollTop
+      }
+      area.onscroll = () => {
+        pre.scrollTop = area.scrollTop
+      }
+      area.oninput = gutter
+      area.onselect =
+        area.onclick =
+        area.onkeyup =
+          () => {
+            const next = items.findLast((i) => i.start <= area.selectionStart)
+            if (next && next !== active) {
+              active = next
+              drawPreview()
+            }
+          }
+      gutter()
+      if (position !== undefined) {
+        area.focus({ preventScroll: true })
+        const at = original.slice(0, position).replaceAll('\r\n', '\n').length
+        area.setSelectionRange(at, at)
+        area.scrollTop = Math.max(0, (area.value.slice(0, at).split('\n').length - 3) * 23)
+      }
+    }
+    drawPreview()
+  }
+  function modal(title, content, submit, handler, wide = false) {
+    const d = $('dialog')
+    d.classList.toggle('ed-wide', wide)
+    d.innerHTML = `<form><div class="dialog-head"><h2>${title}</h2>${closeButton}</div>${content}
+    <p class="ed-error" role="alert"></p><footer>${btn('dismiss', 'Отмена')}<button class="primary">${submit}</button></footer></form>`
+    $('form').onsubmit = async (e) => {
+      e.preventDefault()
+      if (locked) return
+      try {
+        await handler(Object.fromEntries(new FormData(e.target)))
+      } catch (err) {
+        $('dialog [role=alert]').textContent = err.message
+      }
+    }
+    if (!d.open) d.showModal()
+  }
+  function add(preferred) {
+    const list = {
+      analysis: ['requirement', 'transition', 'module', 'state', 'input', 'event', 'scenario', 'expect'],
+      code: ['implement'],
+      tests: ['test'],
+    }[layers[path]]
+    const type = preferred || list[0]
+    const parent = type === 'expect' ? 'scenario' : ['transition', 'state'].includes(type) ? 'module' : null
+    const owners = items.filter((i) => i.type === parent)
+    const owner = owners.find((i) => i.key === active?.key) || owners[0]
+    const available = edges(data).filter((ref) => !Object.hasOwn(data.implements || {}, ref))
+    const select = choice('kind', 'Тип объекта', Object.fromEntries(list.map((k) => [k, kinds[k]])), type)
+    let html = select
+    if (parent)
+      html += choice(
+        'owner',
+        kinds[parent],
+        Object.fromEntries(owners.map((i) => [i.id, i.title?.value || i.id])),
+        owner?.id,
+      )
+    if (type === 'implement')
+      html += choice('ref', 'Переход без реализации', Object.fromEntries(available.map((r) => [r, r])))
+    else
+      html +=
+        '<label>Идентификатор<input required name="id" pattern="[A-Za-z_][A-Za-z_0-9]*" title="Латинские буквы, цифры и подчёркивания. Первая буква или подчёркивание." placeholder="Например, confirm_order"></label>'
+    if (!['transition', 'implement', 'test'].includes(type))
+      html += `<label>${type === 'expect' ? 'Ожидаемый результат' : 'Название'}<input name="title" required></label>`
+    if (type === 'transition')
+      html += `<div class="ed-pair" data-states></div>
+      ${choice('on', 'Событие', named(events(data)))}
+      <label>Условие<input name="when" placeholder="Без условия"></label>
+      <label>Публикует<select name="emit">${options({ '': 'Без публикации', ...named(events(data).filter((v) => v.kind === 'event')) })}</select></label>`
+    if (type === 'requirement') html += '<label>Описание<textarea name="text" required></textarea></label>'
+    if (type === 'scenario') {
+      const starts = {}
+      for (const m of modules(data))
+        for (const e of Object.values(m.transitions)) {
+          if (e.source === m.initial && data.triggers?.[e.on]?.kind === 'input')
+            starts[m.id + '.' + e.id] = m.title + ' · ' + e.id
+        }
+      html += choice('first', 'Первый шаг', starts)
+    }
+    if (type === 'test')
+      html +=
+        choice('scenario', 'Сценарий', named(scenarios(data))) +
+        '<label>Путь к тесту<input required name="target"></label>'
+    if (type === 'module')
+      html += '<p>В модуле появится начальное состояние Start. Его название можно изменить в форме.</p>'
+    const issue =
+      parent && !owners.length
+        ? 'Откройте файл с нужным объектом или создайте его здесь.'
+        : type === 'implement' && !available.length
+          ? 'Все переходы уже связаны с реализацией.'
+          : type === 'scenario' && !modules(data).length
+            ? 'Сначала добавьте модуль.'
+            : ''
+    modal(
+      'Добавить в ' + esc(path),
+      `<div class="ed-fields">${issue ? select + '<p>' + issue + '</p>' : html}</div>`,
+      'Добавить',
+      (f) => {
+        const id = f.id || f.ref
+        const group = owners.find((i) => i.id === f.owner)
+        if (!parent && items.some((i) => i.key === type + ' ' + id))
+          throw Error('Этот идентификатор уже используется.')
+        const q = JSON.stringify
+        let code = type + ' ' + id + ' ' + q(f.title)
+        if (type === 'module') code += ' {\n  initial Start "Начало"\n}'
+        if (type === 'requirement') code += ' {\n  priority normal\n  text ' + q(f.text) + '\n}'
+        if (type === 'scenario') {
+          const [mod, step] = f.first.split('.')
+          code +=
+            ' {\n  priority normal\n  given "Начальные условия"\n  use item: ' +
+            mod +
+            '\n  step first: item.' +
+            step +
+            '\n  expect result "Ожидаемый результат"\n}'
+        }
+        if (type === 'transition')
+          code =
+            'transition ' +
+            id +
+            ' ' +
+            f.from +
+            ' -> ' +
+            f.to +
+            ' on ' +
+            f.on +
+            (f.when ? ' when ' + q(f.when) : '') +
+            (f.emit ? ' emit ' + f.emit : '')
+        if (type === 'implement') code = 'implement ' + id + ' { status planned }'
+        if (type === 'test')
+          code =
+            'test ' +
+            id +
+            ' for ' +
+            f.scenario +
+            ' {\n  runner "pytest"\n  target ' +
+            q(f.target) +
+            '\n  covers ' +
+            Object.keys(data.scenarios[f.scenario].expects)[0] +
+            '\n}'
+        const text = files[path],
+          nl = newline(text)
+        const at = group ? group.tokens.at(-1).start : text.length
+        const before = text.slice(0, at)
+        files[path] =
+          before +
+          (before.endsWith('\n') ? '' : nl) +
+          (group ? '  ' : nl) +
+          code.replaceAll('\n', nl) +
+          nl +
+          text.slice(at)
+        $('dialog').close()
+        mode = 'form'
+        changed()
+        openFile(path, { key: group?.key || type + ' ' + id, edge: type === 'transition' ? id : null })
+        if (parent && type !== 'transition') $('.ed-scroll').scrollTop = $('.ed-scroll').scrollHeight
+      },
+    )
+    $('dialog [name=kind]').onchange = (e) => add(e.target.value)
+    if (type === 'transition' && !issue) {
+      function states() {
+        const m = data.modules?.[$('[name=owner]').value]
+        $('[data-states]').innerHTML = m
+          ? choice('from', 'Из состояния', sourceStates(m)) +
+            choice('to', 'В состояние', named(Object.values(m.states)))
+          : '<p>Проверьте модель</p>'
+      }
+      $('[name=owner]').onchange = states
+      states()
+    }
+    const empty = [...$('dialog').querySelectorAll('select[required]')].find((el) => !el.options.length)
+    if (empty)
+      $('dialog [role=alert]').textContent =
+        'Нет доступных вариантов. Сначала добавьте связанные объекты и проверьте модель.'
+    $('dialog .primary').disabled = !!(issue || empty)
+    $('[name=id]')?.focus()
+  }
+
+  function reviewCommit() {
+    const { changes: diff, revision: expected } = snapshot()
+    const rows = Object.keys(diff)
+    modal(
+      'Создать коммит',
+      `<p>${icon('git-branch', 15)} ${esc(source.branch)} · ${esc(expected.slice(0, 8))} · ${filesLabel(rows.length)}</p>
+      <label>Сообщение коммита<input name="message" required maxlength="200" placeholder="Что изменилось и почему?" autofocus></label>
+      <div class="ed-diff">${rows.map((p) => compare(p, base[p], diff[p])).join('')}</div>`,
+      'Создать коммит',
+      async (f) => {
+        if (!f.message.trim()) throw Error('Введите сообщение коммита.')
+        locked = true
+        $('form').inert = true
+        try {
+          await request('commit', { revision: expected, changes: diff, message: f.message.trim() })
+        } catch (e) {
+          locked = false
+          if (stopped) return
+          $('form').inert = false
+          if (e.status === 409) {
+            $('dialog').close()
+            await refresh()
+            return
+          }
+          throw e
+        }
+        if (stopped) return
+        $('dialog').close()
+        committed()
+      },
+      true,
+    )
+  }
+
+  function merge() {
+    const incoming = remote
+    const changedFiles = Object.keys(changes())
+    const conflicts = changedFiles.filter(
+      (p) => incoming.files[p] !== base[p] && incoming.files[p] !== files[p],
+    )
+    if (changedFiles.some((p) => !Object.hasOwn(incoming.files, p))) {
+      notice = 'Доступ к файлам изменился. Черновик сохранён.'
+      modal(
+        'Доступ изменился',
+        '<p>Некоторые файлы больше нельзя редактировать. Скопируйте свои правки и обратитесь к администратору.</p>',
+        'Закрыть',
+        () => $('dialog').close(),
+      )
+      return
+    }
+    const incomingChanges = Object.keys(base)
+      .filter(
+        (p) => Object.hasOwn(incoming.files, p) && base[p] !== incoming.files[p] && !conflicts.includes(p),
+      )
+      .map((p) => compare(p, base[p], incoming.files[p]))
+      .join('')
+    const conflictHtml = conflicts
+      .map(
+        (p, i) => `<h3>${esc(p)}</h3>
+      <div class="ed-diff">${compare('Изменения в ветке', base[p], incoming.files[p])}
+        ${compare('Изменения в черновике', base[p], files[p])}</div>
+      <details><summary>Исходная версия ${icon('chevron-down', 16)}</summary><pre>${esc(base[p])}</pre></details>
+      <div class="ed-pair"><label>В ветке<textarea readonly>\n${esc(incoming.files[p])}</textarea></label>
+      <label>Ваш черновик<textarea readonly>\n${esc(files[p])}</textarea></label></div>
+      <label>Итоговый текст<textarea name="merged${i}" spellcheck="false">\n${esc(files[p])}</textarea></label>
+      <label class="ed-agree"><input type="checkbox" required>Подтверждаю итоговую версию файла</label>`,
+      )
+      .join('')
+    modal(
+      'Сравнить версии',
+      `<p>Основа ${esc(revision.slice(0, 8))} → ветка ${esc(incoming.revision.slice(0, 8))}</p>
+      <div class="ed-merge">${conflictHtml ? '<p>Сейчас итоговый текст совпадает с черновиком. Внесите в него нужные изменения из ветки.</p>' + conflictHtml : '<p>Конфликтов нет. Ваши правки будут перенесены на новую версию ветки.</p>'}
+      ${incomingChanges ? '<h3>Другие изменения в ветке</h3><div class="ed-diff">' + incomingChanges + '</div>' : ''}
+      ${changedFiles
+        .filter((p) => !conflicts.includes(p))
+        .map((p) => '<p>' + esc(p) + ' · без конфликта</p>')
+        .join('')}</div>`,
+      'Обновить черновик',
+      (f) => {
+        const local = changes()
+        conflicts.forEach((p, i) => {
+          local[p] = f['merged' + i].replaceAll('\n', newline(files[p]))
+        })
+        $('dialog').close()
+        loadHead(incoming, local)
+        notice = 'Черновик обновлён. Проверьте изменения перед коммитом.'
+        changed()
+      },
+      true,
+    )
+  }
+
+  function loadHead(head, local = {}) {
+    revision = head.revision
+    base = head.files
+    files = { ...base, ...local }
+    layers = head.layers
+    remote = null
+    openFile(Object.hasOwn(files, path) ? path : Object.keys(files)[0], { key: active?.key })
+    checkSoon(0)
+  }
+  async function refresh(pollOnly = false) {
+    if (refreshing || locked || remote || stopped) return
+    refreshing = true
+    try {
+      if (pollOnly && (await request('head')).revision === revision) return
+      const head = await request('files')
+      if (stopped || locked || head.revision === revision) return
+      if (!Object.keys(changes()).length && !$('dialog').open) {
+        notice = 'Ветка обновлена. Открыта актуальная версия.'
+        loadHead(head)
+      } else {
+        remote = head
+        checkSoon()
+      }
+    } catch (e) {
+      notice = 'Не удалось обновить ветку. ' + e.message
+      status()
+    } finally {
+      refreshing = false
+    }
+  }
+  function retry() {
+    save()
+    checkSoon(0)
+  }
+  function jumpTo(button) {
+    mode = 'dsl'
+    const p = button.dataset.path
+    const start = files[p]
+      .split('\n')
+      .slice(0, Number(button.dataset.line) - 1)
+      .reduce((n, s) => n + s.length + 1, 0)
+    openFile(p, { position: start })
+    const area = $('.ed-source textarea'),
+      pos = area.selectionStart
+    area.setSelectionRange(
+      pos,
+      area.value.indexOf('\n', pos) < 0 ? area.value.length : area.value.indexOf('\n', pos),
+    )
+  }
+  function input(e) {
+    const el = e.target
+    if (el.closest('dialog') || locked) return
+    if (el.matches('[data-field]')) {
+      const field = fields[Number(el.dataset.field)]
+      field.value = el.value
+      if (field.token && field.token === active?.title) {
+        $('[data-picker]').selectedOptions[0].textContent =
+          kinds[active.type] + ' · ' + el.value + ' (' + active.id + ')'
+      }
+      files[path] = patchFields(original, fields)
+      if (el.closest('[data-edge]') && el.tagName === 'SELECT') {
+        const row = el.closest('[data-edge]')
+        row.querySelector('summary span span').textContent = [...row.querySelectorAll('select')]
+          .slice(0, 2)
+          .map((s) => s.selectedOptions[0].textContent.split(' · ')[0])
+          .join(' → ')
+      }
+    } else if (el.matches('.ed-source textarea')) {
+      files[path] = el.value.replaceAll('\n', newline(original))
+      chooseItem(files[path], null, el.selectionStart)
+    } else return
+    changed()
+  }
+  async function click(e) {
+    const b = e.target.closest('button')
+    if (!b || locked || b.disabled) return
+    const action = b.dataset.ed
+    if (b.dataset.file) {
+      openFile(b.dataset.file)
+      return
+    }
+    if (['files', 'write', 'review'].includes(action)) {
+      showPanel(action)
+      return
+    }
+    if (action === 'dsl' || action === 'form') {
+      if (mode === action) return
+      mode = action
+      const position = mode === 'dsl' ? active?.start : $('.ed-source textarea')?.selectionStart
+      openFile(path, { key: active?.key, position })
+      return
+    }
+    if (['transition', 'state', 'expect'].includes(action)) {
+      add(action)
+      return
+    }
+    if (action === 'back') {
+      await save()
+      if (!stopped && !dirty && !saving) close()
+    }
+    if (action === 'hide') {
+      notice = ''
+      status()
+    }
+    if (action === 'dismiss') $('dialog').close()
+    if (action === 'retry') retry()
+    if (action === 'jump') jumpTo(b)
+    if (action === 'validate') checkSoon(0)
+    if (action === 'add') add()
+    if (action === 'commit') reviewCommit()
+    if (action === 'merge') merge()
+  }
+  function unload(e) {
+    if (dirty || saving || locked) {
+      e.preventDefault()
+      e.returnValue = true
+    }
+  }
+  async function init() {
+    const head = await request('files')
+    if (stopped) return
+    const paths = Object.keys(head.files)
+    if (!paths.length) throw Error('Нет доступных для редактирования файлов.')
+    let pending
+    try {
+      pending = JSON.parse(cache('getItem'))
+    } catch {}
+    const draft = pending || head.draft
+    if (draft && Object.keys(draft.changes).some((p) => !Object.hasOwn(head.files, p)))
+      throw Error('Доступ к файлам изменился. Черновик сохранён.')
+    revision = draft?.revision || head.revision
+    base = { ...head.files, ...draft?.base }
+    files = { ...base, ...draft?.changes }
+    layers = head.layers
+    if (revision !== head.revision) remote = head
+    path = Object.keys(draft?.changes || {})[0] || paths.find((p) => p.endsWith('domain.atlas')) || paths[0]
+    root.innerHTML = `<div class="ed-head">
+      ${btn('back', 'К карте', 'arrow-left', 'ed-back')}
+      <h1>Редактор</h1>
+      <div class="ed-branch"><button type="button" class="branch-copy" data-action="copybranch" title="Скопировать имя ветки" aria-label="Скопировать имя ветки">${icon('copy', 15)}<span>${esc(source.branch)}</span><b>Скопировать имя ветки</b></button><code class="ed-sha"></code></div>
+      <div class="ed-status" role="status"></div>
+      ${btn('commit', 'Создать коммит', 'git-pull-request', 'primary ed-commit')}</div>
+      <div class="ed-banner" hidden role="alert"></div>
+      <div class="ed-tabs">${btn('files', 'Файлы')}${btn('write', 'Редактор')}${btn('review', 'Проверка')}</div>
+      <div class="ed-grid"><section class="ed-files"></section>
+      <section class="ed-work">
+        <div class="ed-bar"><strong class="ed-path"></strong>
+          <div class="ed-switch">${btn('form', 'Форма', 'rows-3')}${btn('dsl', 'DSL', 'code-xml')}</div>
+          ${btn('add', 'Добавить', 'plus')}</div>
+        <div class="ed-body"></div></section>
+      <section class="ed-side"><div class="ed-diagnostics"></div><h2>${icon('eye', 17)}Предпросмотр</h2><div class="ed-preview"></div></section></div><dialog></dialog>`
+    root.addEventListener('input', input)
+    root.addEventListener('change', (e) => {
+      if (e.target.matches('[data-picker]')) openFile(path, { key: e.target.value })
+    })
+    root.addEventListener('click', click)
+    root.addEventListener('keydown', (e) => {
+      if (e.key === '/' || e.key === 'Escape') e.stopPropagation()
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        retry()
+      }
+    })
+    $('dialog').oncancel = (e) => {
+      if (locked) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', unload)
+    openFile(path)
+    checkSoon(0)
+    if (pending) {
+      dirty = true
+      save()
+    }
+    poll = setInterval(() => {
+      if (!document.hidden) refresh(true)
+    }, 10000)
+  }
+  init().catch((e) => {
+    if (stopped) return
+    root.innerHTML =
+      '<div class="loading">' + esc(e.message) + ' ' + btn('back', 'К карте', 'arrow-left') + '</div>'
+    $('button').onclick = close
+  })
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+    clearInterval(poll)
+    window.removeEventListener('beforeunload', unload)
+    $('dialog')?.close()
+    save()
+  }
+}
