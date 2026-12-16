@@ -1,0 +1,9 @@
+{
+  "format": "atlas-project/1",
+  "product": "Market",
+  "layers": {
+    "analysis": ["domain.atlas", "scenarios.atlas"],
+    "code": ["implementation.atlas"],
+    "tests": ["tests.atlas"]
+  }
+}

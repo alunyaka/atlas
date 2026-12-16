@@ -34,6 +34,11 @@ KEYWORDS = set("""
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 PUNCT = {"{", "}", ":", ".", ",", "->"}
 LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|->|[{}:.,]')
+LAYERS = {
+    "analysis": {"product", "input", "event", "module", "scenario"},
+    "code": {"implement"},
+    "tests": {"test"},
+}
 
 
 def lex(path):
@@ -127,13 +132,15 @@ class Parser:
             raise token.error("строка не может быть пустой")
         return value
 
-    def parse(self, model):
+    def parse(self, model, layer=None):
         self.take("atlas")
         version = self.current
         if self.string() != "0.1":
             raise version.error('поддерживается только версия atlas "0.1"')
         while self.current:
             kind = self.take("product", "input", "event", "module", "scenario", "implement", "test")
+            if layer is not None and kind not in LAYERS[layer]:
+                raise kind.error(f"объявление {kind} недопустимо в слое {layer}")
             key = self.identifier()
             if kind == "product":
                 if model["product"] is not None:
@@ -300,18 +307,83 @@ def validate(model):
             resolve(scenario["expects"], expectation, "expect")
 
 
+def read_manifest(path, files):
+    """Проверяет разметку уже найденных файлов, не открывая пути из JSON."""
+    def error(reason):
+        return AtlasError(f"{path}:1: {reason}")
+
+    def unique_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise error(f"повтор ключа {key!r}")
+            obj[key] = value
+        return obj
+
+    if path.is_symlink() or not path.is_file():
+        raise error("манифест должен быть обычным файлом без символьной ссылки")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    except json.JSONDecodeError as exc:
+        raise AtlasError(f"{path}:{exc.lineno}: некорректный JSON") from exc
+    except (OSError, UnicodeDecodeError, RecursionError) as exc:
+        raise error(f"не удалось прочитать манифест UTF-8 ({exc})") from exc
+
+    if not isinstance(data, dict) or set(data) != {"format", "product", "layers"}:
+        raise error("ожидаются только ключи format, product, layers")
+    if data["format"] != "atlas-project/1":
+        raise error("поддерживается только format atlas-project/1")
+    product = data["product"]
+    if not isinstance(product, str) or not IDENTIFIER.fullmatch(product) or product in KEYWORDS:
+        raise error("поле product должно содержать идентификатор продукта")
+    layers = data["layers"]
+    if not isinstance(layers, dict) or set(layers) != set(LAYERS):
+        raise error("в layers ожидаются только ключи analysis, code, tests")
+
+    available = {file.relative_to(path.parent).as_posix(): file for file in files}
+    assigned = {}
+    for layer, names in layers.items():
+        if not isinstance(names, list):
+            raise error(f"слой {layer} должен содержать список файлов")
+        for name in names:
+            if not isinstance(name, str) or "\\" in name or name not in available:
+                raise error(f"неизвестный путь в слое {layer} — {name!r}")
+            file = available[name]
+            if file in assigned:
+                raise error(f"файл {name!r} указан повторно")
+            assigned[file] = layer
+    for name, file in available.items():
+        if file not in assigned:
+            raise error(f"файл {name!r} не указан в layers")
+    return product, assigned
+
+
 def load(path: str | Path) -> dict:
     """Сначала собирает объявления из всех файлов, затем разрешает ссылки."""
     root = Path(path)
-    paths = sorted(p for p in root.rglob("*.atlas") if p.is_file()) if root.is_dir() else [root]
+    product, layers = None, {}
+    paths = [root]
+    if root.is_dir():
+        manifest = root / "atlas.project.json"
+        layered = manifest.is_symlink() or manifest.exists()
+        paths = []
+        for file in sorted(root.rglob("*.atlas")):
+            if layered and file.is_symlink():
+                raise AtlasError(f"{file}:1: символьные ссылки на файлы проекта запрещены")
+            if file.is_file():
+                paths.append(file)
+        if layered:
+            product, layers = read_manifest(manifest, paths)
     if not paths:
         raise AtlasError(f"{root}:1: не найдены файлы *.atlas")
     model = {"product": None, "triggers": {}, "modules": {},
              "scenarios": {}, "implements": {}, "tests": {}}
     for file in paths:
-        Parser(file).parse(model)
+        Parser(file).parse(model, layers.get(file))
     if model["product"] is None:
         raise AtlasError(f"{paths[0]}:1: в проекте отсутствует product")
+    if product is not None and model["product"]["id"] != product:
+        raise model["product"]["id"].error(f"в atlas.project.json указан другой product {product}")
     validate(model)
     return model
 
