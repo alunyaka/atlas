@@ -1,0 +1,82 @@
+atlas "0.1"
+
+product Market "Маркетплейс"
+
+input BankConfirmed "Банк подтвердил списание"
+input CancelRequested "Покупатель отменяет заказ"
+input DeliveryConfirmed "Курьер подтвердил вручение"
+input ReturnRequested "Покупатель запросил возврат за товар"
+input RefundConfirmed "Банк подтвердил возврат"
+input RefundFailed "Банк временно отклонил возврат"
+input RetryRequested "Наступило время повторной попытки"
+
+event PaymentCaptured "Списание зарегистрировано"
+event OrderPaid "Заказ оплачен"
+event ParcelPacked "Посылка готова к отправке"
+event ParcelDelivered "Посылка вручена"
+event RefundRequested "Заказ передал сумму к возврату"
+event RefundRejected "Сумма превышает доступный остаток"
+event RefundSettled "Деньги возвращены"
+
+module Order "Заказ" {
+  initial Pending "Ожидает оплаты"
+  state Paid "Оплачен"
+  state Partial "Доставлен частично"
+  state Delivered "Доставлен"
+  state Reviewing "Проверка суммы возврата"
+  state Cancelled "Отменён до оплаты"
+  state Compensating "Возврат после отмены"
+  final Refunded "Возвращена часть оплаты"
+  final Closed "Отменён, деньги возвращены"
+
+  transition pay Pending -> Paid on PaymentCaptured emit OrderPaid
+  transition cancel Pending -> Cancelled on CancelRequested
+  transition late Cancelled -> Compensating on PaymentCaptured emit RefundRequested
+  transition close Compensating -> Closed on RefundSettled
+
+  transition first Paid -> Partial on ParcelDelivered when "Вручена первая из двух посылок"
+  transition finish Partial -> Delivered on ParcelDelivered when "Вручена вторая посылка с другим номером"
+  transition single Paid -> Delivered on ParcelDelivered when "У заказа одна посылка"
+
+  transition return_item Delivered -> Reviewing on ReturnRequested when "Запрошен возврат за одну из двух позиций" emit RefundRequested
+  transition decline Reviewing -> Delivered on RefundRejected
+  transition refund_item Reviewing -> Refunded on RefundSettled
+}
+
+module Payment "Оплата" {
+  initial Waiting "Ожидает подтверждения банка"
+  state Captured "Списание учтено"
+
+  transition capture Waiting -> Captured on BankConfirmed when "Первое подтверждение списания" emit PaymentCaptured
+  transition duplicate Captured -> Captured on BankConfirmed when "Идентификатор списания уже зарегистрирован"
+}
+
+module Seller "Продавец" {
+  initial Waiting "Ожидает оплаты заказа"
+  final Packed "Посылка собрана"
+
+  transition pack Waiting -> Packed on OrderPaid when "В заказе есть товары этого продавца" emit ParcelPacked
+}
+
+module Shipment "Доставка" {
+  initial Waiting "Ожидает посылку"
+  state Transit "В пути"
+  final Delivered "Вручена покупателю"
+
+  transition dispatch Waiting -> Transit on ParcelPacked when "Номер посылки совпадает с заявкой на доставку"
+  transition deliver Transit -> Delivered on DeliveryConfirmed emit ParcelDelivered
+}
+
+module Refund "Возврат денег" {
+  initial Requested "Проверка лимита"
+  state Processing "Запрос отправлен в банк"
+  state Delayed "Ожидает повтора"
+  final Settled "Деньги зачислены покупателю"
+  final Rejected "Лимит превышен"
+
+  transition start Requested -> Processing on RefundRequested when "Сумма положительна и не превышает остаток оплаты и стоимость возвращаемых товаров"
+  transition reject Requested -> Rejected on RefundRequested when "Сумма выше остатка оплаты или стоимости возвращаемых товаров" emit RefundRejected
+  transition fail Processing -> Delayed on RefundFailed
+  transition retry Delayed -> Processing on RetryRequested when "Ключ операции сохранён"
+  transition settle Processing -> Settled on RefundConfirmed emit RefundSettled
+}

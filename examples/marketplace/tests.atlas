@@ -1,0 +1,46 @@
+atlas "0.1"
+
+# Пример каталога тестов. Пути условные, результатов прогонов здесь нет.
+test both_sellers for split_delivery {
+    runner "pytest"
+    target "tests/test_delivery.py::test_two_sellers"
+    covers separate, complete
+}
+
+test cancel_before_payment for cancel_unpaid {
+    runner "pytest"
+    target "tests/test_cancel.py::test_before_payment"
+    covers cancelled, no_refund
+}
+
+# Этот тест проверяет проводки, но не задания на складе.
+test late_money for late_duplicate {
+    runner "pytest"
+    target "tests/test_refund.py::test_late_duplicate"
+    covers once
+}
+
+# Два разных уровня проверок одного сценария.
+test returned_amount for partial_refund {
+    runner "pytest"
+    target "tests/test_refund.py::test_item_amount"
+    covers amount
+}
+test retained_balance for partial_refund {
+    runner "pytest"
+    target "tests/test_ledger.py::test_sale_balance"
+    covers balance
+}
+
+test refusal_message for over_limit {
+    runner "pytest"
+    target "tests/test_returns_ui.py::test_limit_message"
+    covers limit
+}
+
+# У retry_refund пока нет тестов.
+test duplicate_bank_message for duplicate_payment {
+    runner "pytest"
+    target "tests/test_payment.py::test_same_reference"
+    covers one_payment, one_parcel
+}

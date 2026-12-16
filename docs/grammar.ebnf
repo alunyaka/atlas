@@ -1,0 +1,32 @@
+(* Atlas DSL 0.1. Терминалы заключены в кавычки. [] означает 0..1, {} означает 0..n.
+   Лексические правила, включая ID, STRING и разделители, заданы в spec.md, раздел 2. *)
+
+file           = "atlas", STRING, { declaration }, EOF ;
+declaration    = product | trigger | module | scenario | implementation | test ;
+product        = "product", ID, STRING ;
+trigger        = ("input" | "event"), ID, STRING ;
+
+module         = "module", ID, STRING, "{", { state | transition }, "}" ;
+state          = ("initial" | "state" | "final"), ID, STRING ;
+transition     = "transition", ID, ID, "->", ID, "on", ID,
+                 [ "when", STRING ], [ "emit", ids ] ;
+
+scenario       = "scenario", ID, STRING, "{",
+                 "priority", ("critical" | "high" | "normal"),
+                 "given", STRING,
+                 use, { use }, step, { step }, expectation, { expectation },
+                 "}" ;
+use            = "use", ID, ":", ID ;
+step           = "step", ID, ":", reference, [ "via", ID ] ;
+expectation    = "expect", ID, STRING ;
+
+implementation = "implement", reference, "{",
+                 "status", ("planned" | "doing" | "done"),
+                 [ "handler", STRING ], [ "ticket", STRING ],
+                 "}" ;
+test           = "test", ID, "for", ID, "{",
+                 "runner", STRING, "target", STRING, "covers", ids,
+                 "}" ;
+
+ids            = ID, { ",", ID } ;
+reference      = ID, ".", ID ;

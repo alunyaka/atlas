@@ -1,0 +1,141 @@
+atlas "0.1"
+
+scenario split_delivery "Два продавца отправляют заказ разными посылками" {
+  priority critical
+  given "Покупатель заказал чайник за 3 000 ₽ у продавца А и термос за 2 000 ₽ у продавца Б. Термос приезжает первым."
+  use o: Order
+  use p: Payment
+  use seller_a: Seller
+  use seller_b: Seller
+  use parcel_a: Shipment
+  use parcel_b: Shipment
+
+  step capture: p.capture
+  step pay: o.pay via capture
+  step pack_a: seller_a.pack via pay
+  step pack_b: seller_b.pack via pay
+  step send_a: parcel_a.dispatch via pack_a
+  step send_b: parcel_b.dispatch via pack_b
+  step deliver_b: parcel_b.deliver
+  step first: o.first via deliver_b
+  step deliver_a: parcel_a.deliver
+  step finish: o.finish via deliver_a
+
+  expect separate "У посылок разные номера. Каждый продавец отправил только свой товар."
+  expect complete "После вручения термоса заказ доставлен частично. После вручения чайника доставлен целиком."
+}
+
+scenario cancel_unpaid "Покупатель отменяет неоплаченный заказ" {
+  priority high
+  given "Заказ создан, подтверждение списания от банка не поступало."
+  use o: Order
+
+  step cancel: o.cancel
+
+  expect cancelled "Заказ отменён и недоступен для сборки."
+  expect no_refund "Банк не получил запрос на возврат денег."
+}
+
+scenario late_duplicate "После отмены банк дважды подтверждает одно списание" {
+  priority critical
+  given "Банк списал 5 000 ₽. Пока подтверждение в пути, покупатель отменяет заказ. Банк повторяет уведомление до завершения возврата."
+  use o: Order
+  use p: Payment
+  use r: Refund
+
+  step cancel: o.cancel
+  step capture: p.capture
+  step late: o.late via capture
+  step start: r.start via late
+  step duplicate: p.duplicate
+  step settle: r.settle
+  step close: o.close via settle
+
+  expect once "Покупателю зачислен ровно один возврат на 5 000 ₽."
+  expect no_dispatch "Заказ остался отменённым. Ни один продавец не получил задание на сборку."
+}
+
+scenario partial_refund "Покупатель возвращает один товар из общей посылки" {
+  priority high
+  given "Один продавец отправляет чайник за 3 000 ₽ и термос за 2 000 ₽. Покупатель возвращает только термос и просит 2 000 ₽."
+  use o: Order
+  use p: Payment
+  use seller: Seller
+  use parcel: Shipment
+  use r: Refund
+
+  step capture: p.capture
+  step pay: o.pay via capture
+  step pack: seller.pack via pay
+  step send: parcel.dispatch via pack
+  step deliver: parcel.deliver
+  step receive: o.single via deliver
+  step request: o.return_item
+  step start: r.start via request
+  step settle: r.settle
+  step refund: o.refund_item via settle
+
+  expect amount "Покупателю вернулись ровно 2 000 ₽ за термос."
+  expect balance "За чайник по-прежнему учтена оплата 3 000 ₽."
+}
+
+scenario over_limit "Сумма возврата на рубль выше цены товара" {
+  priority critical
+  given "В одной посылке чайник за 3 000 ₽ и термос за 2 000 ₽. За термос запрошен возврат 2 001 ₽ при общей оплате 5 000 ₽."
+  use o: Order
+  use p: Payment
+  use seller: Seller
+  use parcel: Shipment
+  use r: Refund
+
+  step capture: p.capture
+  step pay: o.pay via capture
+  step pack: seller.pack via pay
+  step send: parcel.dispatch via pack
+  step deliver: parcel.deliver
+  step receive: o.single via deliver
+  step request: o.return_item
+  step reject: r.reject via request
+  step decline: o.decline via reject
+
+  expect limit "Покупатель видит причину отказа и доступный лимит 2 000 ₽."
+  expect no_debit "Запрос в банк не отправлен. В заказе по-прежнему учтено 5 000 ₽."
+}
+
+scenario retry_refund "После временного отказа банка возврат проходит со второй попытки" {
+  priority high
+  given "Подтверждение оплаты 5 000 ₽ приходит после отмены. Банк временно недоступен при первой попытке возврата."
+  use o: Order
+  use p: Payment
+  use r: Refund
+
+  step cancel: o.cancel
+  step capture: p.capture
+  step late: o.late via capture
+  step start: r.start via late
+  step fail: r.fail
+  step retry: r.retry
+  step settle: r.settle
+  step close: o.close via settle
+
+  expect same_key "Обе попытки возврата передали банку один и тот же ключ операции."
+  expect once "Заказ закрыт после подтверждения банка. Покупатель получил 5 000 ₽ один раз."
+}
+
+scenario duplicate_payment "Повтор подтверждения оплаты перед отправкой" {
+  priority high
+  given "Покупатель заказывает один чайник. После сборки посылки банк повторно присылает тот же идентификатор списания."
+  use o: Order
+  use p: Payment
+  use seller: Seller
+  use parcel: Shipment
+
+  step capture: p.capture
+  step pay: o.pay via capture
+  step pack: seller.pack via pay
+  step duplicate: p.duplicate
+  step send: parcel.dispatch via pack
+
+  expect one_payment "В заказе учтено одно списание."
+  expect one_parcel "Продавец получил одно задание на сборку, в доставке одна посылка."
+}

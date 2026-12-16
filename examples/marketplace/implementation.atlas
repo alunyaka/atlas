@@ -1,0 +1,26 @@
+atlas "0.1"
+
+# Пример разметки разработчика. Обработчики и номера задач вымышлены.
+implement Order.pay         { status done handler "orders.mark_paid" }
+implement Order.cancel      { status done handler "orders.cancel" }
+implement Order.late        { status done handler "orders.compensate" ticket "ORD-38" }
+implement Order.close       { status done handler "orders.close_cancelled" }
+implement Order.first       { status done handler "orders.record_arrival" }
+implement Order.finish      { status done handler "orders.mark_delivered" }
+implement Order.single      { status done handler "orders.mark_delivered" }
+implement Order.return_item { status done handler "orders.request_refund" }
+implement Order.refund_item { status done handler "orders.confirm_refund" }
+# Order.decline пока без привязки.
+
+implement Payment.capture   { status done handler "billing.capture" }
+implement Payment.duplicate { status done handler "billing.check_idempotency" }
+
+implement Seller.pack       { status done handler "warehouse.pack" }
+implement Shipment.dispatch { status done handler "shipping.dispatch" }
+implement Shipment.deliver  { status done handler "shipping.confirm" }
+
+implement Refund.start      { status done handler "refunds.start" }
+implement Refund.settle     { status done handler "refunds.settle" }
+implement Refund.reject     { status doing handler "refunds.check_limit" ticket "PAY-91" }
+implement Refund.fail       { status done handler "refunds.defer" }
+implement Refund.retry      { status planned ticket "PAY-92" }

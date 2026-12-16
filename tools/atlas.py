@@ -1,0 +1,334 @@
+"""Проверка модели Atlas 0.1. Использование — python tools/atlas.py examples/marketplace"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+
+class AtlasError(ValueError):
+    """Некорректная модель или недоступный исходный файл."""
+
+
+class Token(str):
+    """Идентификаторы сохраняют адрес в исходнике до проверки ссылок."""
+
+    def __new__(cls, text, location):
+        token = super().__new__(cls, text)
+        token.location = location
+        return token
+
+    def __getnewargs__(self):
+        return str(self), self.location
+
+    def error(self, message):
+        return AtlasError(f"{self.location}: {message}")
+
+
+KEYWORDS = set("""
+    atlas product input event module initial state final transition on when emit
+    scenario priority critical high normal given use step via expect
+    implement status planned doing done handler ticket test for runner target covers
+""".split())
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+PUNCT = {"{", "}", ":", ".", ",", "->"}
+LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|->|[{}:.,]')
+
+
+def lex(path):
+    try:
+        contents = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        line = exc.object[:exc.start].count(b"\n") + 1
+        raise AtlasError(f"{path}:{line}: требуется UTF-8") from exc
+    except OSError as exc:
+        raise AtlasError(f"{path}:1: {exc}") from exc
+
+    for number, line in enumerate(contents.split("\n"), 1):
+        location = f"{path}:{number}"
+        pos = 0
+        need_space = False
+        while pos < len(line):
+            match = LEXEME.match(line, pos)
+            if not match:
+                reason = "незакрытая строка" if line[pos] == '"' else f"лишний символ {line[pos]!r}"
+                raise AtlasError(f"{location}: {reason}")
+            word = match.group()
+            pos = match.end()
+            if word.isspace() or word.startswith("#"):
+                need_space = False
+                continue
+            if need_space and word not in PUNCT:
+                raise AtlasError(f"{location}: нужен пробел перед {word!r}")
+            need_space = word not in PUNCT
+            yield Token(word, location)
+    yield Token("", location)
+
+
+def insert(table, key, value, kind):
+    if key in table:
+        raise key.error(f"повторное объявление ({kind}) {key}")
+    table[key] = value
+
+
+def resolve(table, key, kind):
+    if key not in table:
+        raise key.error(f"не найдено объявление ({kind}) {key}")
+    return table[key]
+
+
+class Parser:
+    def __init__(self, path):
+        self.tokens = lex(path)
+        self.current = next(self.tokens)
+
+    def take(self, *choices):
+        token = self.current
+        if not token or (choices and token not in choices):
+            expected = " или ".join(choices) or "значение"
+            raise token.error(f"ожидалось {expected}, получено {token or 'конец файла'}")
+        self.current = next(self.tokens)
+        return token
+
+    def accept(self, word):
+        if self.current != word:
+            return False
+        self.take(word)
+        return True
+
+    def identifier(self):
+        token = self.take()
+        if token in KEYWORDS or not IDENTIFIER.fullmatch(token):
+            raise token.error(f"недопустимый идентификатор {token!r}")
+        return token
+
+    def ids(self):
+        ids = [self.identifier()]
+        seen = set(ids)
+        while self.accept(","):
+            key = self.identifier()
+            if key in seen:
+                raise key.error(f"повтор в списке {key}")
+            ids.append(key)
+            seen.add(key)
+        return ids
+
+    def string(self):
+        token = self.take()
+        if not token.startswith('"'):
+            raise token.error("ожидалась строка в двойных кавычках")
+        try:
+            value = json.loads(token)
+            value.encode("utf-8")  # JSON также допускает непарные суррогаты.
+        except (json.JSONDecodeError, UnicodeEncodeError) as exc:
+            raise token.error("некорректная строка JSON") from exc
+        if not value.strip():
+            raise token.error("строка не может быть пустой")
+        return value
+
+    def parse(self, model):
+        self.take("atlas")
+        version = self.current
+        if self.string() != "0.1":
+            raise version.error('поддерживается только версия atlas "0.1"')
+        while self.current:
+            kind = self.take("product", "input", "event", "module", "scenario", "implement", "test")
+            key = self.identifier()
+            if kind == "product":
+                if model["product"] is not None:
+                    raise key.error("допускается только один product в проекте")
+                model["product"] = {"id": key, "title": self.string()}
+            elif kind in ("input", "event"):
+                trigger = {"id": key, "kind": kind, "title": self.string()}
+                insert(model["triggers"], key, trigger, "input/event")
+            elif kind == "module":
+                insert(model["modules"], key, self.module(key), kind)
+            elif kind == "scenario":
+                insert(model["scenarios"], key, self.scenario(key), kind)
+            elif kind == "implement":
+                binding = self.implementation(key)
+                name = Token(f"{key}.{binding['transition']}", key.location)
+                insert(model["implements"], name, binding, kind)
+            else:
+                insert(model["tests"], key, self.test(key), kind)
+
+    def module(self, key):
+        title = self.string()
+        self.take("{")
+        states, transitions = {}, {}
+        initial = None
+        while not self.accept("}"):
+            kind = self.take("initial", "state", "final", "transition")
+            name = self.identifier()
+            if kind == "transition":
+                insert(transitions, name, self.transition(name), kind)
+            else:
+                if kind == "initial":
+                    if initial:
+                        raise name.error(f"в модуле {key} уже есть initial {initial}")
+                    initial = name
+                state = {"id": name, "kind": kind, "title": self.string()}
+                insert(states, name, state, "state")
+        if not initial:
+            raise key.error(f"в модуле {key} отсутствует initial")
+        return {"id": key, "title": title, "initial": initial,
+                "states": states, "transitions": transitions}
+
+    def transition(self, name):
+        source = self.identifier()
+        self.take("->")
+        target = self.identifier()
+        self.take("on")
+        trigger = self.identifier()
+        condition = self.string() if self.accept("when") else None
+        events = self.ids() if self.accept("emit") else []
+        return {"id": name, "source": source, "target": target,
+                "on": trigger, "when": condition, "emit": events}
+
+    def scenario(self, key):
+        title = self.string()
+        self.take("{")
+        self.take("priority")
+        priority = self.take("critical", "high", "normal")
+        self.take("given")
+        given = self.string()
+        instances, steps, expects = {}, {}, {}
+        self.take("use")
+        while True:
+            alias = self.identifier()
+            self.take(":")
+            insert(instances, alias, self.identifier(), "use")
+            if not self.accept("use"):
+                break
+        self.take("step")
+        while True:
+            name = self.identifier()
+            self.take(":")
+            alias = self.identifier()
+            self.take(".")
+            transition = self.identifier()
+            via = self.identifier() if self.accept("via") else None
+            step = {"id": name, "instance": alias, "transition": transition, "via": via}
+            insert(steps, name, step, "step")
+            if not self.accept("step"):
+                break
+        self.take("expect")
+        while True:
+            name = self.identifier()
+            insert(expects, name, self.string(), "expect")
+            if not self.accept("expect"):
+                break
+        self.take("}")
+        return {"id": key, "title": title, "priority": priority, "given": given,
+                "use": instances, "steps": list(steps.values()), "expects": expects}
+
+    def implementation(self, module):
+        self.take(".")
+        transition = self.identifier()
+        self.take("{")
+        self.take("status")
+        status = self.take("planned", "doing", "done")
+        handler = self.string() if self.accept("handler") else None
+        if status == "done" and handler is None:
+            raise status.error("статус done требует handler")
+        ticket = self.string() if self.accept("ticket") else None
+        self.take("}")
+        return {"module": module, "transition": transition, "status": status,
+                "handler": handler, "ticket": ticket}
+
+    def test(self, key):
+        self.take("for")
+        scenario = self.identifier()
+        self.take("{")
+        self.take("runner")
+        runner = self.string()
+        self.take("target")
+        target = self.string()
+        self.take("covers")
+        covers = self.ids()
+        self.take("}")
+        return {"id": key, "scenario": scenario, "runner": runner,
+                "target": target, "covers": covers}
+
+
+def check_scenario(model, scenario):
+    instances = {a: resolve(model["modules"], m, "module") for a, m in scenario["use"].items()}
+    states = {a: m["initial"] for a, m in instances.items()}
+    emitted = {}
+    for step in scenario["steps"]:
+        alias, name, via = step["instance"], step["id"], step["via"]
+        module = resolve(instances, alias, "use")
+        edge = resolve(module["transitions"], step["transition"], "transition")
+        if states[alias] != edge["source"]:
+            raise name.error(f"шаг {name} требует {alias}.{edge['source']}, "
+                             f"текущее состояние {alias}.{states[alias]}")
+        trigger = edge["on"]
+        if model["triggers"][trigger]["kind"] == "input":
+            if via:
+                raise via.error(f"для input {trigger} запрещено via")
+        else:
+            if not via:
+                raise name.error(f"для event {trigger} требуется via")
+            if via not in emitted:
+                raise via.error(f"via {via} должен ссылаться на более ранний шаг")
+            if trigger not in emitted[via]:
+                raise via.error(f"шаг {via} не выпускает event {trigger}")
+        states[alias] = edge["target"]
+        emitted[name] = edge["emit"]
+
+
+def validate(model):
+    for module in model["modules"].values():
+        for edge in module["transitions"].values():
+            source = resolve(module["states"], edge["source"], "state")
+            if source["kind"] == "final":
+                raise edge["source"].error(f"из final {source['id']} невозможен переход")
+            resolve(module["states"], edge["target"], "state")
+            resolve(model["triggers"], edge["on"], "input/event")
+            for event in edge["emit"]:
+                if resolve(model["triggers"], event, "event")["kind"] != "event":
+                    raise event.error(f"emit принимает только event, получен input {event}")
+    for scenario in model["scenarios"].values():
+        check_scenario(model, scenario)
+    for binding in model["implements"].values():
+        module = resolve(model["modules"], binding["module"], "module")
+        resolve(module["transitions"], binding["transition"], "transition")
+    for test in model["tests"].values():
+        scenario = resolve(model["scenarios"], test["scenario"], "scenario")
+        for expectation in test["covers"]:
+            resolve(scenario["expects"], expectation, "expect")
+
+
+def load(path: str | Path) -> dict:
+    """Сначала собирает объявления из всех файлов, затем разрешает ссылки."""
+    root = Path(path)
+    paths = sorted(p for p in root.rglob("*.atlas") if p.is_file()) if root.is_dir() else [root]
+    if not paths:
+        raise AtlasError(f"{root}:1: не найдены файлы *.atlas")
+    model = {"product": None, "triggers": {}, "modules": {},
+             "scenarios": {}, "implements": {}, "tests": {}}
+    for file in paths:
+        Parser(file).parse(model)
+    if model["product"] is None:
+        raise AtlasError(f"{paths[0]}:1: в проекте отсутствует product")
+    validate(model)
+    return model
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Проверка модели Atlas 0.1")
+    parser.add_argument("path", help="файл или каталог проекта")
+    args = parser.parse_args()
+    try:
+        model = load(args.path)
+    except AtlasError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(f"OK — {model['product']['title']}. Модулей {len(model['modules'])}, "
+          f"сценариев {len(model['scenarios'])}, тестов {len(model['tests'])}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
