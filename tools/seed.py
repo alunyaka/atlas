@@ -23,12 +23,12 @@ SAMPLE_LINKS = {
     ),
     "atlas": {
         "tests/browser_architecture.py": "430bf3a1dfec7f1c0a6c905cab73b80c234e5ed8",
-        "tests/browser_journeys.py": None,
+        "tests/browser_journeys.py": "55fabfc995fc3a20ed670d2ba07170e898748b6e",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
-        "tests/test_inventory.py": None,
-        "tests/test_javascript_links.py": None,
+        "tests/test_inventory.py": "feb0b67f593330c51cdfb8fbbeb897067eeeb378",
+        "tests/test_javascript_links.py": "9dbbc1bc2b2a3089ae4d0647ba379c12d07129d5",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
     },
 }
@@ -43,7 +43,7 @@ def sample_link(repo, sha, location, name):
         expected = SAMPLE_LINKS[name].get(path)
         if not expected:
             return None
-        origin = "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9"
+        origin = "2a0e5915e1b1b25d32b6da7ab661156ae4de0c04"
         remote_path = path
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
