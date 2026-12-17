@@ -22,8 +22,7 @@ from browser_company import api, serve
 def verify(browser, url, width, screenshots):
     page = browser.new_page(
         viewport={"width": width, "height": 800 if width <= 1280 else 970},
-        has_touch=width <= 450,
-        reduced_motion="reduce",
+        has_touch=width <= 450, reduced_motion="reduce",
     )
     page.set_default_timeout(4000)
     errors = []
@@ -34,9 +33,7 @@ def verify(browser, url, width, screenshots):
 
     def check(name):
         assert not errors, errors
-        assert page.evaluate(
-            "document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth"
-        )
+        assert find("main").evaluate("m=>m.scrollWidth <= m.clientWidth")
         if width >= 1024:
             assert find("main").evaluate("m=>m.scrollHeight <= m.clientHeight")
             assert find(".am-field").evaluate("m=>m.scrollWidth <= m.clientWidth + 1")
@@ -100,8 +97,11 @@ def verify(browser, url, width, screenshots):
         page.keyboard.press("+")
         expect(find(".am-board")).to_have_attribute("data-level", "1")
         find('[data-node="Web"]').dblclick()
-        expect(find(".am-board")).to_have_attribute("data-level", "2")
+        expect(find(".am-local")).to_be_visible()
+        expect(find('.am-local [data-local-depth="1"]')).to_be_visible()
         page.keyboard.press("Escape")
+        expect(find(".am-local")).to_be_hidden()
+        expect(find(".am-board")).to_have_attribute("data-level", "1")
         expect(find(".am-info")).to_be_hidden()
         page.keyboard.press("f")
         expect(find(".am-board")).to_have_attribute("data-level", "0")
@@ -148,8 +148,8 @@ def verify_editor(browser, screenshots):
                     continue
                 if screenshots:
                     page.screenshot(path=screenshots / "shop-owner-overview.png")
-                find(".am-field").hover()
-                page.mouse.wheel(0, -100)
+                find('[data-zoom="1"]').click()
+                expect(find(".am-field")).to_be_visible()
                 expect(find(".am-board")).to_have_attribute("data-level", "1")
                 find('[data-test="add_to_korzina"]').click()
                 expect(find(".am-board")).to_have_attribute("data-level", "3")

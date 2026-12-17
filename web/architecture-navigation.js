@@ -1,4 +1,4 @@
-export function enableNavigation({ board, field, range, increment, zoom, fit, reset, state }) {
+export function enableNavigation({ board, field, range, increment, zoom, fit, reset, state, focusLocal, projectZoom }) {
   range.oninput = () => zoom(range.valueAsNumber, false)
   range.onkeydown = (event) => {
     if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown'].includes(event.key)) return
@@ -14,20 +14,35 @@ export function enableNavigation({ board, field, range, increment, zoom, fit, re
       event.target.closest('input:not([type=range]), textarea, select, [contenteditable=true]')
     )
       return
-    if (event.key === '+' || event.key === '=') increment(1)
-    else if (event.key === '-') increment(-1)
-    else if (['0', 'f', 'F', 'а', 'А'].includes(event.key)) fit()
-    else if (event.key === 'Escape') reset()
+    if (event.key === 'Escape') return reset()
+    if (state.view === 'architecture' && state.local) return
+    if (event.key === 'Enter' && event.target.dataset.node && focusLocal(event.target.dataset.node)) {
+      event.preventDefault()
+      return
+    }
+    const change = state.view === 'architecture' ? increment : projectZoom
+    if (event.key === '+' || event.key === '=') {
+      const selected = board.querySelector('[data-node].selected')
+      if (state.view !== 'architecture' || !selected || !focusLocal(selected.dataset.node)) change(1)
+    } else if (event.key === '-') change(-1)
+    else if (['0', 'f', 'F', 'а', 'А'].includes(event.key)) state.view === 'architecture' ? fit() : projectZoom(0)
     else return
     event.preventDefault()
   }
   document.addEventListener('keydown', keyboard)
-  board.addEventListener('dblclick', (event) => zoom(Math.floor(state.zoom + 0.01) + 1, true, event))
+  function drill(event) {
+    const node = event.target.closest('[data-node]')
+    return node && focusLocal(node.dataset.node, undefined, { x: event.clientX, y: event.clientY })
+  }
+  board.addEventListener('dblclick', (event) => {
+    if (!drill(event)) zoom(Math.floor(state.zoom + 0.01) + 1, true, event)
+  })
   board.addEventListener(
     'wheel',
     (event) => {
       if (!event.deltaY || event.shiftKey) return
       event.preventDefault()
+      if (event.deltaY < 0 && drill(event)) return
       const delta = event.deltaMode ? event.deltaY / 3 : event.deltaY / 100
       zoom(state.zoom - Math.max(-1, Math.min(1, delta)), false, event)
     },

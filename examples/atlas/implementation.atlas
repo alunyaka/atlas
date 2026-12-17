@@ -10,6 +10,13 @@ artifact Workspace {
   file "web/i18n.js"
   file "web/architecture.js"
   file "web/architecture-details.js"
+  file "web/architecture-navigation.js"
+  file "web/local-map.js"
+  file "web/local-map.css"
+  file "web/projections.js"
+  file "web/projections.css"
+  file "web/projection-shell.js"
+  file "web/projection-shell.css"
 }
 artifact Editor {
   technology "JS"

@@ -1,0 +1,169 @@
+atlas "0.1"
+
+input FocusSystem "Приблизить одну систему"
+input ChooseService "Выбрать сервис внутри системы"
+input ShowCalls "Показать вызовы и обработчики"
+input MoveViewport "Перейти к другой области на мини-карте"
+input BackToMap "Вернуться к общей карте"
+
+module LocalZoom "Локальное приближение" {
+  initial Overview "Общая карта"
+  state System "Раскрыта одна система"
+  state Service "Выбран сервис"
+  state Calls "Видны вызовы сервиса"
+
+  transition focus Overview -> System on FocusSystem path visit
+  transition move System -> System on MoveViewport when "Все сервисы не помещаются на экране" path visit
+  transition service System -> Service on ChooseService path visit
+  transition details Service -> Calls on ShowCalls path visit
+  transition read Calls -> Calls on ReadCode when "Есть привязка файла и доступ к ней" path visit, openSource, loadSource
+  transition overview Calls -> Overview on BackToMap path visit
+}
+
+requirement local_zoom "От общей карты до исходника одного сервиса" {
+  priority high
+  text "Разработчик раскрывает выбранную систему, сохраняя свёрнутыми соседние системы и видя связи с ними. Из сервиса он переходит к вызовам, открывает доступный исходник и возвращается к обзору. На большой карте мини-карта помогает найти удалённые сервисы."
+  transitions LocalZoom.focus, LocalZoom.move, LocalZoom.service, LocalZoom.details, LocalZoom.read, LocalZoom.overview
+  scenarios inspect_service, explore_large
+  group "Карта / Навигация"
+}
+
+scenario inspect_service "От сервера Atlas до записи коммита" {
+  priority high
+  given "Разработчик открыл архитектуру «Самого Atlas». Ему доступны исходники выбранной версии."
+  use map: LocalZoom
+  step server: map.focus
+  step api: map.service
+  step calls: map.details
+  step file: map.read
+  step back: map.overview
+  expect neighbors "Раскрыт «Сервер Atlas». «Клиенты» и Git остаются свёрнутыми."
+  expect links "Видно, откуда приходят запросы API и куда уходят вызовы."
+  expect method "Среди обработчиков API виден Repo.commit."
+  expect file "Для обработчика коммита открывается содержимое tools/repo.py."
+  expect overview "При возврате снова видна общая карта."
+  expect keyboard "Нужную область можно раскрыть с клавиатуры."
+  expect wheel "Прокрутка колеса вверх над сервером раскрывает его сервисы."
+  group "Карта / Навигация"
+}
+
+scenario explore_large "Дальний сервис на карте из ста сервисов" {
+  priority normal
+  given "В одной системе сто сервисов. Разработчик ищет один из последних и сравнивает расположение узлов до и после добавления соседа."
+  use map: LocalZoom
+  step focus: map.focus
+  step move: map.move
+  step inspect: map.service
+  expect window "Карта раскрывает подробно только часть сервисов вблизи видимой области."
+  expect reach "С помощью мини-карты можно добраться до дальнего сервиса."
+  expect position "После перехода к функциям и обратно остаётся виден тот же участок карты."
+  expect stable "При добавлении соседнего сервиса видимые в начале узлы остаются на своих местах."
+  group "Карта / Навигация"
+}
+
+input SelectMapStep "Выбрать шаг сценария"
+input ShowFunctions "Найти требование"
+input ShowScenarios "Открыть сценарий"
+input ShowCode "Перейти к реализации"
+input ShowTests "Посмотреть проверки"
+input ShowArchitecture "Вернуться к архитектуре"
+input RevealLayer "Включить доступный слой"
+input FollowViewLink "Перейти по ссылке на проекцию"
+
+module Projection "Проекции карты" {
+  initial Map "Карта открыта"
+  state Selected "Выбран шаг"
+  state Hidden "Слой отключён"
+  final Limited "Доступны только разрешённые данные"
+
+  transition select Map -> Selected on SelectMapStep path visit
+  transition functions Selected -> Selected on ShowFunctions path visit
+  transition scenarios Selected -> Selected on ShowScenarios path visit
+  transition code Selected -> Selected on ShowCode when "Слой кода включён, указан файл реализации" path visit
+  transition missing Selected -> Selected on ShowCode when "Слой кода включён, у обработчика нет привязки файла" path visit
+  transition tests Selected -> Selected on ShowTests path visit
+  transition read Selected -> Selected on ReadCode when "Доступен исходник обработчика или автотеста" path visit, openSource, loadSource
+  transition architecture Selected -> Selected on ShowArchitecture path visit
+  transition reload Selected -> Selected on ReloadPage path visit
+  transition hidden Selected -> Hidden on ShowCode when "Пользователь отключил доступный слой кода" path visit
+  transition reveal Hidden -> Selected on RevealLayer path visit
+  transition restricted Map -> Limited on FollowViewLink when "Роль запрещает просмотр слоя" path visit
+}
+
+requirement projections "Один шаг в пяти проекциях продукта" {
+  priority high
+  text "Участник переходит между функциями, архитектурой, сценариями, кодом и тестами с сохранением шага, версии, выбранного теста и настроек слоёв. В исходнике Atlas выделяет объявление именованной функции Python или JavaScript. Пробелы в привязках видны. Участник может включить отключённый им слой. Прямая ссылка не расширяет права."
+  transitions Projection.select, Projection.functions, Projection.scenarios, Projection.code, Projection.missing, Projection.tests, Projection.read, Projection.architecture, Projection.reload, Projection.hidden, Projection.reveal, Projection.restricted
+  scenarios follow_step, guest_views, missing_links
+  group "Карта / Проекции"
+}
+
+scenario follow_step "Успешный коммит QA во всех пяти проекциях" {
+  priority high
+  given "Участник с доступом ко всем слоям находит успешный коммит QA, затем изучает, как сам Atlas показывает его реализацию."
+  use route: TestRoute
+  use view: Projection
+  use map: Projection
+  step testPath: route.trace
+  step choose: view.select
+  step rule: view.functions
+  step flow: view.scenarios
+  step source: view.code
+  step implementation: view.read
+  step coverage: view.tests
+  step testFile: view.read
+  step returnMap: view.architecture
+  step revisit: view.code
+  step reload: view.reload
+  step hidden: view.hidden
+  step enable: view.reveal
+  step selectJS: map.select
+  step codeJS: map.code
+  step openJS: map.read
+  expect selection "Во всех пяти проекциях выбран шаг save сценария save_tests с автотестом qa_commit."
+  expect rule "В функциональной проекции видно требование «Права тестировщика»."
+  expect action "В сценарии выделено успешное создание коммита."
+  expect method "Проекция кода связывает шаг с Repo.commit в tools/repo.py."
+  expect implementation "Из проекции кода открывается файл tools/repo.py."
+  expect audit "Тестовая проекция показывает отсутствие проверки записи в журнале."
+  expect testFile "Из проекции тестов можно открыть выделенные строки проверки qa_commit."
+  expect version "При смене проекции сохраняется выбранная версия проекта."
+  expect position "После возврата архитектура открывается в прежнем масштабе и положении."
+  expect codePosition "При возврате к коду сохраняются его собственный масштаб и положение."
+  expect restored "При повторном открытии ссылки восстанавливаются проекция, шаг и тест."
+  expect hidden "Отключённый слой остаётся скрытым до явного включения."
+  expect enabled "После включения слоя видны сведения о том же шаге."
+  expect javascript "На шаге source сценария follow_step в web/projections.js из выбранного коммита выделена строка объявления функции codeMap."
+  group "Карта / Проекции"
+  annotation "Сначала участник выбирает шаг save сценария save_tests. Для проверки реализации самой проекции он переходит к шагу source сценария follow_step."
+}
+
+scenario guest_views "Гостю прислали ссылки на код и тесты" {
+  priority critical
+  given "Гость имеет доступ только к аналитике. В ссылках указаны проекции кода и тестов."
+  use access: Access
+  use code: Projection
+  use tests: Projection
+  step permissions: access.guest
+  step implementation: code.restricted
+  step checks: tests.restricted
+  expect navigation "У гостя нет переключателей проекций кода и тестов."
+  expect address "В адресе страницы отсутствуют недоступная проекция и идентификатор теста."
+  expect code "Ссылка на код не раскрывает обработчики и их исходники."
+  expect tests "Ссылка на тесты не раскрывает тесты и их исходники."
+  group "Карта / Видимость слоёв"
+}
+
+scenario missing_links "Шаг без файла и без тестов" {
+  priority high
+  given "В демо интернет-магазина на шаге отказа в добавлении товара указан обработчик без привязки файла. Оба ожидания сценария остаются без теста."
+  use view: Projection
+  step choose: view.select
+  step source: view.missing
+  step coverage: view.tests
+  step flow: view.scenarios
+  expect source "В проекции кода и в инспекторе видно, что у обработчика нет привязки файла."
+  expect gaps "В проекции тестов видны оба ожидания без покрытия."
+  expect back "Можно продолжить просмотр того же шага в доступной проекции."
+  group "Карта / Проекции"
+}

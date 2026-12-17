@@ -306,7 +306,7 @@ export function workspaceActions(model, dialog, copy, toast) {
       const lines = file.text.split('\n')
       const match = marker
         ? marker.start - 1
-        : lines.findIndex((line) => target && line.includes('def ' + target + '('))
+        : lines.findIndex((line) => target && (line.includes('def ' + target + '(') || line.includes('function ' + target + '(')))
       const label =
         layer === 'code'
           ? data.implements[id].handler

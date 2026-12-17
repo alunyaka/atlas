@@ -22,7 +22,8 @@ SAMPLE_LINKS = {
         "e9f4f8bf1b59480f2f14735cff8037491e5beaf0",
     ),
     "atlas": {
-        "tests/browser_architecture.py": "430bf3a1dfec7f1c0a6c905cab73b80c234e5ed8",
+        "tests/browser_architecture.py": None,
+        "tests/browser_explore.py": None,
         "tests/browser_journeys.py": "55fabfc995fc3a20ed670d2ba07170e898748b6e",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
@@ -43,7 +44,7 @@ def sample_link(repo, sha, location, name):
         expected = SAMPLE_LINKS[name].get(path)
         if not expected:
             return None
-        origin = "2a0e5915e1b1b25d32b6da7ab661156ae4de0c04"
+        origin = "04713be97d3e360d612503ef6c7fdd4ac2329160"
         remote_path = path
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
@@ -100,12 +101,19 @@ def sample(state, name, title):
                 "tools/service.py",
                 "web/annotations.js",
                 "web/architecture-details.js",
+                "web/architecture-navigation.js",
                 "web/architecture.js",
                 "web/code-filter.js",
                 "web/comparison.js",
                 "web/editor.css",
                 "web/editor.js",
                 "web/i18n.js",
+                "web/local-map.css",
+                "web/local-map.js",
+                "web/projection-shell.css",
+                "web/projection-shell.js",
+                "web/projections.css",
+                "web/projections.js",
                 "web/workspace.css",
                 "web/workspace.js",
                 *SAMPLE_LINKS["atlas"],

@@ -87,7 +87,7 @@ export function details(model, index, state, level) {
   const parts = []
   if (!scenario) return `<p class="empty">${uiText('Выберите узел карты, чтобы увидеть его связи.')}</p>`
   const route = index.routes.get(scenario.id)
-  const selected = test || !show.scenarios ? null : step
+  const selected = show.scenarios ? step : null
   if (show.scenarios) {
     const scenarios = model.scenarios
       .map((s) => `<option value="${esc(s.id)}" ${scenario === s ? 'selected' : ''}>${esc(s.title)}</option>`)
@@ -123,6 +123,8 @@ export function details(model, index, state, level) {
         if (!path.length) content += `<span class="am-warning">${uiText('Путь не задан')}</span>`
         if (show.code && level >= 2 && (!selected || item === selected))
           content += calls(model, item, path, level, state)
+        if (show.code && item === selected && !model.data.implements[item.ref]?.source)
+          content += `<span class="am-warning">${uiText('Исходник не привязан')}</span>`
         if (show.scenarios && (!selected || item === selected)) {
           for (const [other, condition] of index.alternatives(item, scenario)) {
             const missing = show.tests && other.checks.filter((c) => !c.bound.length).length
@@ -149,10 +151,18 @@ export function details(model, index, state, level) {
   }
   if (show.tests && !test) parts.push(tests(model, scenario, null))
   if (show.scenarios) {
-    for (const rule of model.requirements) {
-      if (rule.scenarios.includes(scenario.id) || rule.transitions.some((ref) => state.active.has(ref)))
-        parts.push(`<section>${heading('scenarios', uiText('Требование') + annotationButton(rule), link('requirement/' + rule.id, rule.title))}
-          <p>${esc(rule.text)}</p></section>`)
+    const related = model.requirements.filter((rule) => rule.scenarios.includes(scenario.id) ||
+      rule.transitions.some((ref) => state.active.has(ref)))
+    for (const rule of related) {
+      if (selected && !rule.transitions.includes(selected.ref)) continue
+      parts.push(`<section>${heading('scenarios', uiText('Требование') + annotationButton(rule), link('requirement/' + rule.id, rule.title))}
+        <p>${esc(rule.text)}</p></section>`)
+    }
+    if (selected) {
+      const remaining = related.filter((rule) => !rule.transitions.includes(selected.ref))
+      if (remaining.length)
+        parts.push(`<section>${heading('scenarios', uiText('Другие требования сценария'))}
+          ${remaining.map((rule) => link('requirement/' + rule.id, rule.title)).join('')}</section>`)
     }
   }
   return parts.join('') || `<p class="empty">${uiText('Выберите компонент на карте или включите слой.')}</p>`

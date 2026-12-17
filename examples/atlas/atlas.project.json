@@ -12,7 +12,8 @@
       "filter-analysis.atlas",
       "reading-analysis.atlas",
       "quality-analysis.atlas",
-      "route-analysis.atlas"
+      "route-analysis.atlas",
+      "explore-analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -21,7 +22,8 @@
       "filter-code.atlas",
       "reading-code.atlas",
       "quality-code.atlas",
-      "route-code.atlas"
+      "route-code.atlas",
+      "explore-code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -30,7 +32,8 @@
       "filter-tests.atlas",
       "reading-tests.atlas",
       "quality-tests.atlas",
-      "route-tests.atlas"
+      "route-tests.atlas",
+      "explore-tests.atlas"
     ]
   }
 }

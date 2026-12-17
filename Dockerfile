@@ -47,7 +47,7 @@ COPY --chown=10001:10001 tools/ tools/
 COPY --chown=10001:10001 web/ web/
 COPY --chown=10001:10001 docs/atlas-inventory.json docs/
 COPY --chown=10001:10001 examples/ examples/
-COPY --chown=10001:10001 tests/browser_architecture.py tests/browser_journeys.py tests/test_annotations.py tests/test_company.py tests/test_comparison.py tests/test_inventory.py tests/test_javascript_links.py tests/test_service.py tests/
+COPY --chown=10001:10001 tests/browser_architecture.py tests/browser_explore.py tests/browser_journeys.py tests/test_annotations.py tests/test_company.py tests/test_comparison.py tests/test_inventory.py tests/test_javascript_links.py tests/test_service.py tests/
 USER 10001:10001
 ENV ATLAS_HOME=/data HOME=/home/atlas PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 3000

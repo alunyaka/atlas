@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно.",
   "features": [
     {
       "id": "session",
@@ -150,7 +150,19 @@
       "id": "architecture",
       "title": "Приближать карту, перемещать её, менять детализацию и независимо включать слои",
       "sources": ["web/architecture.js::mountArchitecture", "web/architecture-model.js::projectArchitecture", "web/architecture-navigation.js::enableNavigation", "web/architecture-details.js::properties"],
-      "gap": "Нет правила раскрытия компонентов и связей при масштабировании и смене видимых слоёв."
+      "gap": "Нет общего правила для четырёх уровней всей карты и независимого переключения трёх слоёв на каждом уровне."
+    },
+    {
+      "id": "local_zoom",
+      "title": "Раскрыть одну систему до обработчика и исходника, сохранив связи со свёрнутыми соседями, и вернуться к прежнему виду",
+      "sources": ["web/architecture.js::mountArchitecture", "web/local-map.js::mountLocalMap", "web/workspace.js::workspaceActions"],
+      "requirements": ["local_zoom"]
+    },
+    {
+      "id": "projections",
+      "title": "Проследить выбранный шаг и его тест через пять проекций в пределах доступных слоёв",
+      "sources": ["web/architecture.js::mountArchitecture", "web/projections.js::projectionIndex", "web/projections.js::renderProjection"],
+      "requirements": ["projections"]
     },
     {
       "id": "module_graph",

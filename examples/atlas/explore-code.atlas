@@ -1,0 +1,155 @@
+atlas "0.1"
+
+implement LocalZoom.focus {
+  status done
+  handler "enableNavigation"
+  source "web/architecture-navigation.js"
+  at Workspace
+  call visit "Раскрыть выбранную систему"
+  group "Карта / Локальное приближение"
+  annotation "Двойной щелчок, колесо и Enter передают выбранный узел обработчику focusLocal из mountArchitecture."
+}
+implement LocalZoom.move {
+  status done
+  handler "mountLocalMap"
+  source "web/local-map.js"
+  at Workspace
+  call visit "Переместить видимую область"
+  group "Карта / Локальное приближение"
+}
+implement LocalZoom.service {
+  status done
+  handler "mountLocalMap"
+  source "web/local-map.js"
+  at Workspace
+  call visit "Перейти от системы к сервису"
+  group "Карта / Локальное приближение"
+  annotation "При выборе сервиса mountLocalMap запрашивает следующий уровень локальной детализации."
+}
+implement LocalZoom.details {
+  status done
+  handler "content"
+  source "web/local-map.js"
+  at Workspace
+  call visit "Раскрыть вызовы и файлы сервиса"
+  group "Карта / Локальное приближение"
+}
+implement LocalZoom.read {
+  status done
+  handler "Repo.source"
+  source "tools/repo.py"
+  at Api
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Сервер / Исходники"
+}
+implement LocalZoom.overview {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Вернуться к общей схеме"
+  group "Карта / Локальное приближение"
+}
+
+implement Projection.select {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Выбрать шаг с сохранением теста"
+  group "Карта / Проекции"
+}
+implement Projection.functions {
+  status done
+  handler "functionsMap"
+  source "web/projections.js"
+  at Workspace
+  call visit "Показать связанные требования"
+  group "Карта / Проекции"
+  annotation "Функция projectionIndex предварительно связывает требования, сценарии и все вхождения перехода по их идентификаторам."
+}
+implement Projection.scenarios {
+  status done
+  handler "scenariosMap"
+  source "web/projections.js"
+  at Workspace
+  call visit "Показать шаг и условия переходов"
+  group "Карта / Проекции"
+}
+implement Projection.code {
+  status done
+  handler "codeMap"
+  source "web/projections.js"
+  at Workspace
+  call visit "Показать привязку файла и обработчик"
+  group "Карта / Проекции"
+}
+implement Projection.missing {
+  status done
+  handler "codeMap"
+  source "web/projections.js"
+  at Workspace
+  call visit "Показать отсутствие привязки файла"
+  group "Карта / Проекции"
+}
+implement Projection.tests {
+  status done
+  handler "testsMap"
+  source "web/projections.js"
+  at Workspace
+  call visit "Сопоставить тесты с ожиданиями"
+  group "Карта / Проекции"
+  annotation "Функция renderProjection выбирает представление с учётом доступных слоёв. В testsMap каждому ожиданию сопоставляются тесты выбранного сценария."
+}
+implement Projection.read {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Карта / Исходники"
+  annotation "Действие openFile в workspaceActions выделяет диапазон теста по маркеру. Для обработчика оно ищет первую строку с def или function и именем функции. Сервер читает файл выбранной версии через Repo.source."
+}
+implement Projection.architecture {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Восстановить вид архитектуры"
+  group "Карта / Проекции"
+}
+implement Projection.reload {
+  status done
+  handler "parseState"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Восстановить выбор из адреса страницы"
+  group "Карта / Проекции"
+}
+implement Projection.hidden {
+  status done
+  handler "projectionCameras"
+  source "web/projection-shell.js"
+  at Workspace
+  call visit "Предложить включить скрытый слой"
+  group "Карта / Проекции"
+}
+implement Projection.reveal {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Включить слой и сохранить выбор"
+  group "Карта / Проекции"
+}
+implement Projection.restricted {
+  status done
+  handler "canView"
+  source "web/projection-shell.js"
+  at Workspace
+  call visit "Ограничить набор проекций по правам"
+  group "Карта / Проекции"
+  annotation "Функция canView ограничивает переходы в интерфейсе. Серверный отбор данных описан отдельным переходом Access.guest."
+}

@@ -516,6 +516,14 @@
   stroke-width: 2;
   stroke: var(--am-route);
 }
+.am-wire.am-current {
+  stroke-width: 3.5;
+}
+.am-wire-label.am-current {
+  color: white;
+  background: #2058cd;
+  border-color: #2058cd;
+}
 .am-wire.am-off {
   stroke: #99acc9;
   stroke-width: 1.6;
@@ -689,6 +697,9 @@
   border-bottom: 1px solid var(--line);
 }
 .am-section-title {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  overflow-wrap: normal;
   font-size: 13px;
   font-weight: 630;
   line-height: 20px;
@@ -698,6 +709,7 @@
 }
 .am-section-title a,
 .am-section-title button {
+  overflow-wrap: anywhere;
   margin-left: auto;
   font-size: 12px;
   font-weight: 500;

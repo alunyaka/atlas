@@ -26,10 +26,20 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 Путь на карте показывает модель взаимодействия. `CompanyTests` отправляет запросы через WSGI, а `ServiceTests` вызывает методы сервиса напрямую. Эти тесты не управляют браузером. Для подтверждения фактического запуска в Atlas нужен отдельный отчёт для той же версии.
 
+## Один шаг в пяти проекциях
+
+Откройте [шаг 6 в версии основной ветки](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?view=functions&test=qa_commit&step=save&zoom=3). Чтобы поделиться неизменяемой версией, сначала выберите коммит в истории.
+
+- В «Функциях» найдите `qa_branch`. В «Сценариях» сравните отказ на шаге 5 и сохранение на шаге 6.
+- В «Коде» откройте `tools/repo.py`. Справа от файла показан путь вызова через API проекта к репозиторию. В «Тестах» найдите `audit`, у которого нет привязанной проверки.
+- На [обзоре](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?scenario=save_tests&zoom=0) дважды нажмите «Сервер Atlas», выберите «API проекта» и «Вызовы». Откройте `Repo.commit`. Кнопка «Назад» возвращает к предыдущей области, «Обзор» ведёт к общей карте.
+
 ## Исследовать функции карты
 
 | Выберите требование | Что попробовать |
 |---|---|
+| [Локальное приближение](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/local_zoom) | Пройдите `inspect_service` и посмотрите, как `explore_large` проверяет устойчивость карты при добавлении сервиса. |
+| [Пять проекций](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/projections) | Сравните `follow_step` с `guest_views` и `missing_links`. [Проверки в Chromium](../../tests/browser_explore.py) проходят интерфейс и сверяют выбранную версию. |
 | [Сравнение версий](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/compare_versions) | Найдите `compare_changes`, затем сравните пути гостя и участника, у которого в одной версии отсутствует слой. |
 | [Фильтр кода](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/code_filter) | Откройте `css_sources`. Проследите путь от выбора CSS до чтения файла по коммиту. |
 | [Аннотации](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/annotations) | Сравните сохранение пояснения и отказ при недопустимой ссылке. |

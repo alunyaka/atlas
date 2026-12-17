@@ -184,7 +184,7 @@ function markMap(main, model, matches) {
   }
 }
 
-export function mountCodeFilter(main, model) {
+export function mountCodeFilter(main, model, focusNode) {
   const toggle = main.querySelector('[data-code-filter]')
   if (!toggle || !visible(model, 'code')) return () => {}
   const files = codeFiles(model)
@@ -261,6 +261,7 @@ export function mountCodeFilter(main, model) {
     close(true)
   }
   function openNode(id) {
+    if (focusNode?.(id)) return
     const button = [...roots.querySelectorAll('[data-node]')].find((el) => el.dataset.node === id)
     if (!button) return
     const range = main.querySelector('.am-zoom input')
@@ -311,7 +312,13 @@ export function mountCodeFilter(main, model) {
   document.addEventListener('focusin', outside, { signal })
   document.addEventListener('keydown', keyboard, { capture: true, signal })
   window.addEventListener('resize', place, { signal })
-  main.addEventListener('scroll', () => close(), { signal })
+  main.addEventListener('scroll', () => {
+    if (panel.hidden) return
+    // A scroll queued by the browser while focusing the toggle may arrive
+    // after its click. Keep the menu attached until the anchor leaves view.
+    if (toggle.getBoundingClientRect().bottom < main.getBoundingClientRect().top) close()
+    else place()
+  }, { signal })
   const observer = new MutationObserver(() => {
     if (active) markMap(main, model, matches)
   })

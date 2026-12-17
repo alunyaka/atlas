@@ -1,0 +1,32 @@
+atlas "0.1"
+
+test service_source for inspect_service {
+  target "tests/browser_explore.py::verify_local - 41:99"
+  covers neighbors, links, method, file, overview, keyboard, wheel
+  group "Браузер / Локальное приближение"
+  annotation "Тест проходит путь до Repo.commit мышью и клавиатурой, проверяет выделение исходника и возвращается к обзору. Затем раскрывает сервер колесом."
+}
+test large_map for explore_large {
+  target "tests/browser_explore.py::verify_large - 245:287"
+  covers window, reach, position, stable
+  group "Браузер / Локальное приближение"
+  annotation "В контрольной копии модели тест переходит к дальнему сервису и сравнивает координаты видимых карточек при 100 и 101 сервисе."
+}
+test step_across_views for follow_step {
+  target "tests/browser_explore.py::verify_projections - 102:200"
+  covers selection, rule, action, method, implementation, audit, testFile, version, position, codePosition, restored, hidden, enabled, javascript
+  group "Браузер / Проекции"
+  annotation "Тест сверяет выбранные шаг и тест во всех проекциях, проверяет возврат к прежним участкам архитектуры и кода. Затем сравнивает содержимое web/projections.js с файлом из выбранного коммита и проверяет подсветку функции codeMap."
+}
+test guest_links for guest_views {
+  target "tests/browser_explore.py::verify_restricted - 203:222"
+  covers navigation, address, code, tests
+  group "Браузер / Видимость слоёв"
+  annotation "Гость открывает прямые ссылки в отдельном сеансе. Тест проверяет и состав ответа API, и содержимое страницы."
+}
+test projection_gaps for missing_links {
+  target "tests/browser_explore.py::verify_gap - 225:242"
+  covers source, gaps, back
+  group "Браузер / Проекции"
+  annotation "В интернет-магазине на шаге refuse сценария sold_out нет привязки файла у Cart.unavailable. Оба ожидания остаются без теста."
+}

@@ -49,7 +49,7 @@ module Branch "Рабочая ветка" {
   transition open Working -> Working on ReadFiles when "Тестировщику доступен слой тестов" path edit, files
   transition forbidden Working -> Working on SaveChanges when "Правка аналитики отклонена (403)" path commit
   transition save Working -> Saved on SaveChanges when "Права, версия и модель проверены" emit Committed path edit, commit, push
-  transition repeat Saved -> Unchanged on RetryCommit when "Указана версия до коммита" path commit
+  transition repeat Saved -> Unchanged on RetryCommit when "Повтор со старой версией отклонён (409)" path commit
 }
 
 module Draft "Черновик" {

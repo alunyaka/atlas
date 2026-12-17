@@ -116,7 +116,9 @@ export function drawConnections(board, elements, bundles, state, level) {
       y = (a.cy + b.cy) / 2
       d = `M${a.right} ${a.cy - 10} H${x} V${b.cy + 10} H${b.right + 3}`
     }
-    const wire = `<path class="am-wire am-${style}" d="${d}" marker-end="url(#am-${style})"/>`
+    const current = state.step && state.show.scenarios && links.some((link) => link.refs.has(state.step.ref))
+    const prominent = current ? ' am-current' : ''
+    const wire = `<path class="am-wire am-${style}${prominent}" d="${d}" marker-end="url(#am-${style})"/>`
     if (active) routeWires += wire
     else svg += wire
     if (!level || !state.show.code || !calls.size) continue
@@ -173,7 +175,7 @@ export function drawConnections(board, elements, bundles, state, level) {
       y = slot
     }
     labelPositions.push({ x, y, width, height })
-    tags += `<button type="button" class="am-wire-label am-${style}" data-bundle="${i}"
+    tags += `<button type="button" class="am-wire-label am-${style}${prominent}" data-bundle="${i}"
       style="left:${x}px;top:${y}px;max-width:${width}px" title="${esc(names.join(' · '))}">${sequence ? '<b>' + sequence.join(', ') + '</b>' : ''}${esc(text)}</button>`
   }
   board.querySelector(':scope > svg').innerHTML = svg + routeWires
