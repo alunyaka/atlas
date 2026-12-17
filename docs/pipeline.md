@@ -9,7 +9,9 @@
 
 ## Подключить смешанный проект
 
-В пробной установке с `tools.seed` откройте **Управление проектами → Проекты → Создать проект**. Укажите ID `market-ci`. Для примера возьмём [маркетплейс](../examples/marketplace). Аналитика будет поступать из локального Git. Код и тесты отправим из корня репозитория Atlas.
+В [демо из README](../README.md#демо-за-две-команды) проект [`market-ci`](http://127.0.0.1:3001/?manage=publish&id=market-ci) уже создан. Он получает код и тесты из корня локального репозитория `marketplace` на ветке `main`. Посмотреть настройки можно без выпуска новых ключей.
+
+Чтобы попробовать собственный CI рядом с демо, откройте **Управление проектами → Проекты → Создать проект**. Задайте ID `market-pipeline`. Для примера возьмём [маркетплейс](../examples/marketplace). Аналитика будет поступать из локального Git. Код и тесты отправим из корня репозитория Atlas.
 
 | Слой | Источник | Репозиторий или ID для API | Путь от корня |
 |---|---|---|---|
@@ -17,7 +19,7 @@
 | Код | API пайплайна | `atlas` | `examples/marketplace/implementation.atlas` |
 | Тесты | API пайплайна | `atlas` | `examples/marketplace/tests.atlas` |
 
-1. Для каждого API-слоя придумайте стабильный ID репозитория, например `atlas`. Допустимы латинские буквы, цифры, дефис и подчёркивание. Укажите точное имя ветки, из которой будет приходить публикация. Для ветки этого примера используйте `atlas-mvp`. Оба слоя могут иметь один ID, при этом их ключи и номера публикаций независимы.
+1. Для каждого API-слоя придумайте стабильный ID репозитория, например `atlas`. Допустимы латинские буквы, цифры, дефис и подчёркивание. Укажите точное имя ветки, из которой будет приходить публикация. В этом примере укажите `main`. Оба слоя могут иметь один ID, при этом их ключи и номера публикаций независимы.
 2. Для реальных тестов раскройте **Ссылки на исходный код**. Введите HTTPS-адрес проекта на GitHub или GitLab и выберите формат. Кнопка в [карточке теста](markers.md) откроет указанное место на переданном коммите под учётной записью пользователя Git. Сам код теста в Atlas не отправляется. У учебного маркетплейса тесты вымышлены, этот адрес можно оставить пустым.
 3. Нажмите **Проверить пути**, затем сохраните проект. Atlas читает доступные Git-слои сразу. Для API до первой публикации можно проверить только настройки. На экране **Публикации слоёв** видны источник, ветка, состояние и версия. Позже этот экран открывается через **Настройки проекта → Публикации и ключи**.
 4. Раскройте **Настроить публикацию** у нужного слоя, нажмите **Выпустить ключ**. Значение показывается один раз. Сохраните его в защищённых переменных CI. Используйте отдельный секрет для каждого слоя. Задайте его в окружении соответствующего шага как `ATLAS_LAYER_TOKEN`. Заменить или отозвать ключ можно там же. Ротация сохраняет загруженные версии.
@@ -32,11 +34,11 @@
 ```yaml
 publish_atlas_tests:
   rules:
-    - if: '$CI_COMMIT_BRANCH == "atlas-mvp"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
   script:
     - |
       ATLAS_LAYER_TOKEN="$ATLAS_TESTS_TOKEN" python3 /opt/atlas/publish.py \
-        --url 'https://atlas.example.org/api/publish?project=market-ci&layer=tests' \
+        --url 'https://atlas.example.org/api/publish?project=market-pipeline&layer=tests' \
         --repository atlas -- examples/marketplace/tests.atlas
 ```
 
@@ -44,12 +46,12 @@ publish_atlas_tests:
 
 ```yaml
 - name: Publish Atlas code layer
-  if: github.event_name == 'push' && github.ref == 'refs/heads/atlas-mvp'
+  if: github.event_name == 'push' && github.ref == 'refs/heads/main'
   env:
     ATLAS_LAYER_TOKEN: ${{ secrets.ATLAS_CODE_TOKEN }}
   run: |
     python3 /opt/atlas/publish.py \
-      --url 'https://atlas.example.org/api/publish?project=market-ci&layer=code' \
+      --url 'https://atlas.example.org/api/publish?project=market-pipeline&layer=code' \
       --repository atlas -- examples/marketplace/implementation.atlas
 ```
 
@@ -57,8 +59,8 @@ publish_atlas_tests:
 
 ```sh
 python3 tools/publish.py \
-  --url 'https://atlas.example.org/api/publish?project=market-ci&layer=tests' \
-  --repository atlas --branch atlas-mvp --commit "$(git rev-parse HEAD)" \
+  --url 'https://atlas.example.org/api/publish?project=market-pipeline&layer=tests' \
+  --repository atlas --branch main --commit "$(git rev-parse HEAD)" \
   --sequence 42 -- examples/marketplace/tests.atlas
 ```
 

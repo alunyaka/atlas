@@ -1,0 +1,22 @@
+# Explicit opt-in. The regular compose.yaml keeps HTTPS cookies and its own data.
+name: atlas-demo
+services:
+  atlas:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${ATLAS_DEMO_PORT:-3001}:3000"
+    environment:
+      ATLAS_HTTP_LOCAL: "1"
+      ATLAS_LOCAL_DEMO: "1"
+    volumes:
+      - demo-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      interval: 3s
+volumes:
+  demo-data:

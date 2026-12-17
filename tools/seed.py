@@ -59,7 +59,7 @@ def sample(state, name, title):
             "-m",
             "Исходная модель " + title,
         )
-        git("clone", "--bare", "--no-local", work, str(origin))
+        git("clone", "--quiet", "--bare", "--no-local", work, str(origin))
     state.register(
         name,
         str(origin),

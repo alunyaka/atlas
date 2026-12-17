@@ -8,7 +8,7 @@
 
 ## Отчёт для пробной установки Docker Compose
 
-После [локальной установки](deploy.md#пробная-установка-с-docker-compose) выполните блок из корня Atlas в той же оболочке на хосте. Понадобятся Git, Python 3.11+ с venv и curl. Берём Git bundle из учебного репозитория контейнера, чтобы получить ровно тот SHA, который открыт в браузере. Тесты выполняются снаружи контейнера. Используйте этот блок только на пробной установке. Он заменяет и отзывает токен демонстрационного проекта. Отключите трассировку команд в оболочке.
+После [локальной установки](deploy.md#пробная-установка-с-docker-compose) выполните блок из корня Atlas в оболочке Bash на хосте. Понадобятся Git, Python 3.11+ с venv и curl. Берём Git bundle из учебного репозитория контейнера, чтобы получить ровно тот SHA, который открыт в браузере. Тесты выполняются снаружи контейнера. Используйте этот блок только на пробной установке. Он заменяет и отзывает токен демонстрационного проекта. Отключите трассировку команд в оболочке.
 
 ```sh
 (
@@ -16,7 +16,7 @@ set -eu
 umask 077
 export ATLAS_ROOT="$PWD"
 trial="$(mktemp -d)"
-docker compose exec -T atlas git --git-dir=/data/samples/helpdesk.git bundle create - main > "$trial/demo.bundle"
+docker compose -f compose.demo.yaml exec -T atlas git --git-dir=/data/samples/helpdesk.git bundle create - main > "$trial/demo.bundle"
 git clone -q -b main "$trial/demo.bundle" "$trial/support"
 (
   cd "$trial/support"
@@ -26,10 +26,10 @@ git clone -q -b main "$trial/demo.bundle" "$trial/support"
   python -m pip install -r requirements-dev.txt
   PYTHONPATH="$ATLAS_ROOT" python -m pytest -q -p tools.pytest_atlas --atlas-report artifacts/latest.json --atlas-environment local
 )
-TOKEN="$(docker compose exec -T atlas python -m tools.admin ci-token helpdesk)"
+TOKEN="$(docker compose -f compose.demo.yaml exec -T atlas python -m tools.admin ci-token helpdesk)"
 printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS --header @- --header "Content-Type: application/json" --data-binary @"$trial/support/artifacts/latest.json" "http://127.0.0.1:3001/api/run?project=helpdesk&branch=main"
 unset TOKEN
-docker compose exec -T atlas python -m tools.admin ci-token helpdesk --revoke
+docker compose -f compose.demo.yaml exec -T atlas python -m tools.admin ci-token helpdesk --revoke
 )
 ```
 

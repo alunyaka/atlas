@@ -16,28 +16,32 @@
 
 ## Пробная установка с Docker Compose
 
-Нужны Docker Engine с BuildKit, современный плагин Compose v2 с поддержкой `up --wait` и доступ к источникам пакетов при сборке. Перед сборкой проверьте содержимое `examples/`, `tools/` и `web/`, которое попадёт в образ. Держите ключи и рабочие данные вне каталогов поставки.
-
-В отдельном сеансе оболочки выполните следующие команды. Проба использует собственный том и локальный порт 3001.
+Для [быстрого запуска из README](../README.md#демо-за-две-команды) нужны Docker Desktop в режиме Linux-контейнеров или Docker Engine с BuildKit и Compose v2 с поддержкой `up --wait`. Первый запуск скачивает базовый образ и зависимости. Команды выполняются в интерактивном терминале из корня репозитория.
 
 ```sh
-export COMPOSE_PROJECT_NAME=atlas-trial COMPOSE_FILE=compose.yaml
-export ATLAS_PORT=3001 ATLAS_HTTP_LOCAL=1
-docker compose build atlas
-docker compose run --rm atlas python -m tools.seed
-docker compose run --rm atlas python -m tools.admin user demo --email demo@example.org
-docker compose run --rm atlas python -m tools.admin administrator demo
-docker compose run --rm atlas python -m tools.admin grant demo helpdesk owner
-docker compose run --rm atlas python -m tools.admin grant demo marketplace viewer
-docker compose up -d --wait atlas
-curl -fsS http://127.0.0.1:3001/healthz
+docker compose -f compose.demo.yaml up -d --build --wait
+docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 ```
 
-Команда `user` дважды запросит пароль. `tools.seed` однократно создаёт два локальных bare-репозитория и требует базу без зарегистрированных проектов. Для повторного запуска используйте `docker compose up -d --wait atlas`.
+После запуска контейнера введите новый пароль для локального администратора `demo` дважды. Допустимы 12–256 символов. Помощник создаёт примеры в пустом томе. В конце появится `OK · Atlas · demo`. Войдите в [локальный Atlas](http://127.0.0.1:3001/).
 
-Ожидается ответ `{"ok": true}`. Откройте [локальную установку](http://127.0.0.1:3001/), войдите как `demo`. В «Внутренней поддержке» создайте рабочую ветку, сохраните правку, проверьте модель и опубликуйте коммит. Убедитесь, что SHA рабочей ветки изменился, а `main` остался прежним. «Маркетплейс» доступен только для чтения.
+- Во «Внутренней поддержке» у `demo` есть права владельца. Создайте ветку, проверьте правку и опубликуйте коммит. SHA рабочей ветки должен измениться, а `main` остаться прежним.
+- В «Маркетплейсе» у `demo` есть права на чтение всех трёх слоёв.
+- В «Маркетплейсе · Git + API» можно править аналитику. Два других слоя [публикуются через API](pipeline.md) из того же коммита локального маркетплейса. Помощник проверяет повторную отправку и отзывает временные ключи. Внешний Git и доступ к CI не нужны.
 
-Остановите пробу командой `docker compose down`. Для сохранения данных оставьте именованный том. Флаг `-v` удаляет том вместе с базой и примерами. Режим `ATLAS_HTTP_LOCAL=1` используйте только для пробы на своём компьютере.
+Демонстрационная конфигурация `compose.demo.yaml` слушает только `127.0.0.1`, разрешает локальные HTTP-cookie и использует отдельный том `demo-data`. Для рабочей установки используйте `compose.yaml` и настройте HTTPS по инструкции ниже. Храните ключи и рабочие данные вне каталогов поставки.
+
+| Задача | Команда из корня Atlas |
+|---|---|
+| Остановить демо с сохранением данных | `docker compose -f compose.demo.yaml down` |
+| Запустить снова | `docker compose -f compose.demo.yaml up -d --wait` |
+| Проверить три проекта с паролем `demo` | `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --check` |
+| Посмотреть журнал | `docker compose -f compose.demo.yaml logs --tail 80 atlas` |
+| Задать новый пароль `demo` | `docker compose -f compose.demo.yaml exec atlas python -m tools.admin user demo --email demo@example.org` |
+
+Если связь прервётся во время отправки файлов через API, повторите вторую команду и введите пароль `demo`. Помощник отзовёт оставшиеся временные ключи и дошлёт недостающие слои. После успешной настройки повторный запуск только проверяет существующие проекты. Если вы изменили источники `market-ci` или удалили `late_money`, проверка сообщит об отличии от исходного примера. Флаг `-v` при остановке удаляет том вместе с проектами и паролем.
+
+Если порт 3001 занят, задайте переменную `ATLAS_DEMO_PORT` перед запуском, например `export ATLAS_DEMO_PORT=3101` в Bash или `$env:ATLAS_DEMO_PORT=3101` в PowerShell. Подставьте выбранный порт в ссылки. Проверка [готовности сервера](http://127.0.0.1:3001/healthz) должна вернуть `{"ok": true}`. Если Compose не знает флаг `--wait`, обновите Docker Compose.
 
 ## Рабочая установка с Docker Compose
 
@@ -159,7 +163,16 @@ export ATLAS_HOME=/srv/atlas/data ATLAS_HTTP_LOCAL=0
   --bind 127.0.0.1:3000 'tools.company:create_app()'
 ```
 
-Для нативной пробы выберите другой пустой `ATLAS_HOME`, задайте `ATLAS_HTTP_LOCAL=1` и выполните `.venv/bin/python -m tools.seed`. Создайте пользователя и выдайте права на `helpdesk` и `marketplace` как в пробной установке. Дальше в командах администрирования заменяйте `docker compose exec atlas python` на `.venv/bin/python`.
+Для нативной пробы выберите другой пустой `ATLAS_HOME`, задайте `ATLAS_HTTP_LOCAL=1` и выполните `.venv/bin/python -m tools.seed`. Эта команда создаёт два локальных Git-проекта. Выполните команды ниже в том же окружении перед запуском Gunicorn.
+
+```sh
+.venv/bin/python -m tools.admin user demo --email demo@example.org
+.venv/bin/python -m tools.admin administrator demo
+.venv/bin/python -m tools.admin grant demo helpdesk owner
+.venv/bin/python -m tools.admin grant demo marketplace viewer
+```
+
+Дальше в командах администрирования заменяйте `docker compose exec atlas python` на `.venv/bin/python`.
 
 ## HTTPS и обратный прокси
 
