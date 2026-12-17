@@ -1,0 +1,18 @@
+atlas "0.1"
+product Storefront "Интернет-магазин"
+
+component Customer "Пользователь" { kind actor }
+component Web "Веб" { kind system }
+component Backend "Бэкенд" { kind system }
+
+component Store "Витрина" { kind service parent Web }
+component Catalog "Сервис товаров" { kind service parent Backend }
+component Market "market" { kind database parent Backend }
+component Goods "goods" { kind table parent Market }
+component Basket "korzina" { kind table parent Market }
+
+connection visit "Страница товара" { from Customer to Store }
+connection loadGoods "Получить товар" { from Store to Catalog }
+connection readGoods "Прочитать товар" { from Catalog to Goods }
+connection submit "Добавить товар" { from Store to Catalog }
+connection save "Записать позицию" { from Catalog to Basket }

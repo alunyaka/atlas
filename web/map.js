@@ -11,12 +11,12 @@ const labels = new Map([
 const prefs = { labels: true, status: true, grid: true }
 const camera = { x: 0, y: 0, zoom: 1 }
 
-export function overviewHeader(isMap, allowMap) {
+export function overviewHeader(isMap, allowMap, href = '#/') {
   return `<div class="view-tools">
     ${
       allowMap
         ? `<div class="switch" aria-label="Вид">
-      <a href="#/" aria-label="Карта" title="Карта" class="${isMap ? 'active' : ''}">${icon('workflow', 17)}<span>Карта</span></a>
+      <a href="${href}" aria-label="Карта" title="Карта" class="${isMap ? 'active' : ''}">${icon('workflow', 17)}<span>Карта</span></a>
       <a href="#/list" aria-label="Список" title="Список" class="${!isMap ? 'active' : ''}">${icon('list', 17)}<span>Список</span></a>
     </div>`
         : ''

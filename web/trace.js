@@ -14,10 +14,10 @@ export const visible = (model, layer) => model.source?.access?.[layer] !== 'none
 export const priorityPill = (key) =>
   `<span class="priority ${esc(key)}">${esc(priority[key])} приоритет</span>`
 
-export function statusPill(model, ref) {
+export function statusPill(model, ref, doneLabel = status.done) {
   if (!visible(model, 'code')) return ''
   const k = model.data.implements[ref]?.status || 'none'
-  return `<span class="pill ${esc(k)}"><i></i>${esc(status[k])}</span>`
+  return `<span class="pill ${esc(k)}"><i></i>${esc(k === 'done' ? doneLabel : status[k])}</span>`
 }
 
 function openSource(model, layer, id, compact = false) {
@@ -145,7 +145,7 @@ export function requirementBody(model, req) {
     </div>`
 }
 
-function runSummary(model, test) {
+export function runSummary(model, test) {
   const { report, revision } = model.source || {}
   const result = report?.results.find((r) => r.test === test.id)
   if (!result) return '<div class="marker-hint">Для этой версии нет данных о запуске</div>'

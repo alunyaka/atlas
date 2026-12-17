@@ -3,6 +3,9 @@ import { icon, esc, count, tile, statesLabel, edgesLabel, stepsLabel } from './m
 
 const layerNames = { analysis: 'Аналитика', code: 'Код', tests: 'Тесты' }
 const kinds = {
+  component: 'Компонент',
+  connection: 'Связь',
+  artifact: 'Технологии и файлы',
   module: 'Модуль',
   requirement: 'Требование',
   scenario: 'Сценарий',
@@ -17,6 +20,14 @@ const kinds = {
 }
 const priorities = { critical: 'Критический', high: 'Высокий', normal: 'Обычный' }
 const statuses = { planned: 'В плане', doing: 'В работе', done: 'Готово' }
+const componentKinds = {
+  actor: 'Участник',
+  system: 'Система',
+  service: 'Сервис',
+  database: 'База данных',
+  table: 'Таблица',
+}
+const components = (data) => named(Object.values(data.components || {}))
 const newline = (text) => (text.includes('\r\n') ? '\r\n' : '\n')
 const filesLabel = (n) => count(n, ['файл', 'файла', 'файлов'])
 const closeButton =
@@ -51,7 +62,19 @@ function declarations(text) {
     const start = i
     const type = tokens[i++].raw
     if (
-      !['module', 'product', 'input', 'event', 'scenario', 'requirement', 'test', 'implement'].includes(type)
+      ![
+        'module',
+        'product',
+        'input',
+        'event',
+        'scenario',
+        'requirement',
+        'test',
+        'implement',
+        'component',
+        'connection',
+        'artifact',
+      ].includes(type)
     )
       throw Error()
     let id = tokens[i++].raw
@@ -146,6 +169,22 @@ function buildFields(item, data, fields) {
   }
 
   let out = title ? field('Название', title) : ''
+  if (type === 'component') {
+    const parents = components(data)
+    delete parents[id]
+    out += field('Тип компонента', t[5], { select: componentKinds })
+    out += clauses(6)('parent', 'Родитель', { list: true, select: { '': 'Корневой компонент', ...parents } })
+  }
+  if (type === 'connection') {
+    out +=
+      field('Откуда', t[5], { select: components(data) }) + field('Куда', t[7], { select: components(data) })
+  }
+  if (type === 'artifact') {
+    const next = clauses(3)
+    out += next('technology', 'Технология')
+    for (let i = 3; i < t.length; i += 2) if (t[i].raw === 'file') out += next('file', 'Файл')
+    out += next('file', 'Добавить файл', { hint: 'frontend/goods.ts' })
+  }
   const priority = t.findIndex((a) => a.raw === 'priority')
   if (priority >= 0) out += field('Приоритет', t[priority + 1], { select: priorities })
   if (type === 'scenario') {
@@ -171,6 +210,24 @@ function buildFields(item, data, fields) {
       bind('handler', 'Обработчик', { hint: 'orders.cancel' }) +
       bind('source', 'Файл исходного кода', { hint: 'pkg/orders.py' }) +
       bind('ticket', 'Задача', { hint: 'ORD-42' })
+    if (Object.keys(data.components || {}).length) {
+      out += bind('at', 'Компонент', { list: true, select: { '': 'Не указан', ...components(data) } })
+      const path = data.modules?.[t[1].raw]?.transitions[t[3].raw]?.path || []
+      const existing = new Set()
+      for (let i = start + 1; i < t.length - 1;) {
+        if (t[i].raw === 'call') {
+          const connection = t[i + 1].raw
+          existing.add(connection)
+          out += field('Вызов · ' + esc(connection), { ...t[i + 2], keyword: t[i] }, { key: 'call' })
+          i += 3
+        } else i += 2
+      }
+      const last = t.at(-3)?.raw === 'group' ? t.at(-4) : t.at(-2)
+      for (const connection of path) {
+        if (!existing.has(connection))
+          out += field('Вызов · ' + esc(connection), null, { key: 'call ' + connection, after: last })
+      }
+    }
   }
   if (type === 'test') {
     out += field('Сценарий', t[3], { select: named(scenarios(data)) })
@@ -206,12 +263,17 @@ function buildFields(item, data, fields) {
         ${field('В состояние', t[i + 4], { select: named(Object.values(states)) })}</div>
         ${field('Событие', t[i + 6], { select: named(events(data)) })}
         ${rules('when', 'Условие', { multi: true, hint: 'Без условия' })}
-        ${rules('emit', 'Публикует', { list: true, hint: 'ID событий через запятую' })}</div></details>`)
+        ${rules('emit', 'Публикует', { list: true, hint: 'ID событий через запятую' })}
+        ${rules('path', 'Путь на карте', { list: true, hint: 'ID связей через запятую' })}</div></details>`)
     })
     out += `<div class="ed-row"><h3>Переходы · ${transitions.length}</h3>${btn('transition', 'Добавить переход', 'plus', 'ed-link')}</div>
       ${transitions.length ? `<div class="ed-list">${transitions.join('')}</div>` : ''}
       <div class="ed-row"><h3>Состояния · ${stateFields.length}</h3>${btn('state', 'Добавить состояние', 'plus', 'ed-link')}</div>
       <div class="ed-pair">${stateFields.join('')}</div>`
+  }
+  if (['implement', 'test', 'requirement', 'scenario'].includes(type)) {
+    const cursor = t.length - (t.at(-3)?.raw === 'group' && t.at(-2).quoted ? 3 : 1)
+    out += clauses(cursor)('group', 'Группа', { hint: 'Покупка / Корзина' })
   }
   return out
 }
@@ -244,6 +306,27 @@ function preview(data, item, references) {
     `<div class="ed-object">${symbol || '<span class="tile blue">' + icon('layers', 18) + '</span>'}<div><h3>${esc(label)}</h3><code>${esc(id)}</code></div></div>`
   const list = (rows) => '<ol>' + rows.map((r) => '<li>' + r + '</li>').join('') + '</ol>'
   const paragraph = (value) => (value ? '<p>' + esc(value) + '</p>' : '')
+  if (type === 'component') {
+    const node = data.components?.[id]
+    return node
+      ? heading(node.title) +
+          paragraph(componentKinds[node.kind]) +
+          paragraph(data.components[node.parent]?.title)
+      : ''
+  }
+  if (type === 'connection') {
+    const edge = data.connections?.[id]
+    return edge
+      ? heading(edge.title) +
+          paragraph(data.components[edge.from].title + ' → ' + data.components[edge.to].title)
+      : ''
+  }
+  if (type === 'artifact') {
+    const entry = data.artifacts?.[id]
+    return entry
+      ? heading(data.components[id].title) + paragraph(entry.technology) + list(entry.files.map(esc))
+      : ''
+  }
   if (type === 'module') {
     const m = data.modules?.[id]
     if (!m) return ''
@@ -301,7 +384,10 @@ function preview(data, item, references) {
   if (type === 'implement') {
     const imp = data.implements?.[id]
     if (!imp) return ''
-    return heading(statuses[imp.status]) + [imp.handler, imp.source, imp.ticket].map(paragraph).join('')
+    return (
+      heading(statuses[imp.status]) +
+      [imp.handler, imp.source, imp.ticket, imp.at, ...Object.values(imp.calls || {})].map(paragraph).join('')
+    )
   }
   return (
     heading(type === 'product' ? data.product?.title : data.triggers?.[id]?.title || id) +
@@ -644,8 +730,19 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   }
   function add(preferred) {
     const list = {
-      analysis: ['requirement', 'transition', 'module', 'state', 'input', 'event', 'scenario', 'expect'],
-      code: ['implement'],
+      analysis: [
+        'requirement',
+        'component',
+        'connection',
+        'transition',
+        'module',
+        'state',
+        'input',
+        'event',
+        'scenario',
+        'expect',
+      ],
+      code: ['implement', 'artifact'],
       tests: ['test'],
     }[layers[path]]
     const type = preferred || list[0]
@@ -664,11 +761,24 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       )
     if (type === 'implement')
       html += choice('ref', 'Переход без реализации', Object.fromEntries(available.map((r) => [r, r])))
+    else if (type === 'artifact')
+      html +=
+        choice(
+          'ref',
+          'Компонент',
+          named(Object.values(data.components || {}).filter((c) => !Object.hasOwn(data.artifacts, c.id))),
+        ) + '<label>Технология<input name="technology" required></label>'
     else
       html +=
         '<label>Идентификатор<input required name="id" pattern="[A-Za-z_][A-Za-z_0-9]*" title="Латинские буквы, цифры и подчёркивания. Первая буква или подчёркивание." placeholder="Например, confirm_order"></label>'
-    if (!['transition', 'implement', 'test'].includes(type))
+    if (!['transition', 'implement', 'test', 'artifact'].includes(type))
       html += `<label>${type === 'expect' ? 'Ожидаемый результат' : 'Название'}<input name="title" required></label>`
+    if (type === 'component')
+      html +=
+        choice('componentKind', 'Тип компонента', componentKinds) +
+        `<label>Родитель<select name="parent">${options({ '': 'Корневой компонент', ...components(data) })}</select></label>`
+    if (type === 'connection')
+      html += choice('from', 'Откуда', components(data)) + choice('to', 'Куда', components(data))
     if (type === 'transition')
       html += `<div class="ed-pair" data-states></div>
       ${choice('on', 'Событие', named(events(data)))}
@@ -706,6 +816,10 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           throw Error('Этот идентификатор уже используется.')
         const q = JSON.stringify
         let code = type + ' ' + id + ' ' + q(f.title)
+        if (type === 'component')
+          code += ' { kind ' + f.componentKind + (f.parent ? ' parent ' + f.parent : '') + ' }'
+        if (type === 'connection') code += ' { from ' + f.from + ' to ' + f.to + ' }'
+        if (type === 'artifact') code = 'artifact ' + id + ' { technology ' + q(f.technology) + ' }'
         if (type === 'module') code += ' {\n  initial Start "Начало"\n}'
         if (type === 'requirement') code += ' {\n  priority normal\n  text ' + q(f.text) + '\n}'
         if (type === 'scenario') {
@@ -743,7 +857,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
             '\n}'
         const text = files[path],
           nl = newline(text)
-        const at = group ? group.tokens.at(-1).start : text.length
+        const grouped = group?.tokens.at(-3)?.raw === 'group' && group.tokens.at(-2).quoted
+        const at = group ? group.tokens.at(grouped ? -3 : -1).start : text.length
         const before = text.slice(0, at)
         files[path] =
           before +
@@ -751,6 +866,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           (group ? '  ' : nl) +
           code.replaceAll('\n', nl) +
           nl +
+          (grouped ? '  ' : '') +
           text.slice(at)
         $('dialog').close()
         mode = 'form'

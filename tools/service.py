@@ -60,6 +60,7 @@ def redact(model, access):
     result = dict(model)
     if access["code"] == "none":
         result["implements"] = {}
+        result["artifacts"] = {}
     if access["tests"] == "none":
         result["tests"] = {}
     return result
@@ -80,7 +81,8 @@ def sources(project, model):
 def compare(before, after):
     """Small semantic diff. A changed ordered path counts as a changed scenario."""
     changes = []
-    for group in ("requirements", "modules", "scenarios", "implements", "tests", "triggers"):
+    for group in ("requirements", "modules", "scenarios", "implements", "tests", "triggers",
+                  "components", "connections", "artifacts"):
         for key in sorted(before[group].keys() | after[group].keys()):
             a, b = before[group].get(key), after[group].get(key)
             if a != b:
@@ -209,6 +211,10 @@ class Project:
         sha = self.repo.resolve(revision)[rid] if self.spec else revision
         web = config["web"]
         links = {}
+        from .seed import SAMPLE_LINKS, sample_link
+
+        sample = next((name for name in SAMPLE_LINKS
+                       if config.get("remote") == str(self.state.home / "samples" / (name + ".git"))), None)
         for tid, t in model["tests"].items():
             if not (loc := t.get("marker")):
                 continue
@@ -218,16 +224,11 @@ class Project:
                     "provider": config["provider"],
                     "sha": sha,
                 }
-            elif (
-                config.get("remote") == str(self.state.home / "samples/helpdesk.git")
-                and loc["path"] == "tests/test_flow.py"
-            ):
+            elif sample:
                 # Seeded bare repositories have no web UI. Only point to the public
                 # example if its file is byte-identical to the pinned source.
-                from .seed import sample_link
-
                 repo = self.repo.repos[rid] if self.spec else self.repo
-                if link := sample_link(repo, sha, loc):
+                if link := sample_link(repo, sha, loc, sample):
                     links[tid] = link
         return links
 

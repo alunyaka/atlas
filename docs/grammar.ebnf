@@ -2,26 +2,35 @@
    Лексические правила, включая ID, STRING и разделители, заданы в spec.md, раздел 2. *)
 
 file           = "atlas", STRING, { declaration }, EOF ;
-declaration    = product | trigger | module | requirement | scenario | implementation | test ;
+declaration    = product | trigger | module | requirement | scenario | implementation | test
+                 | component | connection | artifact ;
 product        = "product", ID, STRING ;
 trigger        = ("input" | "event"), ID, STRING ;
+component      = "component", ID, STRING, "{",
+                 "kind", ("actor" | "system" | "service" | "database" | "table"),
+                 [ "parent", ID ], "}" ;
+connection     = "connection", ID, STRING, "{", "from", ID, "to", ID, "}" ;
+artifact       = "artifact", ID, "{", ( "technology", STRING, { file_path }
+                 | file_path, { file_path } ), "}" ;
+file_path      = "file", STRING ;
+group          = "group", STRING ;
 
 module         = "module", ID, STRING, "{", { state | transition }, "}" ;
 state          = ("initial" | "state" | "final"), ID, STRING ;
 transition     = "transition", ID, ID, "->", ID, "on", ID,
-                 [ "when", STRING ], [ "emit", ids ] ;
+                 [ "when", STRING ], [ "emit", ids ], [ "path", ids ] ;
 
 requirement    = "requirement", ID, STRING, "{",
                  priority, "text", STRING,
                  [ "transitions", reference, { ",", reference } ],
-                 [ "scenarios", ids ],
+                 [ "scenarios", ids ], [ group ],
                  "}" ;
 priority       = "priority", ("critical" | "high" | "normal") ;
 
 scenario       = "scenario", ID, STRING, "{",
                  priority,
                  "given", STRING,
-                 use, { use }, step, { step }, expectation, { expectation },
+                 use, { use }, step, { step }, expectation, { expectation }, [ group ],
                  "}" ;
 use            = "use", ID, ":", ID ;
 step           = "step", ID, ":", reference, [ "via", ID ] ;
@@ -30,9 +39,10 @@ expectation    = "expect", ID, STRING ;
 implementation = "implement", reference, "{",
                  "status", ("planned" | "doing" | "done"),
                  [ "handler", STRING ], [ "source", STRING ], [ "ticket", STRING ],
+                 [ "at", ID ], { "call", ID, STRING }, [ group ],
                  "}" ;
 test           = "test", ID, "for", ID, "{",
-                 [ "runner", STRING ], "target", STRING, "covers", ids,
+                 [ "runner", STRING ], "target", STRING, "covers", ids, [ group ],
                  "}" ;
 
 ids            = ID, { ",", ID } ;

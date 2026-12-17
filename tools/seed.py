@@ -1,4 +1,4 @@
-"""Create two isolated local Git repositories from the bundled examples."""
+"""Create isolated local Git repositories from the bundled examples."""
 
 import os
 import shutil
@@ -9,23 +9,39 @@ from tempfile import TemporaryDirectory
 from .admin import Store, home
 
 
-def sample_link(repo, sha, location):
+SAMPLE_LINKS = {
+    # Local samples have no remote web UI. Pin public files by blob ID and commit.
+    "helpdesk": (
+        "tests/test_flow.py",
+        "39fa4fc8c6899cdd53b5fdfbf3074c675ffe7536",
+        "0f96d0b7e777bf365a5b80d77e881c32c904fd71",
+    ),
+    "storefront": (
+        "tests/test_add_to_korzina.py",
+        "04a62cbef048820e9eed708c12f30c8314d8c705",
+        "e9f4f8bf1b59480f2f14735cff8037491e5beaf0",
+    ),
+}
+
+
+def sample_link(repo, sha, location, name):
     from .links import permalink
     from .repo import RepoError
 
+    path, expected, origin = SAMPLE_LINKS[name]
+    if path != location["path"]:
+        return None
     try:
-        path = location["path"]
         blob = next(repo._tree(sha, path, recursive=False), None)
     except RepoError:
         return None
-    if not blob or blob[1][1] != b"39fa4fc8c6899cdd53b5fdfbf3074c675ffe7536":
+    if not blob or blob[1][1] != expected.encode("ascii"):
         return None
-    origin = "0f96d0b7e777bf365a5b80d77e881c32c904fd71"
     url = permalink(
         "https://github.com/alunyaka/atlas",
         "github",
         origin,
-        {**location, "path": "examples/helpdesk/" + path},
+        {**location, "path": f"examples/{name}/" + path},
     )
     return {"url": url, "sha": origin, "provider": "github", "sample": True}
 
@@ -67,7 +83,7 @@ def sample(state, name, title):
         "main",
         title,
         "helpdesk" if name == "helpdesk" else "",
-        "tests" if name == "helpdesk" else "",
+        "tests" if name in ("helpdesk", "storefront") else "",
     )
     print(name, origin)
 
@@ -80,6 +96,7 @@ def main():
             raise SystemExit("Используйте пустой каталог данных для демонстрационных проектов.")
     sample(state, "helpdesk", "Внутренняя поддержка")
     sample(state, "marketplace", "Маркетплейс")
+    sample(state, "storefront", "Интернет-магазин")
 
 
 if __name__ == "__main__":

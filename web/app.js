@@ -5,6 +5,7 @@ import { mountEditor } from './editor.js'
 import { requirementView } from './views.js'
 import { indexModel, icon, button, esc, tile, count, edgesLabel, casesLabel } from './model.js'
 import { mountMap, overviewHeader } from './map.js'
+import { mountArchitecture } from './architecture.js'
 import { moduleView, moduleList, gapsView, routeView, wireView } from './views.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -13,12 +14,15 @@ const main = $('main'),
   modal = $('#modal')
 const narrow = matchMedia('(max-width: 930px)')
 const expanded = new Set(['modules'])
+let mapSelection
 let model, source, release, toastTimer
-const hash = () => location.hash || '#/'
+const hash = () => location.hash.split('?')[0] || '#/'
+const hasArchitecture = () => !!Object.keys(model.data.components || {}).length
 const groups = {
   requirements: ['Требования', 'files', 'requirement'],
   modules: ['Модули', 'boxes', 'module'],
   scenarios: ['Сценарии', 'route', 'scenario'],
+  handlers: ['Реализация', 'square-code', 'implementation'],
   tests: ['Автотесты', 'flask-conical', 'test'],
 }
 
@@ -50,6 +54,10 @@ function sidebar() {
       <span class="gap-count">${gaps.length ? gaps.length + ' без теста' : total ? 'Все проверки с тестами' : 'Проверки не заданы'}${icon('arrow-up-right', 14)}</span></a>`
   if (source.access.tests === 'none') $('.coverage').remove()
   $('#query').oninput = navigation
+  if (hasArchitecture() && model.scenarios.length) {
+    expanded.clear()
+    expanded.add('scenarios')
+  }
   $('#query').onkeydown = (e) => {
     if (e.key === 'Enter') $('nav a')?.click()
     if (e.key === 'ArrowDown') {
@@ -60,19 +68,30 @@ function sidebar() {
   navigation()
 }
 
+function highlightRoute(selection) {
+  mapSelection = selection
+  for (const el of side.querySelectorAll('[data-map-entry]')) {
+    const active = selection?.[el.dataset.mapEntry] === el.dataset.id
+    if (active) el.setAttribute('aria-current', 'true')
+    else el.removeAttribute('aria-current')
+  }
+}
+
 function navigation() {
   const q = $('#query').value.toLowerCase().trim()
   const has = (...parts) => parts.join(' ').toLowerCase().includes(q)
-  const active = hash().slice(2).split('/').slice(0, 2).join('/')
-  const link = (to, body, cls = '') =>
-    `<a href="#/${to}" class="nav-link ${cls}" ${(active === 'list' ? '' : active) === to ? 'aria-current="page"' : ''}>${body}</a>`
+  const active = hash() === '#/architecture' ? '' : hash().slice(2).split('/').slice(0, 2).join('/')
+  const link = (to, body, cls = '', attrs = '') =>
+    `<a href="#/${to}" class="nav-link ${cls}" ${attrs} ${(active === 'list' ? (hasArchitecture() ? 'modules' : '') : active) === to ? 'aria-current="page"' : ''}>${body}</a>`
   let html = q ? '' : link('', icon('workflow', 19) + 'Карта продукта', 'home')
+  if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + 'Связи модулей')
   for (const [key, [title, symbol, section]] of Object.entries(groups)) {
     const entries = model[key].filter(
       (m) =>
         !q ||
         has(
           m.id,
+          ...(m.group || []),
           m.title || '',
           m.text || '',
           m.target || '',
@@ -86,15 +105,47 @@ function navigation() {
     html += `<button class="group" data-group="${key}" aria-expanded="${!!open}" ${q ? 'disabled' : ''}>
       ${icon(symbol, 18)}${title}<span>${entries.length}</span>${!q ? icon('chevron-right', 15) : ''}
     </button><div class="subnav" ${open ? '' : 'hidden'}>`
-    for (const entry of entries) {
-      const body =
-        key === 'modules'
-          ? `${tile(entry.id, 16)}<span>${esc(entry.title)}</span>`
-          : key === 'tests'
-            ? `${icon('flask-conical', 15)}<span>${entry.id}</span>`
-            : `<i class="case-dot"></i><span>${esc(entry.title)}</span>`
-      html += link(section + '/' + entry.id, body, key)
+    function branches(items, depth = 0) {
+      const folders = new Map()
+      let leaves = ''
+      for (const entry of items) {
+        const name = entry.group?.[depth]
+        if (name) {
+          if (!folders.has(name)) folders.set(name, [])
+          folders.get(name).push(entry)
+          continue
+        }
+        const missing =
+          key === 'scenarios' && hasArchitecture() && source.access.tests !== 'none'
+            ? entry.checks.filter((c) => !c.bound.length).length
+            : 0
+        const body =
+          key === 'modules'
+            ? `${tile(entry.id, 16)}<span>${esc(entry.title)}</span>`
+            : key === 'tests'
+              ? `${icon('flask-conical', 15)}<span>${entry.id}</span>`
+              : `<i class="case-dot"></i><span>${esc(entry.title)}${missing ? '<small class="nav-risk">' + missing + ' без теста</small>' : ''}</span>`
+        let dest = key === 'handlers' ? 'module/' + entry.id.replace('.', '/') : section + '/' + entry.id
+        if (hasArchitecture() && (key === 'tests' || key === 'scenarios')) {
+          const scenario = key === 'tests' ? model.data.scenarios[entry.scenario] : entry
+          if (scenario.steps.some((s) => s.edge.path)) {
+            dest = 'architecture?' + section + '=' + entry.id + '&amp;zoom=3'
+            leaves += link(dest, body, key, `data-map-entry="${section}" data-id="${esc(entry.id)}"`)
+            continue
+          }
+        }
+        leaves += link(dest, body, key)
+      }
+      return (
+        [...folders]
+          .map(
+            ([name, children]) =>
+              `<details class="nav-folder" open><summary>${esc(name)}</summary>${branches(children, depth + 1)}</details>`,
+          )
+          .join('') + leaves
+      )
     }
+    html += branches(entries)
     html += '</div>'
   }
   if (q) {
@@ -117,12 +168,14 @@ function navigation() {
     if (hits.length) html += `<div class="group">Переходы<span>${hits.length}</span></div>${hits.join('')}`
   }
   $('nav').innerHTML = html || '<p class="empty">Ничего не найдено</p>'
+  highlightRoute(mapSelection)
   $('.coverage')?.classList.toggle('current', hash() === '#/gaps')
 }
 
 function render() {
   const [type, id, sub, check] = hash().slice(2).split('/')
   release?.()
+  mapSelection = null
   release = null
   modal.close()
   const editing = type === 'edit' && source.writable && !pinned
@@ -131,9 +184,9 @@ function render() {
   menu(false)
   const group = Object.keys(groups).find((k) => groups[k][2] === type)
   if (group) {
-    expanded.clear()
+    if (!hasArchitecture()) expanded.clear()
     expanded.add(group)
-  } else if (!type || type === 'list') {
+  } else if ((!type || type === 'list') && !hasArchitecture()) {
     expanded.clear()
     expanded.add('modules')
   }
@@ -171,7 +224,10 @@ function render() {
         location.reload()
       },
     })
-  } else if (type === '' || type === 'list') {
+  } else if ((type === '' || type === 'architecture') && hasArchitecture()) {
+    title = 'Карта продукта'
+    release = mountArchitecture(main, model, side, highlightRoute)
+  } else if (type === '' || type === 'list' || type === 'modules') {
     const map = type !== 'list'
     const stats = [
       count(model.modules.length, ['модуль', 'модуля', 'модулей']),
@@ -180,7 +236,7 @@ function render() {
     ]
     main.className = map ? 'map-view' : 'list-view'
     main.innerHTML = `<div class="map-title"><div><h1>${title}</h1><div class="stats">${stats.join('<i></i>')}</div>${overviewLink(model)}</div>
-      ${overviewHeader(map, true)}</div>`
+      ${overviewHeader(map, true, hasArchitecture() ? '#/modules' : '#/')}</div>`
     if (map && available) release = mountMap(main, model)
     else if (map) {
       $('.layer-settings').remove()
@@ -193,7 +249,7 @@ function render() {
   } else if (type === 'gaps' && source.access.tests !== 'none') {
     title = 'Проверки без автотеста'
     main.innerHTML = gapsView(model)
-  } else if (picked) {
+  } else if (picked && type !== 'implementation') {
     title = picked.title || picked.id
     if (type === 'requirement') main.innerHTML = requirementView(model, picked)
     else if (type === 'module') {
@@ -290,6 +346,7 @@ const actions = {
     dialog(
       'Как пользоваться Atlas',
       `<h3>Карта продукта</h3>
+    ${hasArchitecture() ? '<p>Включайте слои независимо. Щелчок по узлу открывает сведения справа, двойной щелчок приближает. Выберите тест в панели сценария, чтобы увидеть весь путь. Клавиша F вписывает схему, Esc снимает выделение.</p>' : ''}
     <p>Нажмите на модуль, чтобы увидеть его переходы и обработчики. Подпись на стрелке открывает связанные сценарии.</p>
     <p>Перетаскивайте фон для перемещения. Масштаб меняется колесом или кнопками «+» и «−». Кнопка с рамкой возвращает всю карту.</p>
     <h3>Сценарии и автотесты</h3>
@@ -309,7 +366,7 @@ function events() {
     const el = e.target.closest('button,a')
     if (!el) return
     const { action, group, wire, via } = el.dataset
-    if (el.tagName === 'A' && el.hash === hash()) {
+    if (el.tagName === 'A' && (el.hash === hash() || el.dataset.mapEntry)) {
       modal.close()
       menu(false)
       if ($('#query').value) {
@@ -319,9 +376,10 @@ function events() {
     }
     if (group) {
       const wasOpen = expanded.has(group)
-      expanded.clear()
-      if (!wasOpen) expanded.add(group)
-      navigation()
+      if (wasOpen) expanded.delete(group)
+      else expanded.add(group)
+      el.setAttribute('aria-expanded', !wasOpen)
+      el.nextElementSibling.hidden = wasOpen
       const current = $('[data-group=' + group + ']')
       current.focus({ preventScroll: true })
       if (expanded.has(group)) current.scrollIntoView({ block: 'nearest' })
