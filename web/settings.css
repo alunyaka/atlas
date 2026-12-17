@@ -31,7 +31,6 @@
 .config-tabs a,
 .config-back,
 .config-item,
-.config-layer > div,
 .config-item > span,
 .config footer,
 .config .primary,
@@ -149,7 +148,7 @@
 .config-block > small + .config-pair {
   margin-top: 17px;
 }
-.config input:not([type='checkbox']),
+.config input:not([type='checkbox']):not([type='radio']),
 .config textarea,
 .config select {
   margin-top: 7px;
@@ -192,8 +191,7 @@
 .config .config-check {
   font-weight: 450;
 }
-.config-pair,
-.config-layer {
+.config-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 18px;
@@ -205,14 +203,6 @@
 }
 .config-section p {
   margin: 6px 0;
-}
-.config-layer {
-  grid-template-columns: 150px minmax(0, 1.1fr) minmax(0, 2fr);
-  margin: 18px 0;
-  align-items: start;
-}
-.config-layer > div {
-  margin-top: 28px;
 }
 .config-feedback:not(:empty) {
   border-radius: 10px;
@@ -257,17 +247,9 @@
   .config .brand b {
     display: block;
   }
-  .config-pair,
-  .config-layer {
+  .config-pair {
     grid-template-columns: 1fr;
     gap: 13px;
-  }
-  .config-layer > div {
-    margin: 0;
-  }
-  .config-layer + .config-layer {
-    padding-top: 17px;
-    border-top: 1px solid var(--line);
   }
   .config-block {
     padding: 17px;
@@ -294,9 +276,382 @@
   .config-heading {
     margin-bottom: 14px;
   }
-  .config input:not([type='checkbox']),
+  .config input:not([type='checkbox']):not([type='radio']),
   .config textarea,
   .config select {
     font-size: 16px;
+  }
+}
+
+/* Each selection controls only its own fields. */
+.config fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.config-layer {
+  padding: 18px 0;
+}
+.config-layer + .config-layer {
+  border-top: 1px solid var(--line);
+}
+.layer-head,
+.layer-name,
+.source-switch,
+.source-switch span,
+.status-pair,
+.api-current,
+.layer-state,
+.publish-intro,
+.refresh-status,
+.source-details,
+.key-row,
+.key-present,
+.copy-field,
+.copy-value,
+.ed-api,
+.api-current a,
+.download-publisher,
+.waiting-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.layer-head,
+.publish-intro {
+  justify-content: space-between;
+}
+.layer-name {
+  font-size: 15px;
+}
+.layer-fields,
+.api-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 18px;
+  margin-top: 12px;
+}
+[data-mode='api'] .layer-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.api-pair {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.source-switch {
+  gap: 1px;
+  background: #eff3f9;
+  padding: 3px;
+  border-radius: 10px;
+}
+.source-switch label {
+  position: relative;
+  cursor: pointer;
+}
+.source-switch input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.source-switch span {
+  border-radius: 7px;
+  padding: 7px 13px;
+  color: var(--secondary);
+  gap: 7px;
+  font-size: 13px;
+  line-height: 18px;
+  justify-content: center;
+}
+.source-switch label:hover span {
+  color: var(--blue);
+}
+.source-switch input:checked + span {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 5px #15395b21;
+}
+.source-switch input:focus-visible + span {
+  outline: 2px solid #639dff;
+}
+.api-caption,
+.source-details,
+.layer-time,
+.ed-api {
+  font-size: 12px;
+  color: var(--muted);
+}
+.api-caption,
+.source-options,
+.api-current {
+  margin-top: 10px;
+}
+.source-options summary,
+.api-current a,
+.publish-detail summary,
+.refresh-status,
+.download-publisher,
+.key-row button:not(.primary),
+.key-once button {
+  color: var(--blue);
+  font-weight: 550;
+  font-size: 13px;
+}
+.source-options summary {
+  width: fit-content;
+}
+.source-options .config-pair {
+  margin-top: 10px;
+}
+.api-current,
+.status-pair {
+  flex-wrap: wrap;
+}
+.api-current a {
+  margin-left: auto;
+}
+.layer-state {
+  font-size: 12px;
+  font-weight: 550;
+  gap: 6px;
+  border-radius: 7px;
+  padding: 5px 9px;
+  width: fit-content;
+}
+.layer-state.received,
+.key-present {
+  color: #087a5b;
+}
+.layer-state.received {
+  background: #e8f8f2;
+}
+.layer-state.waiting,
+.config-feedback.waiting {
+  background: #fff5e3;
+  color: #875110;
+}
+.config .publish-link {
+  margin: 12px 0;
+}
+.config #source-note {
+  background: #f1f6ff;
+  padding: 11px 15px;
+  border-radius: 9px;
+  color: #375a92;
+}
+.config .publish-intro p {
+  margin: 12px 0;
+}
+.publish-intro {
+  margin: 5px 0;
+}
+.publish-card {
+  padding: 20px 24px;
+  margin-top: 14px;
+  scroll-margin-top: 24px;
+}
+.source-details {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 16px;
+}
+.source-details span {
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  margin-left: 10px;
+}
+.publish-detail {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.publish-detail summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  list-style: none;
+  width: fit-content;
+}
+.publish-detail summary::-webkit-details-marker {
+  display: none;
+}
+.publish-detail[open] summary svg {
+  transform: rotate(180deg);
+}
+.publish-step {
+  margin: 20px 0 0;
+}
+.publish-step h3 {
+  font-size: 14px;
+}
+.publish-step p {
+  margin: 6px 0 12px;
+}
+.download-publisher {
+  display: inline-flex;
+  vertical-align: middle;
+  gap: 4px;
+}
+.key-row {
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.key-row button[data-key='revoke'],
+.key-error {
+  color: #c5344d !important;
+}
+.key-once {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #f6d69d;
+  background: #fffbf3;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.copy-field {
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #f3f6fa;
+  border-radius: 9px;
+  margin: 9px 0;
+}
+.copy-field code {
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  min-width: 0;
+  word-break: break-word;
+}
+.copy-value {
+  flex-shrink: 0;
+  padding: 4px;
+  color: var(--blue);
+  font-size: 12px;
+}
+.copy-value:hover {
+  background: #e5edfc;
+  border-radius: 4px;
+}
+.key-once .copy-field {
+  background: white;
+}
+.ed-api {
+  align-items: flex-start;
+  line-height: 1.55;
+  padding: 6px 8px;
+  gap: 6px;
+}
+.ed-api svg {
+  flex-shrink: 0;
+}
+.signin .waiting-label {
+  color: #a16409;
+  margin: 10px 0;
+}
+.signin {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .config-layer .layer-head,
+  .publish-card .layer-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .source-switch label {
+    flex: 1;
+  }
+  .source-switch label span {
+    padding: 9px 2px;
+  }
+  .layer-fields,
+  [data-mode='api'] .layer-fields,
+  .api-pair {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .publish-card {
+    padding: 16px;
+  }
+  .source-details span {
+    margin: 0;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .api-current a {
+    margin-left: 0;
+  }
+  .publish-intro {
+    flex-wrap: wrap;
+    gap: 0;
+    margin-bottom: 16px;
+  }
+  .copy-field {
+    padding: 10px;
+  }
+  .copy-field code {
+    font-size: 12px;
+  }
+  .copy-value {
+    font-size: 0;
+    gap: 0;
+  }
+  .layer-name {
+    font-size: 14px;
+  }
+  .config .layer-head .tile {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.source-options summary,
+.publish-detail summary {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 0;
+  gap: 6px;
+  min-height: 30px;
+  background: transparent !important;
+}
+.source-options summary:hover,
+.publish-detail summary:hover {
+  color: #174aaf;
+}
+.source-options[open] summary svg {
+  transform: rotate(180deg);
+}
+.pipeline-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #405b88;
+  background: var(--soft);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.pipeline-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.api-current .layer-time,
+.git-status .layer-time {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .publish-intro {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .publish-intro .refresh-status {
+    padding: 5px 0;
   }
 }

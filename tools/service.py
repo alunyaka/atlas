@@ -28,7 +28,7 @@ def require(condition, message="Действие недоступно", status=4
         raise Problem(status, message)
 
 
-def parse_files(files, unassigned=False):
+def parse_files(files, unassigned=False, *, assignments=None):
     """Materialize only validated DSL paths. No checkout or execution of project code."""
     if (not unassigned and MANIFEST not in files) or sum(
         len(s.encode()) for s in files.values()
@@ -44,10 +44,13 @@ def parse_files(files, unassigned=False):
                 422,
             )
             path = Path(temp, name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            except (FileExistsError, IsADirectoryError, NotADirectoryError):
+                raise Problem(422, "Проверьте пути. Один из файлов указан как каталог.") from None
         try:
-            model = load(temp)
+            model = load(temp, assignments=assignments)
         except AtlasError as exc:
             raise Problem(422, str(exc).replace(temp + "/", "")) from None
     return model, None if unassigned else json.loads(files[MANIFEST])
@@ -201,8 +204,8 @@ class Project:
             }
 
     def references(self, model, revision):
-        rid = self.spec["layers"]["tests"]["repository"] if self.spec else self.id
-        config = self.connections[rid]
+        rid = self.repo.keys["tests"] if self.spec else self.id
+        config = (self.repo.api.get(rid) if self.spec else None) or self.connections[rid]
         sha = self.repo.resolve(revision)[rid] if self.spec else revision
         web = config["web"]
         links = {}
@@ -216,7 +219,7 @@ class Project:
                     "sha": sha,
                 }
             elif (
-                config["remote"] == str(self.state.home / "samples/helpdesk.git")
+                config.get("remote") == str(self.state.home / "samples/helpdesk.git")
                 and loc["path"] == "tests/test_flow.py"
             ):
                 # Seeded bare repositories have no web UI. Only point to the public
@@ -242,7 +245,7 @@ class Project:
             try:
                 if (
                     time.monotonic() - self.updated >= 5
-                    or action in ("commit", "create", "run")
+                    or action in ("commit", "create", "run", "layer-status")
                     or not self.updated
                 ):
                     self.repo.refresh()
@@ -258,6 +261,32 @@ class Project:
     def _action(self, action, actor, access, branch, query, body):
         repo, user = self.repo, actor["id"]
         base = self.config["base"]
+        if action == "layer-status":
+            from .pipeline import inspect
+
+            require(self.spec and repo.api, "Настройки слоёв изменились", 409)
+            heads = repo.main_heads()
+            inspect(repo, heads)
+            return {
+                "version": self.version,
+                "git": {
+                    k: {"branch": repo.repos[rid].base, "sha": heads[rid]}
+                    for k, rid in repo.keys.items()
+                    if rid in repo.repos
+                },
+            }
+        if self.spec and repo.api:
+            access = {
+                k: ("read" if level == "edit" and repo.keys[k] in repo.api else level)
+                for k, level in access.items()
+            }
+            missing = repo.missing(repo.main_heads())
+            if missing:
+                if action == "head":
+                    return {"revision": None, "layout": self.version, "run": 0}
+                if action == "workspace":
+                    return {"pending": True, "missing": [k for k in missing if access[k] != "none"]}
+                raise Problem(409, "Ожидается первая публикация слоёв через API")
         branches = repo.branches()
         require(base in branches, "Основная ветка не найдена", 404)
         branch = branch or base
@@ -419,7 +448,17 @@ class Project:
         if self.spec:
             heads = repo.resolve(revision)
             info["layers"] = {
-                layer: {"repository": part["repository"], "sha": heads[part["repository"]]}
+                layer: {
+                    "repository": part["repository"],
+                    "sha": heads[repo.keys[layer]],
+                    "source": part.get("source", "git"),
+                    "branch": part.get("base")
+                    or (
+                        branch
+                        if branch in repo.refs[repo.keys[layer]]
+                        else repo.repos[repo.keys[layer]].base
+                    ),
+                }
                 for layer, part in self.spec["layers"].items()
                 if access[layer] != "none"
             }

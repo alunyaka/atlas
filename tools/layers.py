@@ -15,29 +15,45 @@ class LayerReadError(RepoError):
 class LayerRepo:
     def __init__(self, state, project, spec, repositories, version, cache=None):
         self.state, self.project, self.spec, self.version = state, project, spec, version
-        self.base = repositories[spec["layers"]["analysis"]["repository"]]["base"]
+        self.keys = {}
+        self.api = {}
+        for layer, part in spec["layers"].items():
+            if part.get("source") == "api":
+                # Separate even two pipelines from the same repo, or a pipeline
+                # sharing a repository ID with a layer read directly from Git.
+                self.keys[layer] = "api:" + layer
+                self.api[self.keys[layer]] = part
+            else:
+                self.keys[layer] = part["repository"]
+        analysis = self.keys["analysis"]
+        self.base = (self.api.get(analysis) or repositories[analysis])["base"]
+        self.published = {}
         self.repos = {}
         self.files_by_layer = {}
         self.locations = {}
-        self.multi = len(repositories) > 1
+        self.multi = bool(self.api) or len(repositories) > 1
         self.refs = {}
         for rid, cfg in repositories.items():
             cache_dir = (cache or state.home / "layers" / project) / rid
             self.repos[rid] = Repo(cache_dir, cfg["remote"], "", cfg["base"])
         for layer, part in spec["layers"].items():
-            rid = part["repository"]
+            rid = self.keys[layer]
             names = []
             for path in part["paths"]:
-                name = rid + "/" + path if self.multi else path
+                name = rid.replace(":", ".") + "/" + path if self.multi else path
                 if name in self.locations:
                     raise RepoError(f"Файл {name} назначен дважды")
                 self.locations[name] = (rid, path, layer)
                 names.append(name)
             self.files_by_layer[layer] = names
 
-    def manifest(self):
+    def manifest(self, product=None):
         return json.dumps(
-            {"format": "atlas-project/1", "product": self.spec["product"], "layers": self.files_by_layer},
+            {
+                "format": "atlas-project/1",
+                "product": product or self.spec["product"],
+                "layers": self.files_by_layer,
+            },
             ensure_ascii=False,
         )
 
@@ -52,13 +68,32 @@ class LayerRepo:
             if repo.base not in self.refs[rid]:
                 raise LayerReadError(f"{rid} — основная ветка не найдена")
 
+        if self.api:
+            with self.state.db() as db:
+                self.published = self.api_heads(db)
+
+    def api_heads(self, db):
+        heads = {}
+        for rid, part in self.api.items():
+            row = db.execute(
+                "SELECT sha FROM publications WHERE channel=? ORDER BY sequence DESC LIMIT 1",
+                (part["channel"],),
+            ).fetchone()
+            heads[rid] = row["sha"] if row else None
+        return heads
+
+    def missing(self, heads):
+        return [layer for layer, key in self.keys.items() if not heads.get(key)]
+
     def main_heads(self):
-        return {rid: self.refs[rid][r.base] for rid, r in self.repos.items()}
+        return {rid: self.refs[rid][r.base] for rid, r in self.repos.items()} | self.published
 
     def heads_for(self, branch):
         if branch == self.base:
             return self.main_heads()
-        return {rid: self.refs[rid].get(branch, self.refs[rid][r.base]) for rid, r in self.repos.items()}
+        return {
+            rid: self.refs[rid].get(branch, self.refs[rid][r.base]) for rid, r in self.repos.items()
+        } | self.published
 
     def branches(self):
         branches = {self.base}
@@ -79,6 +114,10 @@ class LayerRepo:
             return
         heads = self.heads_for(branch)
         with self.state.db() as db:
+            self.record(db, branch, heads)
+
+    def record(self, db, branch, heads):
+        if not self.missing(heads):
             db.execute(
                 "INSERT OR IGNORE INTO snapshots VALUES(?,?,?,?,?,?)",
                 (self.project, self.version, branch, self.ref(heads), json.dumps(heads), time.time_ns()),
@@ -103,6 +142,8 @@ class LayerRepo:
         except RepoError:
             return False
         for rid, sha in heads.items():
+            if rid in self.api:
+                continue  # Immutable uploads belong to the recorded snapshot.
             repo = self.repos[rid]
             if not repo.is_ancestor(sha, branch if branch in self.refs[rid] else repo.base):
                 return False
@@ -127,10 +168,30 @@ class LayerRepo:
             for r in rows
         ]
 
-    def read_layers(self, heads):
+    def read_layers(self, heads, incoming=None):
         files = {}
+        received = dict(incoming or {})
+        if self.api:
+            with self.state.db() as db:
+                for key, part in self.api.items():
+                    if key in received or not heads[key]:
+                        continue
+                    row = db.execute(
+                        "SELECT files FROM publications WHERE channel=? AND sha=?",
+                        (part["channel"], heads[key]),
+                    ).fetchone()
+                    if not row:
+                        raise LayerReadError("Публикация недоступна")
+                    received[key] = json.loads(row["files"])
         total = 0
         for name, (rid, path, layer) in self.locations.items():
+            if rid in self.api:
+                if heads[rid]:
+                    files[name] = received[rid][path]
+                    total += len(files[name].encode())
+                    if total > MAX_PROJECT:
+                        raise LayerReadError("Модель больше 4 МиБ")
+                continue
             repo = self.repos[rid]
             try:
                 entry = repo.selected(heads[rid], [path])[path]
@@ -146,13 +207,15 @@ class LayerRepo:
         return self.read_layers(self.resolve(revision)) | {MANIFEST: self.manifest()}
 
     def source(self, revision, path, layer):
-        rid = self.spec["layers"][layer]["repository"]
+        rid = self.keys[layer]
+        if rid in self.api:
+            raise RepoError("Пайплайн передаёт только файлы Atlas")
         return self.repos[rid].source(self.resolve(revision)[rid], path)
 
     def create(self, branch, revision, access):
         # Create in the first writable repository only. Each other repo creates
         # its matching branch with its own first commit, never a partial multi-push.
-        rid = next(part["repository"] for k, part in self.spec["layers"].items() if access[k] == "edit")
+        rid = next(rid for layer, rid in self.keys.items() if rid in self.repos and access[layer] == "edit")
         self.repos[rid].create(branch, self.resolve(revision)[rid])
         self.reload()
         self.observe(branch)
@@ -166,6 +229,8 @@ class LayerRepo:
         if len(destinations) != 1:
             raise RepoError("Изменения разных репозиториев надо фиксировать по отдельности.")
         rid = destinations.pop()
+        if rid in self.api:
+            raise RepoError("Этот слой обновляется через API")
         repo = self.repos[rid]
         paths = {self.locations[k][1]: v for k, v in changes.items()}
         repo.commit(

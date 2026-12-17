@@ -195,7 +195,7 @@ export function testSource(model, test) {
     <code id="target">${esc(test.target)}</code>
     ${markerLink(test, ref)}
     ${ref?.sample ? '<div class="marker-hint">Образец на GitHub · файл совпадает с демо</div>' : test.marker && !ref ? '<div class="marker-hint">Сайт репозитория не настроен</div>' : ''}
-    ${model.source?.multiple && ref && !ref.sample ? `<div class="marker-hint">Репозиторий ${esc(model.source.layers.tests.repository)} · ${esc(ref.sha.slice(0, 8))}</div>` : ''}
+    ${model.source?.multiple && ref && !ref.sample ? `<div class="marker-hint">${esc(model.source.layers.tests.repository)} · Коммит тестов ${esc(ref.sha.slice(0, 8))}</div>` : ''}
     ${runSummary(model, test)}
   </div>`
 }

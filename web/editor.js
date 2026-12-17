@@ -517,6 +517,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       Object.entries(layerNames)
         .map(([layer, label]) => {
           const paths = Object.keys(files).filter((p) => layers[p] === layer)
+          if (source.layers?.[layer]?.source === 'api')
+            return `<h3>${label}</h3><div class="ed-api">${icon('eye', 15)}<span>Обновляется через API</span></div>`
           if (!paths.length) return ''
           return (
             `<h3>${label}</h3>` +

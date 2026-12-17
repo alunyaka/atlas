@@ -13,6 +13,7 @@ from .admin import key, LAYERS, permissions
 from .links import safe_path
 from .repo import Repo, MANIFEST, MAX_FILES
 from .service import Problem, require, parse_files
+from . import pipeline
 
 
 def defaults(remote):
@@ -55,13 +56,16 @@ def records(db):
 def connections(db, project):
     row = db.execute("SELECT spec,version FROM layouts WHERE project=?", (project,)).fetchone()
     spec = json.loads(row["spec"]) if row else None
-    ids = {layer["repository"] for layer in spec["layers"].values()} if spec else {project}
+    ids = (
+        {layer["repository"] for layer in spec["layers"].values() if not pipeline.is_api(layer)}
+        if spec
+        else {project}
+    )
     repos = records(db)
     return spec, {k: repos[k] for k in sorted(ids)}, row["version"] if row else ""
 
 
-def save_repo(state, body, local=False):
-    name = identity(body.get("id"))
+def website(body):
     web, provider = body.get("web", ""), body.get("provider", "github")
     check(
         isinstance(web, str)
@@ -77,6 +81,12 @@ def save_repo(state, body, local=False):
     )
     web = web.rstrip("/").removesuffix(".git")
     check(provider in ("github", "gitlab"), "Выберите GitHub или GitLab")
+    return web, provider
+
+
+def save_repo(state, body, local=False):
+    name = identity(body.get("id"))
+    web, provider = website(body)
     with state.db() as db:
         prev = records(db).get(name)
         if body.get("edit"):
@@ -124,6 +134,11 @@ def listing(state):
             info = dict(row)
             spec = info.pop("spec")
             info["layers"] = json.loads(spec)["layers"] if spec else None
+            info["publications"] = {}
+            for layer, part in (info["layers"] or {}).items():
+                if pipeline.is_api(part):
+                    info["publications"][layer] = pipeline.status(db, part)
+                    part.pop("channel")
             projects.append(info)
     return {"repositories": list(repos.values()), "projects": projects, "hosts": hosts()}
 
@@ -164,47 +179,84 @@ def prepare(state, body, actor, save, updating=None):
             )
         else:
             require(not previous, "Этот ID проекта уже занят", 409)
+    old = json.loads(previous["spec"])["layers"] if previous and previous["spec"] else {}
     layers = {}
     for layer in LAYERS:
         part = inputs[layer]
         check(isinstance(part, dict), "Проверьте слой " + layer)
         rid = identity(part.get("repository"))
-        check(rid in repos and repos[rid]["enabled"], f"{layer} — выберите доступный репозиторий")
+        source = part.get("source", "git")
+        check(source in ("git", "api"), f"{layer} — выберите Git или API")
+        if source == "git":
+            check(rid in repos and repos[rid]["enabled"], f"{layer} — выберите доступный репозиторий")
         paths = part.get("paths")
         check(isinstance(paths, list) and 0 < len(paths) <= MAX_FILES, f"{layer} — укажите путь к .atlas")
         for path in paths:
             check(
-                safe_path(path) and len(path) <= 1024 and path.endswith(".atlas"),
+                safe_path(path)
+                and len(path.encode()) <= 1024
+                and all(len(p.encode()) <= 255 for p in path.split("/"))
+                and path.endswith(".atlas"),
                 f"{layer} — нужен относительный путь к файлу .atlas",
             )
+        check(len(set(paths)) == len(paths), f"{layer} — один и тот же файл указан дважды")
         layers[layer] = {"repository": rid, "paths": paths}
+        if source == "api":
+            base = part.get("base", "main")
+            check(
+                isinstance(base, str)
+                and 0 < len(base) <= 200
+                and re.fullmatch(r"[\w.-]+(?:/[\w.-]+)*", base)
+                and ".." not in base
+                and not base.startswith(("atlas/", "-", "."))
+                and not base.endswith("."),
+                f"{layer} — проверьте название ветки",
+            )
+            web, provider = website(part)
+            layers[layer].update(source="api", base=base, web=web, provider=provider)
+            before = old.get(layer, {})
+            same = all(layers[layer][k] == before.get(k) for k in ("source", "repository", "base", "paths"))
+            layers[layer]["channel"] = before["channel"] if same else secrets.token_hex(18)
     check(sum(len(l["paths"]) for l in layers.values()) <= MAX_FILES, "Слишком много файлов")
-    used = {part["repository"]: repos[part["repository"]] for part in layers.values()}
+    used = {
+        part["repository"]: repos[part["repository"]]
+        for part in layers.values()
+        if not pipeline.is_api(part)
+    }
     spec = {"layers": layers}
     with TemporaryDirectory(dir=state.home) as tmp:
         stack = LayerRepo(state, name, spec, used, "", Path(tmp))
         stack.refresh()
         heads = stack.main_heads()
-        files = stack.read_layers(heads)
-        model, _ = parse_files(files, unassigned=True)
-        spec["product"] = model["product"]["id"]
-        files[MANIFEST] = stack.manifest()
-        parse_files(files)
+        model = pipeline.inspect(stack, heads)
+        if model and model["product"]:
+            spec["product"] = model["product"]["id"]
     result = {
         "id": name,
-        "product": model["product"]["title"],
-        "files": len(files) - 1,
-        "modules": len(model["modules"]),
-        "tests": len(model["tests"]),
+        "product": model["product"]["title"] if model and model["product"] else None,
+        "files": sum(len(part["paths"]) for k, part in layers.items() if heads.get(stack.keys[k])),
+        "modules": len(model["modules"]) if model else 0,
+        "tests": len(model["tests"]) if model else 0,
         "heads": heads,
+        "pending": stack.missing(heads),
+        "api": [k for k, p in layers.items() if pipeline.is_api(p)],
     }
     if not save:
         return result
-    primary = used[layers["analysis"]["repository"]]
+    primary = (
+        {"remote": "", "base": stack.base}
+        if pipeline.is_api(layers["analysis"])
+        else used[layers["analysis"]["repository"]]
+    )
     encoded = json.dumps(spec, ensure_ascii=False)
     with updating(name) if updating else nullcontext(), state.db() as db:
         db.execute("BEGIN IMMEDIATE")
         if previous:
+            require(
+                stack.api_heads(db) == stack.published,
+                "Во время проверки обновился слой. Повторите сохранение.",
+                409,
+            )
             if previous["spec"] != encoded:
                 require(
                     not db.execute("SELECT 1 FROM drafts WHERE project=?", (name,)).fetchone(),
@@ -213,10 +265,16 @@ def prepare(state, body, actor, save, updating=None):
                 )
             # Do not transfer a local file-reading grant to another repository.
             code, tests = previous["code"], previous["tests"]
-            old = json.loads(previous["spec"])["layers"] if previous["spec"] else {}
-            if layers["code"]["repository"] != old.get("code", {}).get("repository", name):
+            for layer, part in layers.items():
+                if old.get(layer, {}).get("channel") != part.get("channel"):
+                    db.execute("DELETE FROM layer_keys WHERE project=? AND layer=?", (name, layer))
+            if pipeline.is_api(layers["code"]) or layers["code"]["repository"] != old.get("code", {}).get(
+                "repository", name
+            ):
                 code = ""
-            if layers["tests"]["repository"] != old.get("tests", {}).get("repository", name):
+            if pipeline.is_api(layers["tests"]) or layers["tests"]["repository"] != old.get(
+                "tests", {}
+            ).get("repository", name):
                 tests = ""
             db.execute(
                 "UPDATE projects SET title=?,remote=?,base=?,root='',code=?,tests=? WHERE id=?",

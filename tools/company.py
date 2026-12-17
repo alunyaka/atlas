@@ -11,13 +11,16 @@ from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
-from . import catalog
+from . import catalog, pipeline
+from pathlib import Path
 from .admin import Store, digest, home, permissions
 from .repo import Conflict, RepoError
 from .service import Problem, Project, require
 from .web import static_file
 
 POST = {
+    "layer-key",
+    "publish",
     "repository",
     "check-project",
     "save-project",
@@ -29,7 +32,19 @@ POST = {
     "draft",
     "run",
 }
-GET = {"catalog", "paths", "session", "workspace", "head", "history", "diff", "file", "files"}
+GET = {
+    "layer-status",
+    "publisher",
+    "catalog",
+    "paths",
+    "session",
+    "workspace",
+    "head",
+    "history",
+    "diff",
+    "file",
+    "files",
+}
 LOG = logging.getLogger("atlas")
 LIMIT = 16 * 1024 * 1024
 HEADERS = [
@@ -135,6 +150,19 @@ class App:
             raise Problem(400, "Некорректные параметры") from None
         project = query.get("project", "")
         branch = query.get("branch", "")
+        if action == "publish":
+            header = env.get("HTTP_AUTHORIZATION", "")
+            layer = query.get("layer", "")
+            with self.state.db() as db:
+                pipeline.authorize(db, project, layer, header)
+            body = payload(env)
+            with self.lock:
+                if project not in self.projects:
+                    with self.state.db() as db:
+                        cfg = db.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
+                    self.projects[project] = Project(self.state, cfg)
+                service = self.projects[project]
+            return pipeline.publish(service, layer, header, body)
         ci = action == "run"
         if action in POST and not ci:
             # No CORS; all mutations require a JS-only header and an authenticated
@@ -205,9 +233,35 @@ class App:
                 administrator = bool(
                     db.execute("SELECT user FROM administrators WHERE user=?", (user["id"],)).fetchone()
                 )
-                if action in ("catalog", "paths", "repository", "check-project", "save-project"):
+                if action == "layer-status":
+                    require(administrator)
+                    with self.lock:
+                        if project not in self.projects:
+                            cfg = db.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
+                            require(cfg, "Проект не найден", 404)
+                            self.projects[project] = Project(self.state, cfg)
+                        service = self.projects[project]
+                    return service.execute(action, user, permissions("viewer"), "", query, {})
+                if action in (
+                    "layer-key",
+                    "publisher",
+                    "catalog",
+                    "paths",
+                    "repository",
+                    "check-project",
+                    "save-project",
+                ):
                     require(administrator)
                     with self.catalog_lock:
+                        if action == "publisher":
+                            return {
+                                "text": Path(__file__).with_name("publish.py").read_text(encoding="utf-8")
+                            }
+                        if action == "layer-key":
+                            body = payload(env)
+                            pid = catalog.identity(body.get("project"))
+                            with self.updating(pid):
+                                return pipeline.issue(self.state, body, user["id"])
                         if action == "catalog":
                             return catalog.listing(self.state)
                         if action == "paths":
@@ -219,7 +273,12 @@ class App:
                                 )
                             with service.lock:
                                 if service.spec:
-                                    return {"layers": service.spec["layers"]}
+                                    return {
+                                        "layers": {
+                                            k: {field: v for field, v in p.items() if field != "channel"}
+                                            for k, p in service.spec["layers"].items()
+                                        }
+                                    }
                                 service.repo.refresh()
                                 return {"layers": catalog.legacy_layers(legacy, service.repo)}
                         body = payload(env)

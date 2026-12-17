@@ -1,12 +1,15 @@
 import { icon, esc } from './model.js'
+import {
+  layers,
+  tile,
+  publishUrl,
+  sourceForm,
+  sourceControls,
+  sourceValues,
+  publications,
+} from './pipeline.js'
 
 const $ = (s) => document.querySelector(s)
-const layers = {
-  analysis: ['Аналитика', 'files', 'blue', 'docs/rules.atlas'],
-  code: ['Код', 'square-code', 'green', 'src/implementation.atlas'],
-  tests: ['Тесты', 'flask-conical', 'violet', 'tests/tests.atlas'],
-}
-const tile = (name, tone = 'blue') => `<span class="tile ${tone}">${icon(name, 19)}</span>`
 const query = new URLSearchParams(location.search)
 const route = (tab, id) => '?manage=' + tab + (id ? '&id=' + encodeURIComponent(id) : '')
 const input = (name, label, value = '', attrs = '') =>
@@ -27,7 +30,7 @@ export async function settings(request, session, logout) {
   const { projects, repositories, hosts } = data
   const allowed = repositories.filter((r) => r.enabled)
   const id = query.get('id')
-  const mode = query.get('manage') || (!repositories.length ? 'repositories' : 'projects')
+  const mode = query.get('manage') || 'projects'
   const connections = mode === 'repository' || mode === 'repositories'
   const tab = connections ? 'repositories' : 'projects'
   const label = connections ? 'Репозитории' : 'Проекты'
@@ -42,13 +45,29 @@ export async function settings(request, session, logout) {
   const root = $('main')
   root.innerHTML = `<div class="config-content"><div class="config-heading">${icon('settings-2', 17)} Настройки Atlas</div><div id="config-body"></div></div>`
   const body = $('#config-body')
+  if (mode === 'publish') {
+    const project = projects.find((p) => p.id === id)
+    if (!project || !Object.keys(project.publications).length) throw Error('У проекта нет слоёв API')
+    return publications(
+      body,
+      project,
+      request,
+      session.projects.some((p) => p.id === id),
+    )
+  }
   if (!['repository', 'project'].includes(mode)) {
     const list = connections ? repositories : projects
-    const action = connections ? route('repository') : allowed.length ? route('project') : route('repository')
-    const add = connections || !allowed.length ? 'Добавить репозиторий' : 'Создать проект'
+    const action = connections ? route('repository') : route('project')
+    const add = connections ? 'Добавить репозиторий' : 'Создать проект'
     const rows = list
       .map((o) => {
-        const note = connections ? o.web || 'Локальный Git' : o.id
+        const api = Object.values(o.publications || {})
+        const note = connections
+          ? o.web || 'Локальный Git'
+          : o.id +
+            (api.length
+              ? ' · API · Опубликовано ' + api.filter((x) => x.sha).length + ' из ' + api.length
+              : '')
         const names = o.layers
           ? [...new Set(Object.values(o.layers).map((l) => l.repository))].join(' · ')
           : o.id
@@ -66,7 +85,7 @@ export async function settings(request, session, logout) {
         ([k, t, n]) => `<a href="${route(k)}" class="${tab === k ? 'active' : ''}">${t}<span>${n}</span></a>`,
       )
       .join('')}</div>
-    <p>${connections ? 'Общий каталог Git. Доступные репозитории можно выбирать для слоёв любого проекта.' : 'Откройте проект, чтобы изменить его название и пути к файлам Atlas.'}</p>
+    <p>${connections ? 'Общий каталог Git. Доступные репозитории можно выбирать для слоёв любого проекта.' : 'В каждом слое можно получать файлы из Git или принимать их от пайплайна по API.'}</p>
     <div class="panel">${rows || '<p class="empty">Список пока пуст</p>'}</div>`
     return
   }
@@ -83,12 +102,6 @@ export async function settings(request, session, logout) {
         ? 'Настройки проекта'
         : 'Новый проект',
   )
-  if (!connections && !allowed.length) {
-    body.innerHTML =
-      heading +
-      `<p>Для создания проекта нужен хотя бы один доступный репозиторий.</p><a class="config-back" href="?manage=repositories">Открыть каталог ${icon('arrow-right', 16)}</a>`
-    return
-  }
   if (connections && !id && !hosts.length) {
     body.innerHTML =
       heading +
@@ -124,22 +137,19 @@ export async function settings(request, session, logout) {
     ${id ? `<label class="config-check"><input type="checkbox" name="enabled" ${obj.enabled ? 'checked' : ''}>Предлагать при выборе слоёв</label>` : ''}`
     : ''
   const fields = !connections
-    ? `<div class="config-section"><h2>Файлы Atlas</h2><p>Путь от корня репозитория. Если файлов несколько, укажите каждый на новой строке.</p></div>
-    ${Object.entries(layers)
-      .map(([k, [name, glyph, color, placeholder]]) => {
-        const layer = layout?.[k]
-        const paths = layer?.paths || []
-        return `<div class="config-layer" data-layer-name="${k}"><div>${tile(glyph, color)}<b>${name}</b></div>
-       <label>Репозиторий<select required name="${k}-repo">${allowed.map((r) => `<option value="${esc(r.id)}" ${layer?.repository === r.id ? 'selected' : ''}>${esc(r.id)}</option>`).join('')}
-       ${layer && !allowed.some((r) => r.id === layer.repository) ? '<option value="" selected>Выберите доступный</option>' : ''}</select></label>
-       <label>Путь к .atlas<textarea name="${k}-paths" rows="${Math.max(1, paths.length)}" placeholder="${placeholder}" required>${esc(paths.join('\n'))}</textarea></label>
-      </div>`
-      })
-      .join('')}
-    ${id ? '<small>При смене путей сохраняются права участников. Если для проекта используется CI, ключ нужно выпустить заново. Сначала завершите личные черновики.</small>' : ''}`
+    ? `<div class="config-section"><h2>Файлы Atlas</h2><p>Укажите пути от корня репозитория, по одному файлу на строку.</p></div>
+      ${Object.keys(layers)
+        .map((k) => sourceForm(k, obj, layout, allowed))
+        .join('')}
+      <small id="source-note" hidden>После сохранения вы сможете выпустить ключ для каждого слоя API и скачать скрипт для пайплайна.</small>
+      ${id ? '<small>Завершите черновики до смены источников или путей. Права участников сохранятся. Для изменённых слоёв API потребуется новый ключ и повторная публикация. При использовании отчётов CI перевыпустите ключ отчётов.</small>' : ''}`
     : ''
+  const hasApi = Object.keys(obj?.publications || {}).length
   body.innerHTML =
     heading +
+    (hasApi
+      ? `<a class="config-back publish-link" href="${publishUrl(id)}">${icon('workflow', 16)}Публикации и ключи ${icon('arrow-right', 15)}</a>`
+      : '') +
     `${warning ? `<p class="critical">${esc(warning)}</p>` : ''}
     <form><section class="panel config-block">${header}${repoFields}${fields}</section>
     ${feedback()}<footer><a class="config-cancel" href="${back}">Отмена</a>
@@ -148,6 +158,11 @@ export async function settings(request, session, logout) {
     </footer></form>`
   const form = $('form')
   const message = $('.config-feedback')
+  sourceControls(form)
+  const updateNote = () => {
+    if (!connections) $('#source-note').hidden = !form.querySelector('input[value="api"]:checked')
+  }
+  updateNote()
   const clear = () => {
     message.textContent = ''
     form.querySelectorAll('.config-layer').forEach((l) => l.removeAttribute('data-status'))
@@ -164,7 +179,10 @@ export async function settings(request, session, logout) {
     window.addEventListener('resize', fit)
     document.fonts.ready.then(fit)
   }
-  form.oninput = clear
+  form.oninput = () => {
+    clear()
+    updateNote()
+  }
   if (connections && !id)
     form.elements.remote.onchange = () => {
       const match = form.elements.remote.value.match(
@@ -183,26 +201,19 @@ export async function settings(request, session, logout) {
     if (connections) body = { ...body, ...f, enabled: !!f.enabled }
     else {
       body.title = f.title
-      body.layers = Object.fromEntries(
-        Object.keys(layers).map((k) => [
-          k,
-          {
-            repository: f[k + '-repo'],
-            paths: f[k + '-paths']
-              .split(/\r?\n/)
-              .map((x) => x.trim())
-              .filter(Boolean),
-          },
-        ]),
-      )
+      body.layers = Object.fromEntries(Object.keys(layers).map((k) => [k, sourceValues(f, k, layout?.[k])]))
     }
     clear()
     message.className = 'config-feedback'
-    message.textContent = 'Проверяем файлы в Git…'
-    form.querySelectorAll('button,input,textarea,select').forEach((n) => (n.disabled = true))
+    message.textContent = connections ? 'Проверяем подключение…' : 'Проверяем источники и модель…'
+    form.inert = true
     try {
       const data = await request(connections ? 'repository' : verify ? 'check-project' : 'save-project', body)
       if (!verify) {
+        if (data.api?.length) {
+          location.assign(publishUrl(f.id))
+          return
+        }
         location.assign(
           connections || (id && !session.projects.some((p) => p.id === id))
             ? back
@@ -210,7 +221,17 @@ export async function settings(request, session, logout) {
         )
         return
       }
-      form.querySelectorAll('.config-layer').forEach((l) => (l.dataset.status = 'ok'))
+      form
+        .querySelectorAll('.config-layer')
+        .forEach((l) => (l.dataset.status = data.pending.includes(l.dataset.layerName) ? 'waiting' : 'ok'))
+      if (data.pending.length) {
+        message.classList.add('waiting')
+        message.textContent =
+          'Настройки проверены. Ожидается публикация через API · ' +
+          data.pending.map((k) => layers[k][0]).join(', ') +
+          '. После получения файлов Atlas проверит общую модель.'
+        return
+      }
       message.classList.add('done')
       message.textContent = `Пути проверены · Модель «${data.product}» · Файлов ${data.files} · Модулей ${data.modules} · Тестов ${data.tests}`
     } catch (err) {
@@ -222,7 +243,7 @@ export async function settings(request, session, logout) {
       message.classList.add('critical')
       if (Object.hasOwn(layers, k)) $('[data-layer-name=' + k + ']').dataset.status = 'error'
     } finally {
-      form.querySelectorAll('button,input,textarea,select').forEach((n) => (n.disabled = false))
+      form.inert = false
       message.scrollIntoView({ block: 'nearest' })
     }
   }

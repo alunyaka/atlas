@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS repositories (
 CREATE TABLE IF NOT EXISTS administrators (user TEXT PRIMARY KEY REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS layouts (
     project TEXT PRIMARY KEY REFERENCES projects(id), spec TEXT NOT NULL, version TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS layer_keys (
+    project TEXT REFERENCES projects(id), layer TEXT, channel TEXT, token TEXT NOT NULL,
+    PRIMARY KEY(project,layer));
+CREATE TABLE IF NOT EXISTS publications (
+    channel TEXT, sha TEXT, sequence INTEGER NOT NULL, created INTEGER NOT NULL, files TEXT NOT NULL,
+    PRIMARY KEY(channel,sha), UNIQUE(channel,sequence));
 CREATE TABLE IF NOT EXISTS snapshots (
     project TEXT, version TEXT, branch TEXT, ref TEXT, heads TEXT, created INTEGER,
     PRIMARY KEY(project,version,branch,ref));

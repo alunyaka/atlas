@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_HEADER = {"HTTP_X_ATLAS": "1"}
 
 
-class CompanyTests(unittest.TestCase):
+class CompanyCase(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -127,6 +127,8 @@ class CompanyTests(unittest.TestCase):
             env=dict(os.environ, ATLAS_HOME=str(self.state.home)),
         ).strip()
 
+
+class CompanyTests(CompanyCase):
     def test_catalog_authorization_and_restricted_remotes(self):
         self.login()
         self.request("catalog", status=403)

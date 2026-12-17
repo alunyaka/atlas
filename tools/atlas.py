@@ -403,7 +403,7 @@ def read_manifest(path, files):
     return product, assigned
 
 
-def load(path: str | Path) -> dict:
+def load(path: str | Path, *, assignments=None) -> dict:
     """Сначала собирает объявления из всех файлов, затем разрешает ссылки."""
     root = Path(path)
     product, layers = None, {}
@@ -417,7 +417,10 @@ def load(path: str | Path) -> dict:
                 raise AtlasError(f"{file}:1: символьные ссылки на файлы проекта запрещены")
             if file.is_file():
                 paths.append(file)
-        if layered:
+        if assignments is not None:
+            # The server already knows the exact paths and roles of staged files.
+            layers = {file: assignments[file.relative_to(root).as_posix()] for file in paths}
+        elif layered:
             product, layers = read_manifest(manifest, paths)
     if not paths:
         raise AtlasError(f"{root}:1: не найдены файлы *.atlas")
@@ -425,6 +428,10 @@ def load(path: str | Path) -> dict:
              "scenarios": {}, "implements": {}, "tests": {}}
     for file in paths:
         Parser(file).parse(model, layers.get(file))
+    if assignments is not None and "analysis" not in assignments.values():
+        # A pipeline may send tests or code before the analysis has arrived.
+        # Parsing still enforces declaration types, syntax and uniqueness.
+        return model
     if model["product"] is None:
         raise AtlasError(f"{paths[0]}:1: в проекте отсутствует product")
     if product is not None and model["product"]["id"] != product:

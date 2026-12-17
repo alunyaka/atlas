@@ -1,4 +1,5 @@
 import { settings } from './settings.js'
+import { layers, publishUrl } from './pipeline.js'
 import { icon, button, esc } from './model.js'
 
 const query = new URLSearchParams(location.search)
@@ -96,6 +97,35 @@ export async function start() {
   current = { project: project.id, branch: query.get('branch') || project.base }
   if (pinned) current.revision = query.get('revision')
   const result = await request('workspace')
+  if (result.pending) {
+    const waiting = result.missing.map((k) => layers[k][0]).join(' · ')
+    gate(`<h1>${esc(project.title)}</h1>
+      <p class="waiting-label">${icon('clock-3', 17)}Ожидается публикация через API</p>
+      ${waiting ? `<b>${esc(waiting)}</b>` : ''}
+      <p>Карта откроется автоматически, когда пайплайн передаст все файлы.</p>
+      ${session.administrator ? `<a class="primary" href="${publishUrl(project.id)}">Настроить публикации</a>` : ''}
+      ${session.projects
+        .filter((p) => p.id !== project.id)
+        .map(
+          (p) =>
+            `<p><a class="config-back" href="?project=${encodeURIComponent(p.id)}">${icon('boxes', 15)}${esc(p.title)}</a></p>`,
+        )
+        .join('')}
+      <button id="leave">Выйти</button>`)
+    $('#leave').onclick = logout
+    const refresh = async () => {
+      try {
+        if ((await request('head')).revision) location.reload()
+      } catch (e) {
+        if ([401, 403, 404].includes(e.status)) location.reload()
+      }
+    }
+    setInterval(refresh, 10000)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refresh()
+    })
+    return
+  }
   result.source.projectTitle = project.title
   layout = result.source.layout || ''
   history.replaceState(null, '', link())
@@ -108,7 +138,7 @@ export function teamHeader(source, productTitle) {
   const editing = location.hash === '#/edit'
   const edit = Object.values(access).includes('edit')
   return `<button class="project" data-action="projects" aria-label="Сменить проект" title="${esc(title)}">${icon('boxes', 18)}<strong>${esc(title)}</strong>${icon('chevron-down', 15)}</button>
-    <button class="branch" data-action="branches" title="${esc(branch)} · ${revision}" aria-label="Ветки и версии">
+    <button class="branch" data-action="branches" title="${esc(branch)} · Версия модели ${revision}" aria-label="Ветки и версии">
     ${icon('git-branch', 15)}<span>${esc(branch)}</span><code>${short(revision)}</code>${icon('chevron-down', 13)}</button>
     <div class="header-end">
     ${button('history', 'clock-3', 'История изменений', 19)}
@@ -151,13 +181,16 @@ export function workspaceActions(model, dialog, copy, toast) {
   const version = (sha) => link({ revision: sha }, location.hash === '#/edit' ? '#/' : location.hash)
   const wide = () => $('#modal').classList.add('wide')
   const management = session.administrator
-    ? `<a class="picker-row" href="?manage=projects">${icon('settings-2', 18)}Управление проектами</a>`
+    ? `<a class="picker-row" href="?manage=projects">${icon('settings-2', 18)}Управление проектами</a>` +
+      (Object.values(source.layers || {}).some((p) => p.source === 'api')
+        ? `<a class="picker-row" href="${publishUrl(project)}">${icon('workflow', 18)}Публикации и ключи</a>`
+        : '')
     : ''
   const details = source.layers
     ? Object.entries(source.layers)
         .map(
           ([k, l]) =>
-            `<p>${{ analysis: 'Аналитика', code: 'Код', tests: 'Тесты' }[k]} · ${esc(l.repository)} · <code>${short(l.sha)}</code></p>`,
+            `<p>${{ analysis: 'Аналитика', code: 'Код', tests: 'Тесты' }[k]} · ${l.source === 'api' ? 'API · ' : 'Git · '}${esc(l.repository)}${l.branch ? ' / ' + esc(l.branch) : ''} · <code>${short(l.sha)}</code></p>`,
         )
         .join('')
     : ''
@@ -183,7 +216,7 @@ export function workspaceActions(model, dialog, copy, toast) {
     branches: () =>
       dialog(
         'Ветки проекта',
-        `<p>Открыта версия <code>${short(revision)}</code></p>` +
+        `<p>Версия модели <code>${short(revision)}</code></p>` +
           details +
           source.branches
             .map((b) =>
@@ -217,7 +250,7 @@ export function workspaceActions(model, dialog, copy, toast) {
       else
         dialog(
           'Создать рабочую ветку?',
-          `<p>Atlas создаст ветку от <b>${esc(branch)}</b> · <code>${short(revision)}</code>. Передайте её имя агенту, чтобы работать вместе.</p><p>Черновик виден только вам. После коммита изменения появятся в Git.</p>${source.multiple ? `<p>Ветка появится в первом доступном для записи репозитории. В остальных она создаётся с первым коммитом. Фиксируйте изменения каждого репозитория отдельно.</p>${details}` : ''}<button class="primary confirm" data-action="create">${icon('git-branch', 16)}Создать ветку</button>`,
+          `<p>Atlas создаст ветку от <b>${esc(branch)}</b> · <code>${short(revision)}</code>. Передайте её имя агенту, чтобы работать вместе.</p><p>Черновик виден только вам. После коммита изменения появятся в Git.</p>${source.multiple ? `<p>Ветка появится в первом доступном для записи репозитории Git. В остальных она создаётся с первым коммитом. Фиксируйте изменения каждого репозитория отдельно.</p>${Object.values(source.layers).some((p) => p.source === 'api') ? '<p>Слои API доступны для чтения. Во всех ветках используется последняя публикация из настроенной ветки пайплайна.</p>' : ''}${details}` : ''}<button class="primary confirm" data-action="create">${icon('git-branch', 16)}Создать ветку</button>`,
         )
     },
     create: async () => {
