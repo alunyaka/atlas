@@ -1,0 +1,80 @@
+atlas "0.1"
+
+component Validator "Проверка модели" {
+  kind service parent Clients
+  annotation "Команда python -m tools.check_self запускается в рабочей копии Atlas. Внешний Git для обычной локальной сверки не требуется."
+}
+connection checkSelf "Сверка с исходниками" { from Member to Validator }
+input ReviewInventory "Сверить список функций"
+input CheckDeclaration "Проверить функцию JavaScript"
+input MatchTest "Сопоставить тест с диапазоном строк"
+input ReviewChange "Проверить описание PR"
+
+module Integrity "Проверка самоописания" {
+  initial Review "Подготовлена версия Atlas"
+  state Listed "Требования найдены"
+  state Linked "Обработчик найден"
+  state Matched "Маркер совпадает с функцией"
+  final Missing "Требование потеряно"
+  final Stale "Маркер устарел"
+  final Rejected "Связь изменения не подтверждена"
+  final Accepted "Структурные проверки пройдены"
+  transition missing Review -> Missing on ReviewInventory when "В модели нет требования из перечня" path checkSelf
+  transition index Review -> Listed on ReviewInventory when "Ссылки из перечня разрешены в модели" path checkSelf
+  transition resolve Listed -> Linked on CheckDeclaration path checkSelf
+  transition stale Linked -> Stale on MatchTest when "Диапазон указывает на другой код" path checkSelf
+  transition valid Linked -> Matched on MatchTest when "Диапазон совпадает с объявлением" path checkSelf
+  transition reject Matched -> Rejected on ReviewChange when "В PR указан неизвестный ID" path checkSelf
+  transition accept Matched -> Accepted on ReviewChange when "PR указывает требование из затронутой части модели" path checkSelf
+}
+
+requirement model_integrity "Проследить изменение до требования и проверки" {
+  priority high
+  text "У каждой функции из проверенного перечня есть требование или явное описание пробела. Для новых функций автор PR связывает изменение с ID в обновлённой модели. Маркер в «Самом Atlas» указывает на границы реальной функции теста."
+  transitions Integrity.missing, Integrity.index, Integrity.resolve, Integrity.stale, Integrity.valid, Integrity.reject, Integrity.accept
+  scenarios inventory_loss, marker_shift, review_unknown, review_feature
+  group "Качество / Самоописание"
+  annotation "Сверка проверяет существование связей. Полноту перечня и смысл утверждений теста оценивает команда. Для технических изменений без новой функции автор объясняет причину в PR."
+}
+
+scenario inventory_loss "Удалили требование из модели" {
+  priority high
+  given "В перечне осталось требование, которое удалили из проверяемой копии модели."
+  use check: Integrity
+  step missing: check.missing
+  expect detected "В сообщении указан ID отсутствующего требования."
+  group "Качество / Самоописание"
+}
+scenario marker_shift "Строки теста сместились" {
+  priority high
+  given "Числа в маркере ещё укладываются в длину файла, но уже не совпадают с функцией."
+  use check: Integrity
+  step list: check.index
+  step handlerFound: check.resolve
+  step shifted: check.stale
+  expect staleRange "Проверка отвергает сдвинутый маркер."
+  group "Качество / Самоописание"
+}
+scenario review_unknown "Неизвестный ID в описании PR" {
+  priority high
+  given "Автор указал требование с опечаткой."
+  use check: Integrity
+  step list: check.index
+  step function: check.resolve
+  step range: check.valid
+  step unknown: check.reject
+  expect refused "Проверка сообщает, какой ID не найден."
+  group "Качество / Самоописание"
+}
+scenario review_feature "Изменение функции отражено в модели" {
+  priority high
+  given "В PR обновлены реализация и связанная с требованием часть модели."
+  use check: Integrity
+  step list: check.index
+  step function: check.resolve
+  step range: check.valid
+  step reviewed: check.accept
+  expect named "В указанном JS-файле найдена именованная функция верхнего уровня."
+  expect traced "Указанный в PR ID соответствует обновлённой части модели."
+  group "Качество / Самоописание"
+}

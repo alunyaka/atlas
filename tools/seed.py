@@ -22,7 +22,13 @@ SAMPLE_LINKS = {
         "e9f4f8bf1b59480f2f14735cff8037491e5beaf0",
     ),
     "atlas": {
+        "tests/browser_architecture.py": "430bf3a1dfec7f1c0a6c905cab73b80c234e5ed8",
+        "tests/browser_journeys.py": None,
+        "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
+        "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
+        "tests/test_inventory.py": None,
+        "tests/test_javascript_links.py": None,
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
     },
 }
@@ -37,7 +43,7 @@ def sample_link(repo, sha, location, name):
         expected = SAMPLE_LINKS[name].get(path)
         if not expected:
             return None
-        origin = "ab3006a47d8021f1ddd793e010b4e7d368bd062f"
+        origin = "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9"
         remote_path = path
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
@@ -85,13 +91,23 @@ def sample(state, name, title):
             # repository, build credentials, data directory or Git configuration.
             for path in (
                 "tools/admin.py",
+                "tools/atlas.py",
+                "tools/check_self.py",
                 "tools/company.py",
-                "tools/service.py",
+                "tools/comparison.py",
+                "tools/links.py",
                 "tools/repo.py",
-                "web/editor.js",
+                "tools/service.py",
+                "web/annotations.js",
+                "web/architecture-details.js",
+                "web/architecture.js",
+                "web/code-filter.js",
+                "web/comparison.js",
                 "web/editor.css",
-                "web/workspace.js",
+                "web/editor.js",
+                "web/i18n.js",
                 "web/workspace.css",
+                "web/workspace.js",
                 *SAMPLE_LINKS["atlas"],
             ):
                 target = Path(work) / path

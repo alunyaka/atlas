@@ -1,0 +1,79 @@
+atlas "0.1"
+
+implement Annotation.edit {
+  status done
+  handler "patchFields"
+  source "web/editor.js"
+  at Editor
+  call edit "Изменить annotation и link в файле объекта"
+  group "Редактор / Аннотации"
+  annotation "Форму строит buildFields. При вводе patchFields переносит значения в текст DSL. Публикация в Git происходит отдельно при коммите."
+}
+implement Annotation.accept {
+  status done
+  handler "Parser.metadata"
+  source "tools/atlas.py"
+  at Api
+  call validate "POST /api/validate"
+  group "Проект / Проверка модели"
+}
+implement Annotation.reject {
+  status done
+  handler "Parser.metadata"
+  source "tools/atlas.py"
+  at Api
+  call validate "POST /api/validate"
+  group "Проект / Проверка модели"
+  annotation "Функция annotation_url проверяет адрес. При ошибке парсер привязывает сообщение к полю link в исходном файле."
+}
+implement Annotation.open {
+  status done
+  handler "toggleAnnotation"
+  source "web/annotations.js"
+  at Workspace
+  call visit "Показать текст и ссылку"
+  group "Карта / Аннотации"
+}
+implement Annotation.close {
+  status done
+  handler "closeAnnotation"
+  source "web/annotations.js"
+  at Workspace
+  call visit "Закрыть пояснение"
+  group "Карта / Аннотации"
+}
+
+implement InterfaceLanguage.menu {
+  status done
+  handler "languageControl"
+  source "web/i18n.js"
+  at Workspace
+  call visit "Показать список языков"
+  group "Настройки / Язык"
+}
+implement InterfaceLanguage.english {
+  status done
+  handler "readLanguage"
+  source "web/i18n.js"
+  at Workspace
+  call visit "Загрузить интерфейс на английском"
+  group "Настройки / Язык"
+  annotation "В этом файле безымянный обработчик change записывает выбор и перезагружает страницу. При загрузке readLanguage читает сохранённое значение."
+}
+implement InterfaceLanguage.reload {
+  status done
+  handler "readLanguage"
+  source "web/i18n.js"
+  at Workspace
+  call visit "Прочитать язык при повторной загрузке"
+  group "Настройки / Язык"
+}
+implement InterfaceLanguage.russian {
+  status done
+  handler "readLanguage"
+  source "web/i18n.js"
+  at Workspace
+  call visit "Загрузить интерфейс на русском"
+  group "Настройки / Язык"
+  annotation "Обработчик change сохраняет новый выбор. После перезагрузки readLanguage возвращает код ru."
+}

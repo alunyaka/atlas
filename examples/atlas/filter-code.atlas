@@ -1,0 +1,35 @@
+atlas "0.1"
+
+implement CodeSearch.narrow {
+  status done
+  handler "mountCodeFilter"
+  source "web/code-filter.js"
+  at Workspace
+  call visit "Фильтр по расширению"
+  group "Клиент / Фильтр кода"
+}
+implement CodeSearch.locate {
+  status done
+  handler "mountCodeFilter"
+  source "web/code-filter.js"
+  at Workspace
+  call visit "Переход к компоненту"
+  group "Клиент / Фильтр кода"
+}
+implement CodeSearch.read {
+  status done
+  handler "Repo.source"
+  source "tools/repo.py"
+  at Api
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Сервер / Исходники"
+}
+implement CodeSearch.count {
+  status done
+  handler "languageSummary"
+  source "web/code-filter.js"
+  at Workspace
+  call visit "Сводка по уникальным путям"
+  group "Клиент / Фильтр кода"
+}

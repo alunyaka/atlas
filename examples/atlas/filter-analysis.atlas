@@ -1,0 +1,44 @@
+atlas "0.1"
+
+connection openSource "Просмотр исходника" { from Workspace to Api }
+connection loadSource "Чтение файла из Git" { from Api to Origin }
+input FilterByExtension "Оставить файлы CSS"
+input ShowEditor "Найти редактор на карте"
+input ReadCode "Открыть файл"
+input CountFiles "Сверить состав проекта по языкам"
+
+module CodeSearch "Поиск исходников" {
+  initial AllFiles "Показаны все привязки"
+  state Styles "Выбраны стили"
+  state Selection "Выделен редактор"
+  state Source "Виден исходный текст"
+  final Summary "Открыта сводка по языкам"
+  transition narrow AllFiles -> Styles on FilterByExtension path visit
+  transition locate Styles -> Selection on ShowEditor path visit
+  transition read Selection -> Source on ReadCode when "Файл доступен в выбранной версии" path visit, openSource, loadSource
+  transition count Source -> Summary on CountFiles path visit
+}
+
+requirement code_filter "Найти код по языку и расширению" {
+  priority high
+  text "Разработчик видит компоненты, в которых встречается нужный тип файлов, и может открыть доступный исходник. В сводке каждый путь учитывается один раз, даже если на него ссылаются несколько переходов."
+  transitions CodeSearch.narrow, CodeSearch.locate, CodeSearch.read, CodeSearch.count
+  scenarios find_styles
+  group "Карта / Исходники"
+  annotation "Фильтр выделяет подходящие файлы на карте. Он не меняет модель и не расширяет права на чтение."
+}
+
+scenario find_styles "От фильтра CSS до исходника" {
+  priority high
+  given "Участник с доступом к коду открыл карту. Несколько операций работают с одним и тем же файлом."
+  use search: CodeSearch
+  step styles: search.narrow
+  step editor: search.locate
+  step source: search.read
+  step totals: search.count
+  expect css "При выборе .css в результатах нет файлов JavaScript."
+  expect focus "Карточка редактора показывает web/editor.css и отличает его от web/editor.js."
+  expect opened "Открывается содержимое файла CSS."
+  expect unique "Несколько привязок к одному файлу не увеличивают число файлов в сводке."
+  group "Карта / Исходники"
+}

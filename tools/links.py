@@ -1,4 +1,4 @@
-"""Статическая проверка диапазонов и ссылок на Python в рабочем дереве без импорта проекта."""
+"""Статическая проверка маркеров и обработчиков Python и JS без исполнения кода проекта."""
 
 import ast
 import re
@@ -54,7 +54,7 @@ def _file(root, name):
     return path
 
 
-def _symbols(path):
+def _python_symbols(path):
     """Индексируем функции модуля и методы классов, пропуская вложенные функции."""
     if path.suffix != ".py":
         raise ValueError(f"для проверки обработчика или теста нужен файл .py, получен {path.name!r}")
@@ -63,12 +63,125 @@ def _symbols(path):
     except (SyntaxError, ValueError, RecursionError) as exc:
         raise ValueError(f"не удалось разобрать Python в {path.name!r}") from exc
     functions = (ast.FunctionDef, ast.AsyncFunctionDef)
-    names = set()
+    names = {}
+
+    def record(name, node):
+        names.setdefault(name, []).append((node.lineno, node.end_lineno))
+
     for node in tree.body:
         if isinstance(node, functions):
-            names.add(node.name)
+            record(node.name, node)
         if isinstance(node, ast.ClassDef):
-            names.update(f"{node.name}.{child.name}" for child in node.body if isinstance(child, functions))
+            for child in node.body:
+                if isinstance(child, functions):
+                    record(f"{node.name}.{child.name}", child)
+    return names
+
+
+def check_python_markers(model, repo_root):
+    """Строгий контракт «Самого Atlas». Каждый маркер точно охватывает одну функцию или метод."""
+    root = Path(repo_root)
+    if root.is_symlink() or not root.is_dir():
+        return [f"{root} — нужен корневой каталог репозитория без символьной ссылки"]
+
+    @cache
+    def ranges(name):
+        return _python_symbols(_file(root, name))
+
+    errors, seen = [], set()
+    for ref, binding in model["tests"].items():
+        try:
+            if not (loc := binding.get("marker")):
+                raise ValueError("нужен маркер с диапазоном строк")
+            path, symbol = loc["path"], loc["symbol"]
+            parts = symbol.split("::")
+            if Path(path).parent != Path("tests") or len(parts) > 2 or not all(p.isidentifier() for p in parts):
+                raise ValueError("ожидается tests/файл.py::[Класс::]функция")
+            if (path, symbol) in seen:
+                raise ValueError(f"повторный маркер {path}::{symbol}")
+            seen.add((path, symbol))
+            actual = ranges(path).get(".".join(parts), [])
+            if actual != [(loc["start"], loc["end"])]:
+                raise ValueError(f"проверьте диапазон {path}::{symbol}, найдено в исходнике {actual}")
+        except (ValueError, OSError) as exc:
+            errors.append(f"test {ref} — {exc}")
+    return errors
+
+
+_JS_TOKEN = re.compile(
+    r"""(?P<skip>\s+|//[^\n]*|/\*.*?\*/)|(?P<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|[\w$]+|.""",
+    re.DOTALL,
+)
+_JS_TEMPLATE = re.compile(r"(?:\\.|[^\\`$]|\$(?!\{))*(\$\{|`)", re.DOTALL)
+_JS_REGEXP = re.compile(r"/(?:\\[^\n]|\[(?:\\[^\n]|[^\]\\\n])*\]|[^/\\[\n])+/[a-z]*")
+_JS_DECLARATION = re.compile(r"(?:export (?:default )?)?(?:async )?function ((?:[^\W\d]|\$)[\w$]*) \( \)")
+# В начале выражения / открывает регулярное выражение, после операнда обычно означает деление.
+_JS_EXPRESSION = set("([{=,:;!?&|<>^~%+-*/") | {
+    "", "return", "throw", "case", "yield", "await", "typeof", "void", "new",
+}
+
+
+def _js_symbols(path):
+    """Имена верхнеуровневых [export [default]] [async] function в модулях JS.
+
+    Узкая лексическая проверка. Стрелки, выражения, методы и вложенные функции
+    не считаем объявлениями. Синтаксис модуля целиком здесь не проверяется.
+    """
+    text = path.read_text(encoding="utf-8-sig")
+    invalid = f"не удалось разобрать JavaScript в {path.name!r}"
+    closers = {"(": ")", "[": "]", "{": "}", "`": "`"}
+    stack, header, names = [], [], set()
+    i = last_end = 0
+    last = ""
+    while i < len(text):
+        if stack and stack[-1] == "`":
+            # Внутри интерполяции могут быть строки, функции и другие шаблоны.
+            part = _JS_TEMPLATE.match(text, i)
+            if not part:
+                raise ValueError(invalid)
+            if part[1] == "${":
+                stack.append("}")
+                last = "{"
+            else:
+                stack.pop()
+                last = "literal"
+            i = last_end = part.end()
+            continue
+
+        start = i
+        token = _JS_TOKEN.match(text, start)
+        i = token.end()
+        if token.lastgroup == "skip":
+            continue
+        value = token[0]
+        if value in ("'", '"') or text.startswith("/*", start):
+            raise ValueError(invalid)
+        if value == "/" and last in _JS_EXPRESSION:
+            pattern = _JS_REGEXP.match(text, start)
+            if not pattern:
+                raise ValueError(invalid)
+            i, value = pattern.end(), "literal"
+        elif token.lastgroup == "string":
+            value = "literal"
+
+        outer = not stack
+        if value in closers:
+            stack.append(closers[value])
+        elif value in (")", "]", "}"):
+            if not stack or stack.pop() != value:
+                raise ValueError(invalid)
+            outer = not stack
+        if outer:
+            # В заголовке сохраняем скобки, опуская параметры и вложенный код.
+            new_statement = value in ("export", "async", "function") and last not in _JS_EXPRESSION
+            if (header and header[-1] in (";", "}")) or (new_statement and "\n" in text[last_end:start]):
+                header.clear()
+            if value == "{" and (match := _JS_DECLARATION.fullmatch(" ".join(header))):
+                names.add(match[1])
+            header.append(value)
+        last, last_end = value, i
+    if stack:
+        raise ValueError(invalid)
     return names
 
 
@@ -101,13 +214,21 @@ def check_links(model, repo_root):
 
     @cache
     def symbols(name):
-        return _symbols(_file(root, name))
+        return _python_symbols(_file(root, name))
+
+    @cache
+    def javascript(name):
+        return _js_symbols(_file(root, name))
 
     def implementation(binding):
         source, handler = binding.get("source"), binding["handler"]
         if source:
             _file(root, source)
         if not handler:
+            return
+        if source and source.endswith(".js"):
+            if handler not in javascript(source):
+                raise ValueError(f"нет объявления function {handler!r} верхнего уровня в {source!r}")
             return
         for name, symbol in _locations(handler, source):
             try:

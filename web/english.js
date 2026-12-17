@@ -106,6 +106,7 @@ export const english = {
   Компонент: 'Component',
   Связь: 'Connection',
   'Технологии и файлы': 'Technologies and files',
+  'Все файлы': 'All files',
   Модуль: 'Module',
   Продукт: 'Product',
   'Внешний сигнал': 'External input',

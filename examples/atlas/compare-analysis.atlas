@@ -1,0 +1,75 @@
+atlas "0.1"
+
+connection compareQuery "Сравнение двух версий" { from Workspace to Api }
+
+input CompareVersions "Сравнить версии"
+input SwapVersions "Поменять стороны местами"
+input SelectVersions "Изменить выбор версий"
+input InspectVersion "Открыть файл со стороны «Было» или «Стало»"
+
+module Comparison "Сравнение версий" {
+  initial Requested "Выбраны две версии"
+  state Compared "Видны изменения"
+  final Limited "Доступна только аналитика"
+  final Partial "Слой тестов недоступен"
+
+  transition show Requested -> Compared on CompareVersions when "Участнику доступны все слои обеих версий" path visit, compareQuery
+  transition swap Compared -> Compared on SwapVersions path visit, compareQuery
+  transition select Compared -> Compared on SelectVersions when "Выбрана другая ветка или ревизия" path visit, compareQuery
+  transition inspect Compared -> Compared on InspectVersion when "На выбранной стороне есть доступная привязка" path visit, openSource, loadSource
+  transition guest Requested -> Limited on CompareVersions when "Роль гостя разрешает читать только аналитику" path visit, compareQuery
+  transition partial Requested -> Partial on CompareVersions when "Участнику доступны все слои, но в правой версии нет слоя тестов" path visit, compareQuery
+}
+
+requirement compare_versions "Сравнение доступных версий проекта" {
+  priority high
+  text "Atlas сравнивает только слои, доступные участнику с обеих сторон. При смене сторон добавления становятся удалениями. Файл открывается из выбранной версии. Отсутствие слоя не означает удаление его содержимого."
+  transitions Comparison.show, Comparison.swap, Comparison.select, Comparison.inspect, Comparison.guest, Comparison.partial
+  scenarios compare_changes, compare_guest, compare_partial
+  group "Карта / История изменений"
+  link "https://github.com/alunyaka/atlas/issues/3"
+}
+
+scenario compare_changes "От добавленного теста до двух версий файла" {
+  priority high
+  given "Участник видит все слои. В новой версии добавлен тест, а в рабочей ветке изменён файл web/workspace.css."
+  use view: Comparison
+  step compare: view.show
+  step addedTest: view.inspect
+  step swap: view.swap
+  step tags: view.select
+  step branch: view.select
+  step before: view.inspect
+  step after: view.inspect
+  expect added "Добавленный тест отмечен в списке изменений."
+  expect lines "В исходнике добавленного теста видна подсветка проверяемого участка."
+  expect counts "После смены сторон значения счётчика тестов меняются местами."
+  expect reversed "Число удалённых компонентов после смены сторон равно прежнему числу добавленных."
+  expect restored "После выбора тегов и перезагрузки страницы сохраняются значения счётчика тестов."
+  expect files "Для web/workspace.css доступны обе привязки. Правка из рабочей ветки видна только справа."
+  group "Карта / История изменений"
+}
+
+scenario compare_guest "Сравнение от лица гостя" {
+  priority critical
+  given "Ветки отличаются реализацией и привязкой теста. Аналитика совпадает. Участник вошёл в проект как гость."
+  use view: Comparison
+  step compare: view.guest
+  expect hidden "В ответе API слой кода слева помечен как hidden."
+  expect private "Ответ не содержит имени тестовой функции."
+  expect changes "Список изменений для гостя пуст."
+  group "Карта / История изменений"
+}
+
+scenario compare_partial "Справа нет слоя тестов" {
+  priority high
+  given "При одинаковой аналитике в одной ветке есть тесты, а в другой файл тестов отсутствует или перенесён за пределы разрешённых путей."
+  use view: Comparison
+  step compare: view.partial
+  expect missing "API сообщает об отсутствии правого слоя тестов статусом missing."
+  expect available "Сценарии правой версии остаются доступны."
+  expect references "У правой версии нет ссылок на тесты."
+  expect report "Справа отсутствует отчёт о запусках."
+  expect changes "Atlas не включает тесты из левой версии в список удалений."
+  group "Карта / История изменений"
+}

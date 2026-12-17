@@ -1,0 +1,20 @@
+atlas "0.1"
+
+test compare_browser for compare_changes {
+  target "tests/browser_journeys.py::compare_versions - 127:174"
+  covers added, lines, counts, reversed, restored, files
+  group "Браузер / Сравнение версий"
+  annotation "Тест сопоставляет две учебные версии. При ширине окна от 1280 пикселей он также открывает web/workspace.css с обеих сторон и сверяет изменение из ветки atlas/feature."
+}
+test compare_guest_api for compare_guest {
+  target "tests/test_comparison.py::ComparisonTests::test_sibling_branches_fixed_shas_and_reachable_tags - 41:87"
+  covers hidden, private, changes
+  group "API / Сравнение версий"
+  annotation "Тест через WSGI сначала сверяет две ветки с полными правами. После входа с ролью гостя он повторяет запрос для тех же веток. Браузер здесь не запускается."
+}
+test compare_partial_api for compare_partial {
+  target "tests/test_comparison.py::ComparisonTests::test_optional_layers_do_not_look_like_deletions_or_leak_reassigned_files - 89:117"
+  covers missing, available, references, report, changes
+  group "API / Сравнение версий"
+  annotation "Тест через WSGI проверяет ответ сервера при отсутствии файла тестов, ошибке слоя кода и смене пути. Отображение предупреждения в браузере требует отдельной проверки."
+}

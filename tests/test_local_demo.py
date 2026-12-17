@@ -122,8 +122,17 @@ class LocalDemoTests(unittest.TestCase):
         versions = self.api.call("/api/history?project=atlas")
         self.assertEqual({tag["name"] for tag in versions["tags"]}, {"demo-v1.0", "demo-v2.0"})
         diff = self.api.call("/api/compare?project=atlas&leftBranch=atlas/demo/baseline&rightBranch=main")
-        self.assertEqual(len(diff["left"]["model"]["tests"]), 6)
-        self.assertEqual(len(diff["right"]["model"]["tests"]), 7)
+        baseline = diff["left"]["model"]["tests"]
+        current = diff["right"]["model"]["tests"]
+        self.assertEqual(set(current), set(baseline) | {"report_by_sha"})
+        self.assertNotIn("report_by_sha", baseline)
+        self.assertTrue({"css_sources", "language_choice", "compare_browser", "annotation_reader"} <= current.keys())
+        self.assertTrue({"compare_versions", "annotations", "code_filter", "interface_language",
+                         "model_integrity"} <= demo["model"]["requirements"].keys())
+        for test in current:
+            self.assertIn(f"tests:{test}", demo["source"]["sources"])
+        for ref in demo["model"]["implements"]:
+            self.assertIn("code:" + ref, demo["source"]["sources"])
         self.assertIn("uploadReport", {c["id"] for c in diff["changes"]})
         view = self.api.call("/api/workspace?project=storefront")["source"]["access"]
         self.assertEqual(set(view.values()), {"read"})

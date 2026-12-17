@@ -1,0 +1,64 @@
+atlas "0.1"
+
+artifact Validator {
+  technology "Python"
+  file "tools/check_self.py"
+  file "tools/links.py"
+}
+
+implement Integrity.missing {
+  status done
+  handler "check_inventory"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "Поиск удалённого требования"
+  group "Инструменты / Инвентаризация"
+}
+implement Integrity.index {
+  status done
+  handler "check_inventory"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "Сверка с перечнем функций"
+  group "Инструменты / Инвентаризация"
+}
+implement Integrity.resolve {
+  status done
+  handler "_js_symbols"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "Поиск объявлений JavaScript"
+  group "Инструменты / Проверка ссылок"
+}
+implement Integrity.stale {
+  status done
+  handler "check_python_markers"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "Обнаружение сдвига строк"
+  group "Инструменты / Проверка ссылок"
+}
+implement Integrity.valid {
+  status done
+  handler "check_python_markers"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "Сверка с границами функции"
+  group "Инструменты / Проверка ссылок"
+}
+implement Integrity.reject {
+  status done
+  handler "check_change"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "Неизвестный ID в PR"
+  group "Инструменты / Проверка PR"
+}
+implement Integrity.accept {
+  status done
+  handler "check_change"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "Сверка PR с изменённой частью модели"
+  group "Инструменты / Проверка PR"
+}

@@ -1,0 +1,258 @@
+{
+  "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно.",
+  "features": [
+    {
+      "id": "session",
+      "title": "Войти, проверить сеанс и выйти (POST /api/login, GET /api/session, POST /api/logout)",
+      "sources": ["web/workspace.js::login", "web/workspace.js::logout", "tools/company.py::App.api", "tools/admin.py::Store.login"],
+      "requirements": ["session_access"]
+    },
+    {
+      "id": "project_access",
+      "title": "Сменить проект, открыть только доступные слои и потерять доступ после отзыва роли (GET /api/workspace)",
+      "sources": ["web/workspace.js::start", "tools/admin.py::Store.grant", "tools/company.py::App.api", "tools/service.py::redact"],
+      "requirements": ["guest_view"]
+    },
+    {
+      "id": "accounts",
+      "title": "Создать учётную запись или сменить пароль и адрес автора (tools.admin user)",
+      "sources": ["tools/admin.py::Store.account", "tools/admin.py::main"],
+      "gap": "Требование входа по паролю не определяет правила создания пользователя, смены пароля и завершения прежних сеансов."
+    },
+    {
+      "id": "permissions",
+      "title": "Управлять администраторами и правами по слоям (tools.admin administrator, tools.admin grant)",
+      "sources": ["tools/admin.py::Store.admin", "tools/admin.py::Store.grant", "tools/admin.py::permissions"],
+      "gap": "Описаны последствия ролей QA и гостя. Нет правила назначения администратора и проверки произвольной комбинации прав."
+    },
+    {
+      "id": "catalog",
+      "title": "Посмотреть доступные подключения и проекты (GET /api/catalog, tools.admin list)",
+      "sources": ["web/settings.js::settings", "tools/catalog.py::listing", "tools/admin.py::main"],
+      "gap": "Нет требования к составу каталога и доступу к его содержимому через интерфейс и CLI."
+    },
+    {
+      "id": "repositories",
+      "title": "Зарегистрировать репозиторий, настроить ссылки и доступность для новых проектов (POST /api/repository, tools.admin repository)",
+      "sources": ["web/settings.js::settings", "tools/catalog.py::save_repo", "tools/admin.py::main"],
+      "gap": "Не описаны допустимые адреса Git, выбор GitHub или GitLab и последствия отключения подключения."
+    },
+    {
+      "id": "project_layout",
+      "title": "Загрузить, проверить и сохранить источники и пути трёх слоёв проекта (GET /api/paths, POST /api/check-project, POST /api/save-project)",
+      "sources": ["web/settings.js::settings", "web/pipeline.js::sourceForm", "tools/company.py::App.api", "tools/catalog.py::prepare"],
+      "gap": "Нет правила выбора Git или API для каждого слоя, проверки путей до сохранения и изменения существующей конфигурации."
+    },
+    {
+      "id": "register_project",
+      "title": "Подключить проект по манифесту в одном Git-репозитории (tools.admin project)",
+      "sources": ["tools/admin.py::main", "tools/admin.py::Store.register", "tools/atlas.py::read_manifest"],
+      "gap": "Нет сценария проверки основной ветки и манифеста перед регистрацией через CLI."
+    },
+    {
+      "id": "layer_credentials",
+      "title": "Выдать, заменить или отозвать ключ публикации одного слоя (POST /api/layer-key)",
+      "sources": ["web/pipeline.js::keyActions", "tools/pipeline.py::issue", "tools/pipeline.py::authorize"],
+      "gap": "Не описаны границы действия ключа по проекту и слою и отклонение прежнего ключа."
+    },
+    {
+      "id": "layer_publish",
+      "title": "Получить скрипт и отправить файлы слоя из пайплайна (GET /api/publisher, tools.publish, POST /api/publish)",
+      "sources": ["web/pipeline.js::publications", "tools/company.py::App.api", "tools/publish.py::main", "tools/pipeline.py::publish"],
+      "gap": "Нет сценария приёма полного набора .atlas, отклонения несовместимой публикации и сохранения предыдущей версии."
+    },
+    {
+      "id": "layer_snapshot",
+      "title": "Проверить готовность слоёв и открыть совместный снимок Git и API (GET /api/layer-status, GET /api/workspace)",
+      "sources": ["web/pipeline.js::publications", "tools/service.py::Project._action", "tools/pipeline.py::inspect", "tools/layers.py::LayerRepo.read_layers"],
+      "gap": "Не описаны ожидание первой публикации, объединение ревизий источников и запрет ручных правок API-слоя."
+    },
+    {
+      "id": "qa_worktree",
+      "title": "Создать рабочую ветку и закоммитить только разрешённый QA файл тестов (POST /api/create, GET /api/files, POST /api/commit)",
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/repo.py::Repo.commit"],
+      "requirements": ["qa_branch"]
+    },
+    {
+      "id": "distributed_branches",
+      "title": "Работать с веткой проекта из нескольких Git-репозиториев",
+      "sources": ["tools/layers.py::LayerRepo.create", "tools/layers.py::LayerRepo.commit", "tools/service.py::Project._action"],
+      "gap": "Сценарий QA использует один репозиторий. Нет правила раздельной отправки изменений разных репозиториев."
+    },
+    {
+      "id": "edit_model",
+      "title": "Изменить описание в форме или исходном тексте DSL и посмотреть разницу",
+      "sources": ["web/editor.js::mountEditor", "web/editor.js::patchFields", "web/editor.js::compare"],
+      "gap": "Не определено, как переход между формой и текстом сохраняет несвязанные объявления и ручные правки."
+    },
+    {
+      "id": "draft",
+      "title": "Сохранить личный черновик, восстановить его в ветке и очистить после коммита (POST /api/draft, GET /api/files)",
+      "sources": ["web/editor.js::mountEditor", "tools/service.py::Project.draft", "tools/service.py::Project._action"],
+      "requirements": ["private_draft"]
+    },
+    {
+      "id": "validate_draft",
+      "title": "Проверить изменённую модель и заблокировать коммит при потерянной ссылке теста (POST /api/validate, POST /api/commit)",
+      "sources": ["web/editor.js::mountEditor", "tools/service.py::Project._action", "tools/service.py::Project.snapshot", "tools/atlas.py::validate"],
+      "requirements": ["draft_validation"]
+    },
+    {
+      "id": "draft_conflict",
+      "title": "Отклонить устаревший коммит и сверить черновик с новой версией ветки (POST /api/commit, POST /api/validate)",
+      "sources": ["web/editor.js::mountEditor", "tools/service.py::Project._action", "tools/repo.py::Repo.commit"],
+      "requirements": ["fresh_revision"]
+    },
+    {
+      "id": "annotations",
+      "title": "Сохранить и прочитать аннотацию, проверить ссылку и свернуть пояснение",
+      "sources": ["web/editor.js::patchFields", "tools/atlas.py::Parser.metadata", "tools/atlas.py::annotation_url", "web/annotations.js::toggleAnnotation", "web/annotations.js::closeAnnotation"],
+      "requirements": ["annotations"]
+    },
+    {
+      "id": "interface_language",
+      "title": "Сменить язык интерфейса и сохранить выбор при перезагрузке без перевода данных проекта",
+      "sources": ["web/i18n.js::languageControl", "web/i18n.js::readLanguage", "web/english.js"],
+      "requirements": ["interface_language"]
+    },
+    {
+      "id": "workspace_refresh",
+      "title": "Отследить новую версию ветки, конфигурации или отчёта и обновить открытый проект (GET /api/head)",
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.run_id"],
+      "gap": "Нет правила обновления после внешнего push, при потере связи или во время правки в редакторе."
+    },
+    {
+      "id": "history",
+      "title": "Переключаться между ветками, открыть прошлую версию и посмотреть разницу из истории (GET /api/history, GET /api/diff)",
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::compare"],
+      "gap": "Отдельного требования к истории, скрытию метаданных по правам и разнице из меню ветки пока нет."
+    },
+    {
+      "id": "compare_versions",
+      "title": "Сравнить две выбранные версии проекта с учётом доступных слоёв (GET /api/compare)",
+      "sources": ["web/comparison.js::mountComparison", "web/comparison-model.js::projectChanges", "tools/comparison.py::comparison", "tools/comparison.py::read_side"],
+      "requirements": ["compare_versions"]
+    },
+    {
+      "id": "search",
+      "title": "Найти объект по имени, ID или тексту и раскрыть его группу в навигации",
+      "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/model.js::indexModel"],
+      "gap": "Нет правила поиска по иерархии требований, модулей, обработчиков, сценариев и тестов."
+    },
+    {
+      "id": "sharing",
+      "title": "Скопировать ссылку на выбранный экран или снимок и открыть её со своими правами",
+      "sources": ["web/app.js::copy", "web/app.js::render", "web/workspace.js::workspaceActions"],
+      "gap": "Не описан перенос выбранного объекта, ветки и закреплённой ревизии по ссылке."
+    },
+    {
+      "id": "architecture",
+      "title": "Приближать карту, перемещать её, менять детализацию и независимо включать слои",
+      "sources": ["web/architecture.js::mountArchitecture", "web/architecture-model.js::projectArchitecture", "web/architecture-navigation.js::enableNavigation", "web/architecture-details.js::properties"],
+      "gap": "Нет правила раскрытия компонентов и связей при масштабировании и смене видимых слоёв."
+    },
+    {
+      "id": "module_graph",
+      "title": "Перейти от карты модулей к состояниям, переходам и связям событий",
+      "sources": ["web/map.js::mountMap", "web/graph.js::mountGraph", "web/views.js::moduleView", "web/views.js::wireView"],
+      "gap": "Нет сценария перехода от события одного модуля к его получателю и связанным шагам."
+    },
+    {
+      "id": "test_route",
+      "title": "Пройти от требования к сценарию и увидеть маршрут выбранного теста с его проверками",
+      "sources": ["web/trace.js::requirementBody", "web/views.js::routeView", "web/architecture-details.js::details", "web/architecture.js::mountArchitecture"],
+      "requirements": ["test_route"]
+    },
+    {
+      "id": "code_filter",
+      "title": "Найти реализацию через фильтр файлов и подсчитать уникальные исходники",
+      "sources": ["web/code-filter.js::codeFiles", "web/code-filter.js::languageSummary", "web/code-filter.js::mountCodeFilter"],
+      "requirements": ["code_filter"]
+    },
+    {
+      "id": "source_file",
+      "title": "Открыть разрешённый исходник или тест в выбранной версии (GET /api/file)",
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project.source_paths", "tools/service.py::Project._action"],
+      "gap": "Фильтр и сравнение описывают открытие файла. Нет отдельного правила отклонения запроса к недоступной привязке и выделения строк по маркеру."
+    },
+    {
+      "id": "repository_links",
+      "title": "Скопировать маркер теста и перейти к строкам в GitHub или GitLab",
+      "sources": ["web/trace.js::markerLink", "web/app.js::copy", "tools/links.py::permalink", "tools/service.py::Project.references"],
+      "gap": "Не описаны выбор репозитория и SHA нужного слоя, формат ссылки и поведение без адреса репозитория."
+    },
+    {
+      "id": "quality_summary",
+      "title": "Посмотреть сводку рисков и перейти к ожиданиям без привязанных тестов",
+      "sources": ["web/summary.js::summaryView", "web/summary.js::risks", "web/views.js::gapsView", "web/model.js::indexModel"],
+      "gap": "Нет правила подсчёта реализации и покрытия в пределах доступных слоёв. Результат прогона учитывается отдельно."
+    },
+    {
+      "id": "run_credentials",
+      "title": "Выдать или отозвать ключ отправки отчётов CI (tools.admin ci-token)",
+      "sources": ["tools/admin.py::main", "tools/company.py::App.api"],
+      "gap": "Нет требования к смене ключа проекта и отклонению отчёта со старым ключом."
+    },
+    {
+      "id": "run_report",
+      "title": "Принять проверенный отчёт и показать его только для соответствующей версии (POST /api/run, GET /api/workspace)",
+      "sources": ["tools/service.py::check_run", "tools/service.py::Project.report", "tools/service.py::Project._action", "web/trace.js::runSummary"],
+      "requirements": ["revision_scope"]
+    },
+    {
+      "id": "pytest_report",
+      "title": "Собрать отчёт по шагам и ожиданиям через дополнительный плагин pytest (tools.pytest_atlas)",
+      "sources": ["tools/pytest_atlas.py::Trace.step", "tools/pytest_atlas.py::Trace.check", "tools/pytest_atlas.py::Run.pytest_sessionfinish"],
+      "gap": "Приём отчёта описан отдельно. Не задано поведение сборщика при пропуске шага, падении или незавершённой проверке."
+    },
+    {
+      "id": "validate_model",
+      "title": "Загрузить проект и проверить DSL, связи и последовательность шагов из командной строки (tools.atlas)",
+      "sources": ["tools/atlas.py::main", "tools/atlas.py::load", "tools/atlas.py::validate", "tools/atlas.py::check_scenario"],
+      "gap": "Проверка черновика охватывает одну ошибку. Не описан самостоятельный запуск CLI для файла или каталога и диагностика структуры проекта."
+    },
+    {
+      "id": "model_integrity",
+      "title": "Сверить перечень с требованиями, проверить ID в PR и статические ссылки на код и тесты (tools.check_self, tools.atlas --check-links)",
+      "sources": ["tools/check_self.py", "tools/links.py::check_links", "tools/atlas.py::main"],
+      "requirements": ["model_integrity"]
+    },
+    {
+      "id": "export_map",
+      "title": "Построить документ Markdown со схемами Mermaid по модели (tools.map)",
+      "sources": ["tools/map.py::main", "tools/map.py::render"],
+      "gap": "Нет требования к содержимому выгрузки, порядку шагов и отображению покрытия."
+    },
+    {
+      "id": "local_viewer",
+      "title": "Открыть локальную карту только для чтения (tools.web, GET /api/session, GET /api/model, GET /api/source)",
+      "sources": ["tools/web.py::main", "tools/web.py::Handler.do_GET", "tools/web.py::Handler.do_POST", "web/workspace.js::start"],
+      "gap": "Отсутствует сценарий просмотра локальных файлов без авторизации и отклонения записи."
+    },
+    {
+      "id": "demo",
+      "title": "Установить, дополнить и проверить демонстрационные проекты (tools.seed, tools.local_demo)",
+      "sources": ["tools/seed.py::sample", "tools/seed.py::main", "tools/local_demo.py::run", "tools/local_demo.py::verify"],
+      "gap": "Не описаны начальная установка и добавление недостающих демопроектов с сохранением пользовательских веток."
+    },
+    {
+      "id": "audit",
+      "title": "Просмотреть последние события журнала (tools.admin audit)",
+      "sources": ["tools/admin.py::Store.audit", "tools/admin.py::main"],
+      "gap": "В save_tests есть ожидание записи о коммите. Для просмотра и ограничения выборки журнала отдельного требования нет."
+    },
+    {
+      "id": "backup",
+      "title": "Создать резервную копию базы Atlas без активных сеансов (tools.admin backup)",
+      "sources": ["tools/admin.py::main"],
+      "gap": "Нет правила создания копии, проверки отсутствия сеансов и защиты существующего файла назначения."
+    },
+    {
+      "id": "health",
+      "title": "Проверить готовность сервера и доступность SQLite (GET или HEAD /healthz)",
+      "sources": ["tools/company.py::App.__call__"],
+      "gap": "Не определены границы проверки готовности. Доступность Git проверяется отдельно."
+    }
+  ]
+}

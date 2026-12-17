@@ -37,12 +37,21 @@ function scale() {
     <button type="button" data-fit aria-label="${uiText('Вписать карту')}" title="${uiText('Вписать карту (F)')}">${icon('scan')}</button>
   </div>`
 }
-function nodeContent(node, active) {
+function nodeContent(node, { active, route }) {
+  const onPath = route && [...node.refs].some((ref) => route.refs.has(ref))
+  if (route && !onPath) return ''
+  const paths = route ? [...(route.files.get(node.id) || [])] : [...node.files]
+  const remaining = node.files.size - paths.length
+  const more = remaining > 0
+    ? `<button type="button" class="am-file am-more" data-files="${esc(node.id)}"
+        aria-label="${uiText('Технологии и файлы')} · ${esc(node.title)}">${icon('file-code-2', 14)}${uiText('Все файлы')} · ${node.files.size}</button>`
+    : ''
   const file = (path) =>
     `<span class="am-file" data-code-path="${esc(path)}" title="${esc(path)}">${icon('file-code-2', 14)}${esc(basename(path))}</span>`
   function rows(entries, kind) {
     const groups = new Map()
     for (const [ref, name] of entries) {
+      if (route && !route.refs.has(ref)) continue
       if (!groups.has(name)) groups.set(name, [])
       groups.get(name).push(ref)
     }
@@ -55,7 +64,7 @@ function nodeContent(node, active) {
   }
   if (!node.actions.size && !node.files.size && !node.methods.size) return ''
   return `<div class="am-items"><div class="am-actions">${rows(node.actions, 'action')}</div>
-    <div class="am-files"><div>${[...node.files].map(file).join('')}</div></div>
+    <div class="am-files"><div>${paths.map(file).join('')}${more}</div></div>
     <div class="am-methods"><div>${rows(node.methods, 'method')}</div></div></div>`
 }
 
@@ -81,7 +90,7 @@ function nodeView(node, state) {
   if (node.kind === 'table')
     return withNote(`<button ${attrs} class="am-table${used ? ' used' : ''}${traced}">${title}</button>`)
   const badges = `<span class="am-badges">${technology}${tested}</span>`
-  const contents = nodeContent(node, active)
+  const contents = nodeContent(node, state)
   if (node.kind === 'system') {
     return `<div class="am-system${traced}">
       <button ${attrs} class="am-system-title">${title}</button>${note}
@@ -193,6 +202,20 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     highlightRoute({ scenario: show.scenarios ? scenario?.id : null, test: state.test?.id })
     const steps = state.test || show.scenarios ? (step && !state.test ? [step] : scenario?.steps || []) : []
     state.active = new Set(steps.map((s) => s.ref))
+    // Keep geometry independent of the visible layers. Only the card summary
+    // narrows to the chosen test. The inspector and file filter retain every binding.
+    state.route = null
+    if (state.chosenTest && scenario) {
+      const refs = new Set(scenario.steps.map((item) => item.ref))
+      const files = new Map()
+      for (const ref of refs) {
+        const binding = model.data.implements[ref]
+        if (!binding?.at || !binding.source) continue
+        if (!files.has(binding.at)) files.set(binding.at, new Set())
+        files.get(binding.at).add(binding.source)
+      }
+      state.route = { refs, files }
+    }
     state.order = new Map()
     for (const item of index.routes.get(scenario?.id) || []) {
       if (!steps.includes(item.step)) continue
@@ -297,6 +320,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     if ('level' in d) return zoom(Number(d.level))
     if ('panel' in d) return panel(inspector.hidden)
     if ('close' in d) return clearInfo()
+    if ('files' in d) return inspect(index.nodes.get(d.files))
     if ('node' in d) return inspect(index.nodes.get(d.node))
     if ('bundle' in d) return inspect(null, bundles[Number(d.bundle)].links)
     if ('edge' in d) return inspect(null, [index.links.find((v) => v.id === d.edge)])

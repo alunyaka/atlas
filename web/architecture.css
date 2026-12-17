@@ -458,10 +458,15 @@
 .am-component.traced {
   border-color: var(--am-qa);
 }
-/* Emphasize the selected route on components with many operations. */
-.am-tracing .am-actions:has(> :nth-child(5)) .am-action:not(.used),
-.am-tracing .am-methods:has(.am-method:nth-child(5)) .am-method:not(.used) {
-  display: none;
+.am-more {
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.am-more:hover {
+  background: #f6f1ff;
+  text-decoration: underline;
 }
 @media (min-width: 761px) {
   .am-board .am-roots:has(> :nth-child(4)) {

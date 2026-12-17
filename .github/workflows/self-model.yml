@@ -1,0 +1,30 @@
+name: Atlas model
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Atlas inventory, links and PR scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            python3 -m tools.check_self --event "$GITHUB_EVENT_PATH"
+          else
+            python3 -m tools.check_self
+          fi
+      - name: Verify the self-demo and marker contracts
+        run: |
+          python3 -m unittest discover -s tests -p test_self_demo.py
+          python3 -m unittest discover -s tests -p test_inventory.py
+          python3 -m unittest discover -s tests -p test_javascript_links.py

@@ -7,9 +7,30 @@
       "domain.atlas",
       "requirements.atlas",
       "flows.atlas",
-      "release-analysis.atlas"
+      "release-analysis.atlas",
+      "compare-analysis.atlas",
+      "filter-analysis.atlas",
+      "reading-analysis.atlas",
+      "quality-analysis.atlas",
+      "route-analysis.atlas"
     ],
-    "code": ["implementation.atlas", "release-code.atlas"],
-    "tests": ["tests.atlas", "release-tests.atlas"]
+    "code": [
+      "implementation.atlas",
+      "release-code.atlas",
+      "compare-code.atlas",
+      "filter-code.atlas",
+      "reading-code.atlas",
+      "quality-code.atlas",
+      "route-code.atlas"
+    ],
+    "tests": [
+      "tests.atlas",
+      "release-tests.atlas",
+      "compare-tests.atlas",
+      "filter-tests.atlas",
+      "reading-tests.atlas",
+      "quality-tests.atlas",
+      "route-tests.atlas"
+    ]
   }
 }

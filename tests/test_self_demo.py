@@ -1,11 +1,10 @@
 """Контракт примера «Сам Atlas» с исходниками и двумя версиями демо."""
 
-import ast
 import unittest
 from pathlib import Path
 
 from tools.atlas import load
-from tools.links import check_links
+from tools.links import check_links, check_python_markers
 from tools.service import compare, parse_files
 
 
@@ -18,29 +17,9 @@ class SelfDemoTests(unittest.TestCase):
     def setUpClass(cls):
         cls.model = load(DEMO)
 
-    def test_test_ranges_match_whole_methods(self):
-        # check_links validates the file length. Also catch a shifted method
-        # or a refactor that leaves the old lines pointing at another test.
+    def test_test_ranges_match_whole_functions_or_methods(self):
         self.assertEqual(check_links(self.model, ROOT), [])
-        seen = set()
-        for ref, binding in self.model["tests"].items():
-            with self.subTest(test=ref):
-                marker = binding["marker"]
-                path = ROOT / marker["path"]
-                self.assertEqual(path.parent, ROOT / "tests")
-                selector = marker["path"], marker["symbol"]
-                self.assertNotIn(selector, seen)
-                seen.add(selector)
-                cls, method = marker["symbol"].split("::")
-                tree = ast.parse(path.read_text(encoding="utf-8"))
-                ranges = [
-                    (fn.lineno, fn.end_lineno)
-                    for node in tree.body
-                    if isinstance(node, ast.ClassDef) and node.name == cls
-                    for fn in node.body
-                    if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name == method
-                ]
-                self.assertEqual(ranges, [(marker["start"], marker["end"])])
+        self.assertEqual(check_python_markers(self.model, ROOT), [])
 
     def test_routes_and_sources(self):
         artifacts = self.model["artifacts"]
@@ -88,6 +67,7 @@ class SelfDemoTests(unittest.TestCase):
             files[f"release-{layer}.atlas"] = 'atlas "0.1"\n'
         before, _ = parse_files(files)
         self.assertEqual(check_links(before, ROOT), [])
+        self.assertEqual(check_python_markers(before, ROOT), [])
         self.assertIn("qa_commit", before["tests"])
         changes = compare(before, self.model)
         self.assertEqual({row["op"] for row in changes}, {"added"})

@@ -1,0 +1,14 @@
+atlas "0.1"
+
+test route_focus for trace_commit {
+  target "tests/browser_journeys.py::inspect_test_path - 190:219"
+  covers ordered, checks, compact, details, restored
+  group "Браузер / Карта продукта"
+  annotation "Проверка расположения карточек и номеров вызовов выполняется от 1024 пикселей. В примере qa_commit нет второго теста этого сценария."
+}
+
+test other_assertions for split_assertions {
+  target "tests/browser_journeys.py::compare_assertions - 222:235"
+  covers other
+  group "Браузер / Карта продукта"
+}

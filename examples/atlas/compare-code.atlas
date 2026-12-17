@@ -1,0 +1,53 @@
+atlas "0.1"
+
+implement Comparison.show {
+  status done
+  handler "comparison"
+  source "tools/comparison.py"
+  at Api
+  call compareQuery "GET /api/compare"
+  group "Проект / Сравнение версий"
+}
+implement Comparison.swap {
+  status done
+  handler "mountComparison"
+  source "web/comparison.js"
+  at Workspace
+  call compareQuery "GET /api/compare"
+  group "Интерфейс / Сравнение версий"
+}
+implement Comparison.select {
+  status done
+  handler "mountComparison"
+  source "web/comparison.js"
+  at Workspace
+  call compareQuery "GET /api/compare"
+  group "Интерфейс / Сравнение версий"
+}
+implement Comparison.inspect {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Проект / Сравнение версий"
+  annotation "Сервер проверяет привязку в доступной модели выбранной стороны и читает файл по её коммиту."
+}
+implement Comparison.guest {
+  status done
+  handler "read_side"
+  source "tools/comparison.py"
+  at Api
+  call compareQuery "GET /api/compare"
+  group "Проект / Сравнение версий"
+}
+implement Comparison.partial {
+  status done
+  handler "comparison"
+  source "tools/comparison.py"
+  at Api
+  call compareQuery "GET /api/compare"
+  group "Проект / Сравнение версий"
+  annotation "read_side определяет доступность каждого слоя. В список изменений входят только данные из слоёв, которые можно прочитать с обеих сторон."
+}

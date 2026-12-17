@@ -1,0 +1,49 @@
+atlas "0.1"
+
+input ChooseRoute "Выбрать автотест"
+input InspectNeighbor "Открыть сведения о соседнем компоненте"
+input ReturnOverview "Снять выбор теста"
+
+module TestRoute "Автотест на общей карте" {
+  initial Map "Карта продукта"
+  state Focused "Выделен полный путь"
+  state Inspecting "Открыта карточка компонента"
+  final Restored "Все детали снова доступны"
+  transition trace Map -> Focused on ChooseRoute path visit
+  transition switch Focused -> Focused on ChooseRoute when "Для сценария есть второй тест" path visit
+  transition inspect Focused -> Inspecting on InspectNeighbor path visit
+  transition clear Inspecting -> Restored on ReturnOverview path visit
+}
+
+requirement test_route "Путь выбранного автотеста" {
+  priority high
+  text "Карта показывает все шаги и повторные вызовы выбранного теста. Проверки этого теста, других тестов сценария и ожидания без теста различаются. Соседние сервисы остаются доступны, их детали открываются в инспекторе."
+  transitions TestRoute.trace, TestRoute.switch, TestRoute.inspect, TestRoute.clear
+  scenarios trace_commit, split_assertions
+  group "Карта / Автотесты"
+}
+
+scenario trace_commit "Увидеть путь коммита и открыть соседний сервис" {
+  priority high
+  given "Тестировщик открывает qa_commit. Тест проходит семь шагов и не проверяет запись в журнале."
+  use route: TestRoute
+  step select: route.trace
+  step neighbor: route.inspect
+  step reset: route.clear
+  expect ordered "На десктопе видны номера всех десяти вызовов семи шагов."
+  expect checks "Четыре результата связаны с выбранным тестом. Проверка журнала отмечена как отсутствующая."
+  expect compact "На схеме нет исходников посторонних операций. Видны связанные обработчики и их файлы."
+  expect details "Полные сведения о проверке модели можно открыть без потери маршрута."
+  expect restored "После снятия выбора в соседней карточке снова видны файлы."
+  group "Карта / Автотесты"
+}
+
+scenario split_assertions "Два теста одного сценария" {
+  priority high
+  given "Проверку обработчика и связь требования с PR проверяют разные тесты сценария review_feature."
+  use route: TestRoute
+  step first: route.trace
+  step second: route.switch
+  expect other "После смены теста проверки этого и другого теста меняются местами. Ожидание с проверкой в другом тесте не считается пробелом."
+  group "Карта / Автотесты"
+}

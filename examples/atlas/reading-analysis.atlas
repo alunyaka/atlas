@@ -1,0 +1,126 @@
+atlas "0.1"
+
+input EditAnnotation "Ввести текст и ссылку"
+input OpenAnnotation "Открыть аннотацию"
+input CloseAnnotation "Закрыть аннотацию"
+input OpenLanguages "Открыть выбор языка"
+input ChooseLanguage "Сменить язык интерфейса"
+input ReloadPage "Перезагрузить страницу"
+
+module Annotation "Пояснения к объектам" {
+  initial Selected "Объект выбран"
+  state Edited "Аннотация изменена"
+  state Open "Пояснение открыто"
+  final Invalid "Ссылка отклонена"
+
+  transition edit Selected -> Edited on EditAnnotation when "Автор может менять слой объекта" path edit
+  transition accept Edited -> Selected on CheckModel when "Текст без ссылки или указан корректный адрес HTTP или HTTPS" path validate
+  transition reject Edited -> Invalid on CheckModel when "Ссылка недопустима" path validate
+  transition open Selected -> Open on OpenAnnotation when "У объекта есть доступный текст или ссылка" path visit
+  transition close Open -> Selected on CloseAnnotation path visit
+}
+
+requirement annotations "Аннотации объектов" {
+  priority high
+  text "Автор может сохранить пояснение, ссылку HTTP или HTTPS либо оба поля. Участник с доступом к слою открывает и закрывает пояснение на карте. Atlas выводит текст буквально и отклоняет недопустимые ссылки."
+  transitions Annotation.edit, Annotation.accept, Annotation.reject, Annotation.open, Annotation.close, Access.guest
+  scenarios publish_annotation, invalid_annotation, read_annotation, annotation_visibility
+  group "Карта / Пояснения"
+  link "https://github.com/alunyaka/atlas/issues/2"
+}
+
+scenario publish_annotation "От правки аннотации до чтения на карте" {
+  priority high
+  given "Владелец проекта добавляет к автотесту пояснение и ссылку на задачу."
+  use branch: Branch
+  use note: Annotation
+  step create: branch.create
+  step edit: note.edit
+  step check: note.accept
+  step commit: branch.save
+  step read: note.open
+  expect text "После коммита на карте виден введённый текст, включая угловые скобки."
+  expect url "Адрес ссылки в пояснении совпадает с адресом, введённым в редакторе."
+  group "Редактор / Аннотации"
+}
+
+scenario invalid_annotation "Недопустимый адрес в аннотации" {
+  priority high
+  given "Автор добавляет к требованию ссылку с запрещённой схемой или некорректным адресом."
+  use note: Annotation
+  step edit: note.edit
+  step check: note.reject
+  expect diagnosis "Проверка отклоняет ссылку и указывает файл, строку и поле link."
+  group "Редактор / Аннотации"
+}
+
+scenario read_annotation "Пояснение к автотесту в двух ветках" {
+  priority normal
+  given "Участник изучает автотест на карте, затем открывает тот же тест в рабочей ветке. В пояснении встречаются теги HTML."
+  use check: Annotation
+  use variant: Annotation
+  step show: check.open
+  step dismiss: check.close
+  step inspect: variant.open
+  step escape: variant.close
+  expect text "Пояснение к автотесту совпадает с текстом из модели."
+  expect link "Адрес ссылки совпадает с указанным в аннотации автотеста."
+  expect closed "Повторный щелчок по значку закрывает пояснение."
+  expect literal "Теги в пояснении к автотесту видны как обычный текст."
+  expect escape "Клавиша Escape закрывает пояснение к автотесту."
+  group "Карта / Пояснения"
+}
+
+scenario annotation_visibility "Аннотации для гостя" {
+  priority high
+  given "В аналитике, коде и тестах есть свои пояснения. Гостю разрешено читать только аналитику."
+  use access: Access
+  step load: access.guest
+  expect visible "В доступном требовании сохранены исходный текст аннотации и ссылка."
+  expect hidden "Данные для гостя не содержат пояснений к коду и тестам или ссылки из теста."
+  group "Карта / Видимость слоёв"
+}
+
+module InterfaceLanguage "Язык интерфейса" {
+  initial Russian "Интерфейс на русском"
+  state Picker "Открыт выбор языка"
+  state English "Интерфейс на английском"
+  final Restored "Восстановлен русский язык"
+
+  transition menu Russian -> Picker on OpenLanguages path visit
+  transition english Picker -> English on ChooseLanguage when "Выбран English" path visit
+  transition reload English -> English on ReloadPage when "Браузер сохранил выбор" path visit
+  transition russian English -> Restored on ChooseLanguage when "В настройках выбран русский язык" path visit
+}
+
+requirement interface_language "Язык интерфейса и данные проекта" {
+  priority normal
+  text "Участник выбирает русский или английский язык интерфейса. Браузер запоминает выбор при перезагрузке. Названия объектов, аннотации и исходники сохраняют исходный текст."
+  transitions InterfaceLanguage.menu, InterfaceLanguage.english, InterfaceLanguage.reload, InterfaceLanguage.russian
+  scenarios switch_language
+  group "Настройки / Язык"
+  link "https://github.com/alunyaka/atlas/issues/5"
+}
+
+scenario switch_language "Смена языка на карте с выбранным тестом" {
+  priority normal
+  given "Участник сверяет требование, аннотацию и исходник до и после смены языка на карте. В браузере доступно локальное хранилище."
+  use language: InterfaceLanguage
+  use rule: Annotation
+  step before: rule.open
+  step close: rule.close
+  step preferences: language.menu
+  step switch: language.english
+  step reload: language.reload
+  step after: rule.open
+  step dismiss: rule.close
+  step restore: language.russian
+  expect route "После перезагрузки на карте выбран тот же автотест."
+  expect zoom "Сохраняется уровень детализации карты."
+  expect persisted "После повторной загрузки заголовок карты остаётся на английском."
+  expect title "Название требования остаётся на русском."
+  expect annotation "Текст пояснения к требованию не меняется."
+  expect source "Содержимое открытого исходного файла не меняется."
+  expect restored "После возврата к русскому языку в настройках виден заголовок «Управление проектами»."
+  group "Настройки / Язык"
+}

@@ -4,6 +4,12 @@ artifact Workspace {
   technology "JS"
   file "web/workspace.js"
   file "web/workspace.css"
+  file "web/comparison.js"
+  file "web/code-filter.js"
+  file "web/annotations.js"
+  file "web/i18n.js"
+  file "web/architecture.js"
+  file "web/architecture-details.js"
 }
 artifact Editor {
   technology "JS"
@@ -15,6 +21,8 @@ artifact Api {
   file "tools/admin.py"
   file "tools/company.py"
   file "tools/service.py"
+  file "tools/comparison.py"
+  file "tools/atlas.py"
   file "tools/repo.py"
 }
 artifact Storage { technology "SQLite" }

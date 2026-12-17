@@ -576,7 +576,7 @@ def main():
     parser = argparse.ArgumentParser(description="Проверка модели Atlas 0.1")
     parser.add_argument("path", help="файл или каталог проекта")
     parser.add_argument("--check-links", metavar="ROOT", type=Path,
-                        help="проверить диапазоны маркеров и ссылки на Python от корня репозитория")
+                        help="проверить диапазоны маркеров и ссылки на Python и JavaScript от корня репозитория")
     args = parser.parse_args()
     try:
         model = load(args.path)
