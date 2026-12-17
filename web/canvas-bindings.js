@@ -101,7 +101,7 @@ export function renderBindings(ctx, container, { scenario, ref }) {
       <span>${uiText('С тестами по модели')} · ${covered.size} ${uiText('из')} ${Object.keys(s.expects).length}</span>
       ${ctx.writable('tests') ? `<button type="button" class="ec-link" data-ec-bind-test>
         ${icon('plus', 14)}${uiText('Добавить тест')}</button>` : ''}
-      <small class="ec-muted">${ctx.source.report?.revision === ctx.source.revision && ctx.source.revision
+      <small class="ec-muted">${ctx.source.report?.revision === ctx.revision && ctx.revision
         ? uiText('Отчёт относится к сохранённой версии. В черновике тесты не запускались.')
         : uiText('Нет отчёта о запуске для текущей версии.')}</small>
       ${tests.map((t) => `<div><b>${esc(t.id)}</b><code>${esc(t.target)}</code>

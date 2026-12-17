@@ -59,7 +59,7 @@ export function mountEditorCanvas(root, api) {
       element.scrollTop = element.scrollLeft = 0
     }
     const ctx = {
-      ui, selection: selected, data: api.read(), source, field, palette, inspector,
+      ui, selection: selected, data: api.read(), source, revision: api.currentRevision(), field, palette, inspector,
       dialog: api.dialog, notice: api.notice, writable: api.writable, visible,
       form: api.form, signal: controller.signal, panel,
       select(value) {

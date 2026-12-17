@@ -1306,7 +1306,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         <div class="ed-body"></div><section class="ed-canvas" hidden></section></section>
       <section class="ed-side"><div class="ed-diagnostics"></div><h2>${icon('eye', 17)}${uiText('Предпросмотр')}</h2><div class="ed-preview"></div></section></div><dialog></dialog>`
     canvas = mountEditorCanvas(root, {
-      source, read: () => data, dialog: canvasDialog, apply: applyCanvas,
+      source, currentRevision: () => revision, read: () => data, dialog: canvasDialog, apply: applyCanvas,
       writable: (layer) => Object.values(layers).includes(layer) && source.layers?.[layer]?.source !== 'api',
       form(kind, id, edge) {
         const target = canvasTarget({ kind, id })

@@ -23,15 +23,15 @@ SAMPLE_LINKS = {
     ),
     "atlas": {
         "tests/browser_architecture.py": "8c04a751fc9e3d28067c91ec8e4845683409c3e1",
-        "tests/browser_canvas.py": None,
+        "tests/browser_canvas.py": "417782302b2abd0b393e51e9b47aa89a5bc8d257",
         "tests/browser_explore.py": "cb776c8724386d5a7f26c83aefc2195d8f77b7af",
-        "tests/browser_journeys.py": None,
+        "tests/browser_journeys.py": "9d5029831c1cb23e4ec67ee78beb6a5079efd509",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
         "tests/test_inventory.py": "feb0b67f593330c51cdfb8fbbeb897067eeeb378",
         "tests/test_javascript_links.py": "9dbbc1bc2b2a3089ae4d0647ba379c12d07129d5",
-        "tests/test_placements.py": None,
+        "tests/test_placements.py": "65c68d4260aef1ca7cca8635dbda4647101b7265",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
     },
 }
@@ -46,7 +46,7 @@ def sample_link(repo, sha, location, name):
         expected = SAMPLE_LINKS[name].get(path)
         if not expected:
             return None
-        origin = "4cddf9f6f91b87fd219eee773eaa97f8f9187085"
+        origin = "db72df7234d8a53234bc78266ef22ca0ffc3e10c"
         remote_path = path
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
