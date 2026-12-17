@@ -1,0 +1,260 @@
+atlas "0.1"
+
+implement RiskMap.open {
+  status done
+  handler "mountReview"
+  source "web/review.js"
+  at Workspace
+  call visit "Открыть раскраску карты"
+  group "Карта / Готовность"
+  annotation "При открытии панели сохраняются исходный выбор и положение карты."
+}
+implement RiskMap.focus {
+  status done
+  handler "riskPanel"
+  source "web/review.js"
+  at Workspace
+  call visit "Показать расчёт для выбранной области"
+  group "Карта / Готовность"
+  annotation "При возврате ко всей карте каждое ожидание, общее для нескольких областей, учитывается один раз."
+}
+implement RiskMap.switch {
+  status done
+  handler "riskPanel"
+  source "web/review.js"
+  at Workspace
+  call visit "Сменить показатель или период"
+  group "Карта / Готовность"
+  annotation "Легенда, единицы измерения, источник и версия относятся к выбранному показателю."
+}
+implement RiskMap.clear {
+  status done
+  handler "mountReview"
+  source "web/review.js"
+  at Workspace
+  call visit "Закрыть раскраску и вернуть инспектор"
+  group "Карта / Готовность"
+}
+implement RiskMap.summary {
+  status done
+  handler "summaryView"
+  source "web/summary.js"
+  at Workspace
+  call visit "Открыть сводку и риски"
+  group "Карта / Готовность"
+  annotation "Для версии без отчёта сводка показывает количество привязанных маркеров и предупреждает об отсутствии результатов."
+}
+implement RiskMap.inspect {
+  status done
+  handler "risks"
+  source "web/summary.js"
+  at Workspace
+  call visit "Открыть ожидаемый результат без теста"
+  group "Карта / Готовность"
+  annotation "Ссылка ведёт к конкретной паре сценария и ожидания."
+}
+implement RiskMap.compare {
+  status done
+  handler "comparisonReadiness"
+  source "web/review.js"
+  at Workspace
+  call visit "Сопоставить результаты двух версий"
+  group "Карта / Готовность"
+  annotation "Функция compareRisks сравнивает наборы привязок и количества уникальных ожиданий с тестами."
+}
+implement RiskMap.follow {
+  status done
+  handler "gapLink"
+  source "web/review.js"
+  at Workspace
+  call visit "Открыть пробел версии справа"
+  group "Карта / Готовность"
+  annotation "При переходе из сравнения ссылка сохраняет проект, ветку и точную ревизию правого снимка."
+}
+implement RiskMap.restore {
+  status done
+  handler "mountReview"
+  source "web/review.js"
+  at Workspace
+  call visit "Снова включить доступный слой карты"
+  group "Карта / Готовность"
+}
+implement RiskMap.restricted {
+  status done
+  handler "noMeasure"
+  source "web/review.js"
+  at Workspace
+  call visit "Объяснить отсутствие доступного показателя"
+  group "Карта / Готовность"
+  annotation "Кнопка возврата слоя доступна только при наличии права на его чтение."
+}
+implement RiskCount.index {
+  status done
+  handler "createRiskIndex"
+  source "web/risk-model.js"
+  at Workspace
+  call visit "Связать узлы с переходами и ожиданиями"
+  group "Карта / Расчёт показателей"
+  annotation "Индекс сохраняет принадлежность переходов, сценариев, правил, файлов и тестов областям карты."
+}
+implement RiskCount.aggregate {
+  status done
+  handler "riskMetric"
+  source "web/risk-model.js"
+  at Workspace
+  call visit "Сосчитать уникальные объекты и результаты"
+  group "Карта / Расчёт показателей"
+  annotation "Привязки ожиданий определяют покрытие. Учитываются результаты отчёта, ревизия которого совпадает с версией проекта."
+}
+implement RiskCount.scope {
+  status done
+  handler "riskMetric"
+  source "web/risk-model.js"
+  at Workspace
+  call visit "Проверить доступ, период и источник"
+  group "Карта / Расчёт показателей"
+  annotation "Отдельно обозначаются скрытый и отключённый слои, отсутствие проверок и отсутствие измерений."
+}
+implement EvidenceImport.identify {
+  status done
+  handler "snapshot_identity"
+  source "tools/evidence.py"
+  at EvidenceCli
+  call submitEvidence "python -m tools.evidence storefront --identity"
+  call evidenceSnapshot "Определить проект, конфигурацию и ревизию в локальном кэше"
+  group "Сервер / Измерения"
+  annotation "Для проекта Git берётся доступная оператору локальная копия без обращения к внешнему репозиторию."
+}
+implement EvidenceImport.validate {
+  status done
+  handler "validate_evidence"
+  source "tools/evidence.py"
+  at EvidenceCli
+  call submitEvidence "Проверить структуру разделов и ссылки"
+  group "Сервер / Измерения"
+  annotation "Функция import_evidence проверяет проект и версию перед вызовом validate_evidence. Оператор отвечает за достоверность источников и периодов."
+}
+implement EvidenceImport.save {
+  status done
+  handler "import_evidence"
+  source "tools/evidence.py"
+  at EvidenceCli
+  call saveEvidence "Сохранить разделы измерений для снимка"
+  group "Сервер / Измерения"
+  annotation "Пустой список дефектов соответствует нулю открытых дефектов. Значение null удаляет раздел."
+}
+implement EvidenceImport.pipeline {
+  status done
+  handler "import_evidence"
+  source "tools/evidence.py"
+  at EvidenceCli
+  call submitEvidence "Принять данные для опубликованных слоёв"
+  call saveEvidence "Записать измерения по идентификатору снимка"
+  group "Сервер / Измерения"
+  annotation "Если все слои переданы через API, для импорта не нужен клиент Git."
+}
+implement EvidenceImport.seed {
+  status done
+  handler "seed_inventory"
+  source "tools/evidence.py"
+  at EvidenceCli
+  call saveEvidence "Сохранить перечень учебной версии Atlas"
+  group "Сервер / Измерения"
+  annotation "При создании примера используется docs/atlas-inventory.json."
+}
+implement EvidenceImport.reject {
+  status done
+  handler "import_evidence"
+  source "tools/evidence.py"
+  at EvidenceCli
+  call submitEvidence "Отклонить пакет до изменения сохранённых сведений"
+  group "Сервер / Измерения"
+}
+implement EvidenceImport.read {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  call loadEvidence "Прочитать разделы измерений выбранного снимка"
+  group "Сервер / Измерения"
+  annotation "Функция visible_evidence из tools/evidence.py оставляет сведения доступных слоёв с учётом ревизии и конфигурации."
+}
+implement Impact.search {
+  status done
+  handler "impactIndex"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Найти доступный объект по типу и идентификатору"
+  group "Карта / Влияние изменений"
+  annotation "Если в проекте нет архитектурной схемы, кнопка «Анализ» открывает функциональную проекцию для выбора объекта."
+}
+implement Impact.trace {
+  status done
+  handler "traceImpact"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Проследить прямые и косвенные связи"
+  group "Карта / Влияние изменений"
+  annotation "Направления вызовов и событий определяют цепочку. Совпадение только по файлу даёт предположительную связь."
+}
+implement Impact.explain {
+  status done
+  handler "mountImpact"
+  source "web/impact.js"
+  at Workspace
+  call visit "Раскрыть основание связи и вернуться к инспектору"
+  group "Карта / Влияние изменений"
+}
+implement Impact.compare {
+  status done
+  handler "compareImpact"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Найти последствия изменений между двумя версиями"
+  group "Карта / Влияние изменений"
+  annotation "Для анализа доступны только сопоставимые слои обеих версий. Изменение одних координат не добавляет функциональных связей."
+}
+implement Impact.reverse {
+  status done
+  handler "compareImpact"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Отыскать потребителей удалённого объекта в прежней версии"
+  group "Карта / Влияние изменений"
+  annotation "Старая связь видна для объяснения, но удалённый тест отсутствует в рекомендациях."
+}
+implement Impact.restricted {
+  status done
+  handler "impactIndex"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Исключить недоступные слои из анализа влияния"
+  group "Карта / Влияние изменений"
+}
+implement Regression.suggest {
+  status done
+  handler "regressionPlan"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Отобрать рекомендуемые тесты и ручные проверки"
+  group "Карта / Регрессия"
+  annotation "Каждый автоматический тест включается один раз. Ожидания без привязок перечислены отдельно."
+}
+implement Regression.select {
+  status done
+  handler "mountImpact"
+  source "web/impact.js"
+  at Workspace
+  call visit "Выбрать тесты для выгрузки"
+  group "Карта / Регрессия"
+}
+implement Regression.export {
+  status done
+  handler "exportPlan"
+  source "web/impact-model.js"
+  at Workspace
+  call visit "Сформировать JSON с выбранными тестами"
+  group "Карта / Регрессия"
+  annotation "План хранит идентификатор проекта, версии модели и тестов, цели запуска и доступные маркеры. Выгрузка не запускает тесты."
+}

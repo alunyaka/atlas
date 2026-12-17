@@ -1,0 +1,407 @@
+atlas "0.1"
+
+input ColorByRisk "Выбрать раскраску карты"
+input FocusRisk "Изучить показатели области"
+input RestoreRiskLayer "Включить доступный слой карты"
+input ResetRisk "Вернуться к исходной карте"
+input ReadSummary "Открыть сводку версии"
+input ReadRiskDelta "Сопоставить готовность версий"
+input OpenRisk "Перейти к ожиданию без теста"
+input CountRisks "Пересчитать показатели по связям модели"
+input ResolveRiskData "Установить границы доступных данных"
+
+module RiskMap "Готовность к выпуску" {
+  initial Project "Проект открыт"
+  state Colored "Выбран один показатель"
+  state Focused "Выбрана область карты"
+  state Summary "Видны показатели и пробелы версии"
+  state Compared "Видно изменение готовности"
+  final Restored "Восстановлен прежний вид карты"
+  final Gap "Открыто ожидание без теста"
+  final Limited "Показатели ограничены правами"
+
+  transition open Project -> Colored on ColorByRisk path visit
+  transition focus Colored -> Focused on FocusRisk path visit
+  transition switch Focused -> Focused on ColorByRisk path visit
+  transition clear Focused -> Restored on ResetRisk path visit
+  transition summary Project -> Summary on ReadSummary path visit
+  transition inspect Summary -> Gap on OpenRisk path visit
+  transition compare Project -> Compared on ReadRiskDelta when "Выбраны две доступные версии" path visit
+  transition follow Compared -> Gap on OpenRisk path visit
+  transition restore Project -> Colored on RestoreRiskLayer when "Владелец отключил доступный ему слой" path visit
+  transition restricted Project -> Limited on ColorByRisk when "Закрыты слои кода и тестов" path visit
+}
+
+module RiskCount "Основание показателей" {
+  initial Model "Загружены данные выбранной версии"
+  state Indexed "Собраны связи с областями карты"
+  final Counted "Показатели рассчитаны по уникальным объектам"
+  final Scoped "Известны границы измерения"
+
+  transition index Model -> Indexed on CountRisks path visit
+  transition aggregate Indexed -> Counted on CountRisks path visit
+  transition scope Indexed -> Scoped on ResolveRiskData path visit
+}
+
+requirement risk_map "Найти риск выпуска на карте" {
+  priority critical
+  text "Менеджер выбирает один из семи показателей. Легенда, единица измерения, источник и версия объясняют значение. Область карты учитывает каждый объект один раз. Критический пробел остаётся заметным при любом проценте. Изменения привязок видны отдельно от результатов запусков."
+  transitions RiskMap.open, RiskMap.focus, RiskMap.switch, RiskMap.clear, RiskMap.compare, RiskMap.follow, RiskMap.restore, RiskMap.restricted, RiskCount.index, RiskCount.aggregate, RiskCount.scope
+  scenarios inspect_risks, compare_risks, hidden_risks, risk_counts, risk_access, risk_sources
+  group "Выпуск / Готовность"
+  annotation "Переход учитывается по идентификатору, ожидание по паре из сценария и ожидания. Выключенный слой можно вернуть на карте. Закрытый правами слой остаётся недоступным."
+}
+
+scenario inspect_risks "Сменить показатель и вернуться к маршруту" {
+  priority high
+  given "В магазине выбран маршрут теста. Оператор передал данные о дефектах, изменениях и сверке файлов. В учебной версии самого Atlas есть перечень функций."
+  use map: RiskMap
+  step coverage: map.open
+  step area: map.focus
+  step metric: map.switch
+  step reset: map.clear
+  expect coverage "В магазине с тестами связаны два ожидания из четырёх."
+  expect ready "В магазине реализованы два перехода из трёх."
+  expect inventory "Для Atlas 2.0 количество функций с требованиями и размер перечня совпадают с источником. Указана его версия."
+  expect failed "Когда CI прислал ошибку добавления товара для выбранной версии, в запусках видно ноль успешных тестов из одного. Связи двух ожиданий из четырёх сохраняются."
+  expect runs "При отсутствии отчёта для выбранной версии результаты запуска неизвестны."
+  expect defects "Для двух открытых дефектов магазина видны источник, идентификаторы SHOP-7 и SHOP-9 и их серьёзность."
+  expect churn "При смене периода различимы три изменения за март с неполной историей и ноль за февраль."
+  expect freshness "После сверки изменился один из двух файлов. Повторно проверить нужно реализацию корзины на сервере."
+  expect details "У таблицы Basket с тестами связаны два ожидания из двух. При возврате ко всей карте снова видны два из четырёх."
+  expect reset "При закрытии раскраски сохраняются выбранный тест, масштаб и прежний инспектор."
+  group "Выпуск / Готовность"
+}
+
+scenario compare_risks "Оценить выпуск по двум учебным версиям" {
+  priority critical
+  given "Менеджер сравнивает учебные версии Atlas 1.0 и 2.0. Для новой версии нет отчёта."
+  use versions: Comparison
+  use map: RiskMap
+  step snapshots: versions.show
+  step change: map.compare
+  step open: map.follow
+  expect added "Добавлена одна привязка теста к сценарию отчёта после нового коммита."
+  expect checks "Число ожиданий с привязанными тестами увеличилось на четыре."
+  expect gap "Среди рисков остаётся критическое ожидание save_tests.audit."
+  expect report "Для новой версии явно указано отсутствие отчёта о запусках."
+  expect open "Ссылка на риск открывает ожидание audit сценария save_tests в версии справа."
+  group "Выпуск / Решение о выпуске"
+  annotation "Открытие пробела подтверждает его видимость. Чтобы проверить обещанную запись о коммите, нужен отдельный тест журнала."
+}
+
+scenario hidden_risks "Различить отключённые и закрытые слои" {
+  priority critical
+  given "Владелец выключил код и тесты на карте. Гостю того же проекта доступна только аналитика."
+  use owner: RiskMap
+  use access: Access
+  use map: RiskMap
+  use impact: Impact
+  step restore: owner.restore
+  step role: access.guest
+  step color: map.restricted
+  step scope: impact.restricted
+  expect access "Карта и сводка не раскрывают гостю числа скрытых слоёв."
+  expect layers "Владелец может снова включить слой и увидеть ранее скрытые значения. Гостю эта возможность недоступна."
+  expect impact "Влияние не раскрывает гостю обработчики, тесты и их маркеры."
+  group "Выпуск / Видимость слоёв"
+}
+
+scenario risk_counts "Сосчитать проверки на свёрнутой карте" {
+  priority high
+  given "Шаг повторяется. Несколько проверок связаны с одним ожиданием. Есть отчёт о запуске и критическое ожидание без теста."
+  use metric: RiskCount
+  step collect: metric.index
+  step count: metric.aggregate
+  expect unique "Повтор шага и дополнительные тесты одного ожидания не увеличивают число переходов и ожиданий с тестами."
+  expect collapse "При сворачивании области общие объекты её узлов учитываются по одному разу."
+  expect results "Для текущей версии различимы успех, ошибка, неполное выполнение, пропуск и отсутствие результата."
+  expect criticalGap "Успешные запуски других тестов не скрывают критический пробел audit."
+  group "Выпуск / Расчёт показателей"
+}
+
+scenario risk_access "Отличить неизвестное значение от нуля" {
+  priority high
+  given "Для сравнения доступны области с разными правами, составом проверок и источниками измерений."
+  use metric: RiskCount
+  step collect: metric.index
+  step scope: metric.scope
+  expect access "Для недоступного слоя указано отсутствие доступа."
+  expect missing "Отсутствие источника обозначено как отсутствие данных."
+  expect empty "Для области без ожиданий указано, что проверки не заданы."
+  expect zero "Измеренный ноль остаётся числом."
+  expect revision "Результаты другой версии исключены из расчёта."
+  group "Выпуск / Расчёт показателей"
+}
+
+scenario risk_sources "Установить границы измерения по области" {
+  priority high
+  given "К разным областям относятся разные правила, открытые дефекты и изменения файлов. В истории есть несколько периодов."
+  use metric: RiskCount
+  step collect: metric.index
+  step scope: metric.scope
+  expect area "Показатели области учитывают связанные с ней функции, дефекты и файлы."
+  expect period "Изменения файлов подсчитаны за выбранный период."
+  expect history "При неполной истории видна граница доступных измерений."
+  group "Выпуск / Расчёт показателей"
+}
+
+requirement quality_summary "Перейти из сводки к конкретному пробелу" {
+  priority high
+  text "В сводке участник видит отдельно готовность переходов, ожидания с привязанными тестами и результаты запусков для выбранной версии. Риск открывает конкретное ожидание."
+  transitions RiskMap.summary, RiskMap.inspect, RiskMap.restricted
+  scenarios review_summary, hidden_risks
+  group "Выпуск / Готовность"
+}
+
+scenario review_summary "Понять готовность версии по сводке" {
+  priority high
+  given "В версии Atlas есть переход без исполняемого обработчика и критическое ожидание без теста."
+  use map: RiskMap
+  step metrics: map.summary
+  step open: map.inspect
+  expect totals "В сводке отдельно подсчитаны реализованные переходы и ожидаемые результаты с тестами. В каждом показателе остаётся один пробел."
+  expect report "При отсутствии отчёта видны сведения о привязках и подпись об отсутствии данных запуска. Из сводки можно перейти к раскраске по покрытию."
+  expect gap "Из сводки открывается ожидание audit сценария save_tests."
+  group "Выпуск / Решение о выпуске"
+}
+
+component EvidenceCli "Импорт показателей" { kind service parent Server }
+component Evidence "evidence" { kind table parent Storage }
+connection submitEvidence "Передача измерений оператором" { from Member to EvidenceCli }
+connection evidenceSnapshot "Проверка локального снимка Git" { from EvidenceCli to GitAdapter }
+connection saveEvidence "Сохранение измерений версии" { from EvidenceCli to Evidence }
+connection loadEvidence "Чтение измерений версии" { from Api to Evidence }
+
+input IdentifySnapshot "Получить идентификаторы текущего снимка"
+input ImportEvidence "Передать измерения для снимка"
+input StoreEvidence "Записать проверенные измерения"
+input LoadEvidence "Открыть доступные показатели версии"
+
+module EvidenceImport "Измерения для снимка проекта" {
+  initial Project "Определён проект"
+  state Identified "Выбран локальный снимок"
+  state Checked "Измерения прошли проверку"
+  final Saved "Разделы сохранены"
+  final Rejected "Запись отклонена"
+  final Visible "Доступные разделы показаны"
+
+  transition identify Project -> Identified on IdentifySnapshot when "Ветка доступна в локальном кэше Git" path submitEvidence, evidenceSnapshot
+  transition validate Identified -> Checked on ImportEvidence path submitEvidence
+  transition save Checked -> Saved on StoreEvidence path saveEvidence
+  transition pipeline Project -> Saved on ImportEvidence when "Все слои переданы через API" path submitEvidence, saveEvidence
+  transition seed Project -> Saved on ImportEvidence when "Создаётся учебная версия с перечнем функций" path saveEvidence
+  transition reject Project -> Rejected on ImportEvidence when "Невозможно подтвердить снимок или входные данные" path submitEvidence
+  transition read Project -> Visible on LoadEvidence path visit, workspace, loadEvidence
+}
+
+requirement risk_evidence "Привязать внешние измерения к версии проекта" {
+  priority high
+  text "Оператор указывает проект, конфигурацию и точную версию. Atlas принимает перечень функций, открытые дефекты, изменения файлов за период и дату сверки. При ошибке сохраняется прежний набор. Участник видит измерения только доступных слоёв нужной версии."
+  transitions EvidenceImport.identify, EvidenceImport.validate, EvidenceImport.save, EvidenceImport.pipeline, EvidenceImport.seed, EvidenceImport.reject, EvidenceImport.read
+  scenarios publish_evidence, publish_pipeline_evidence, seed_evidence, reject_evidence, read_evidence
+  group "Выпуск / Источники данных"
+  annotation "За достоверность внешних сведений отвечает оператор. Atlas проверяет формат и ссылки. Передача измерений не создаёт отчёт о запуске тестов."
+}
+
+scenario publish_evidence "Передать и обновить измерения ветки" {
+  priority high
+  given "Оператор подготовил измерения по доступному локальному снимку Git."
+  use branch: EvidenceImport
+  use view: EvidenceImport
+  step identify: branch.identify
+  step validate: branch.validate
+  step save: branch.save
+  step inspect: view.read
+  expect saved "После повторного открытия проекта доступны переданные измерения снимка. Загрузка отражена в журнале."
+  expect partial "Заменяются только переданные разделы. Пустой список дефектов даёт ноль, удаление раздела оставляет остальные измерения."
+  group "Выпуск / Источники данных"
+}
+
+scenario publish_pipeline_evidence "Получить измерения опубликованного снимка без Git" {
+  priority high
+  given "Оператор выбрал снимок проекта, где все три слоя опубликованы через API."
+  use layers: EvidenceImport
+  use view: EvidenceImport
+  step pipeline: layers.pipeline
+  step inspect: view.read
+  expect pipeline "При публикации всех слоёв через API импорт работает без Git. Смена слоя или конфигурации не переносит измерения на новый снимок."
+  group "Выпуск / Источники данных"
+}
+
+scenario seed_evidence "Загрузить исходный перечень функций учебного проекта" {
+  priority high
+  given "При создании учебного проекта Atlas доступен проверенный перечень функций."
+  use demo: EvidenceImport
+  use view: EvidenceImport
+  step inventory: demo.seed
+  step inspect: view.read
+  expect inventory "Перечень функций версии 2.0 совпадает с исходным перечнем. В версии 1.0 его нет."
+  group "Выпуск / Источники данных"
+}
+
+scenario reject_evidence "Отклонить данные чужого снимка или некорректный набор" {
+  priority critical
+  given "У оператора уже есть сохранённые данные. Новый пакет не соответствует версии или содержит ошибку."
+  use upload: EvidenceImport
+  step refused: upload.reject
+  expect scope "Чужой проект, конфигурация, версия или недоступная ветка исключают запись."
+  expect invalid "Неизвестные ссылки и поля, повторы, неверные типы, даты и превышение размера отклоняются целиком. Прежние данные сохранены."
+  group "Выпуск / Источники данных"
+}
+
+scenario read_evidence "Открыть измерения по правам участника" {
+  priority critical
+  given "В проект загружены перечень функций и измерения кода. У читателя и гостя разные права."
+  use view: EvidenceImport
+  step read: view.read
+  expect visible "У читателя доступны измерения разрешённых слоёв при открытии и сравнении версий."
+  expect hidden "Гостю доступен перечень функций. Подписи, идентификаторы, пути и числа закрытых слоёв исключены."
+  group "Выпуск / Видимость слоёв"
+}
+
+input OpenImpact "Выбрать объект для анализа влияния"
+input FollowImpact "Раскрыть основание связи"
+input CompareImpact "Найти потребителей изменённого объекта"
+input PlanRegression "Отобрать проверки для регрессии"
+input SelectRegression "Уточнить список тестов"
+input ExportRegression "Выгрузить план проверок"
+
+module Impact "Влияние изменения" {
+  initial Project "Источник изменения выбран"
+  state Indexed "Собраны доступные объекты"
+  state Linked "Видны затронутые объекты"
+  state Compared "Изменения сопоставлены по версиям"
+  final Explained "Известны основания связей"
+  final Limited "Доступны только разрешённые связи"
+
+  transition search Project -> Indexed on OpenImpact path visit
+  transition trace Indexed -> Linked on FollowImpact path visit
+  transition explain Linked -> Explained on FollowImpact path visit
+  transition compare Project -> Compared on CompareImpact path visit
+  transition reverse Compared -> Compared on CompareImpact when "Стороны сравнения поменяли местами" path visit
+  transition restricted Project -> Limited on OpenImpact when "Доступна только аналитика" path visit
+}
+
+module Regression "Отбор регрессии" {
+  initial Links "Известны затронутые сценарии"
+  state Suggested "Рекомендованы тесты и ручные проверки"
+  state Selected "Выбраны тесты для команды"
+  final Exported "План проверок скачан"
+
+  transition suggest Links -> Suggested on PlanRegression path visit
+  transition select Suggested -> Selected on SelectRegression path visit
+  transition export Selected -> Exported on ExportRegression path visit
+}
+
+requirement change_impact "Объяснить последствия изменения" {
+  priority high
+  text "До разработки участник выбирает правило, компонент, метод, таблицу, событие или файл. При ревью анализ начинается с различий двух версий. Для каждого вывода видны направление и основание связи. Прямые связи отделены от косвенных и предположительных. Удалённые объекты прослеживаются по прежней версии."
+  transitions Impact.search, Impact.trace, Impact.explain, Impact.compare, Impact.reverse, Impact.restricted
+  scenarios inspect_impact, compare_impact, hidden_risks, impact_links, impact_graph, impact_versions
+  group "Выпуск / Влияние изменений"
+  annotation "Общий файл даёт основание для проверки гипотезы. Для прямой связи нужен известный обработчик. При сравнении учитываются слои, доступные с обеих сторон."
+}
+
+scenario inspect_impact "Изменить метод чтения отчёта" {
+  priority high
+  given "Разработчик планирует изменение метода, который читает отчёт для версии. Выбран учебный проект Atlas 2.0."
+  use impact: Impact
+  step search: impact.search
+  step trace: impact.trace
+  step reason: impact.explain
+  expect direct "Ровно три перехода прямо связаны с методом чтения отчёта."
+  expect data "В цепочке есть чтение таблицы результатов."
+  expect scope "Видны требование о версии отчёта, сценарий после коммита и привязанный тест."
+  expect indirect "Отклонение и сохранение отчёта связаны через сценарий. У них другие обработчики."
+  expect reason "Можно раскрыть основание вывода и вернуться к прежнему инспектору."
+  group "Выпуск / Влияние изменений"
+}
+
+scenario compare_impact "Добавить и удалить сценарий при смене сторон" {
+  priority high
+  given "В учебной версии 2.0 появились проверки отчётов. В версии 1.0 их ещё нет."
+  use versions: Comparison
+  use impact: Impact
+  step open: versions.show
+  step added: impact.compare
+  step swap: versions.swap
+  step removed: impact.reverse
+  expect added "При переходе от первой версии ко второй виден новый сценарий отчётов и один рекомендуемый тест."
+  expect removed "При обратном сравнении видно основание из левой версии. Удалённый тест отсутствует в рекомендациях."
+  group "Выпуск / Влияние изменений"
+}
+
+scenario impact_links "Отделить прямые обращения от шагов общего сценария" {
+  priority high
+  given "Одним методом читают текущий и прошлый отчёты и проверяют отсутствие отчёта. Другие методы проверяют и сохраняют результат."
+  use impact: Impact
+  step index: impact.search
+  step trace: impact.trace
+  expect exact "Прямыми являются три обращения к методу чтения. Прослеживается направление от API к таблице результатов."
+  expect context "Связанные правило, сценарий и ожидание видны с объяснением. Два других шага косвенны. Привязанный тест рекомендован один раз."
+  group "Выпуск / Связи модели"
+}
+
+scenario impact_graph "Проследить общий обработчик, событие и повторную попытку" {
+  priority high
+  given "В магазине один метод обрабатывает два исхода. В маркетплейсе событие возврата связывает несколько модулей. Для части изменений известен только файл."
+  use impact: Impact
+  step index: impact.search
+  step trace: impact.trace
+  expect shared "Оба исхода добавления товара связаны с общим обработчиком. Открытие страницы товара не считается прямым вызовом."
+  expect events "Видны отправители и получатели события возврата. Обход повторной попытки завершается без дублирования объектов и тестов."
+  expect file "При известном файле связи с обработчиками предположительны. Соседние методы не расширяют список до чужих сценариев."
+  group "Выпуск / Связи модели"
+}
+
+scenario impact_versions "Ограничить выводы сопоставимыми изменениями" {
+  priority high
+  given "Вторая версия добавляет проверки. Для сравнения также доступны версии с изменённой раскладкой и ограниченной видимостью слоёв."
+  use impact: Impact
+  step compare: impact.compare
+  step reverse: impact.reverse
+  expect current "В план попадает тест с актуальным основанием и маркером целевой версии. Совпадение ID с тестом другого сценария в прошлом не подтверждает новую связь. При удалении единственной привязки оставшееся ожидание требует ручной проверки."
+  expect reverse "У добавленного теста одна рекомендация. При удалении видна прежняя связь без рекомендации запустить удалённый тест."
+  expect layers "Скрытые слои исключены с обеих сторон. Нет ложных пробелов и закрытых сведений."
+  expect layout "Перемещение компонента без изменения его смысла не создаёт функционального влияния."
+  group "Выпуск / Связи модели"
+}
+
+requirement regression_plan "Передать команде обоснованный план регрессии" {
+  priority high
+  text "Тестировщик видит уникальные рекомендуемые тесты и отдельно ожидания без тестов. Можно уточнить выбор и выгрузить JSON с проектом, версиями модели и тестов, идентификаторами и маркерами. Запуск остаётся решением команды."
+  transitions Regression.suggest, Regression.select, Regression.export
+  scenarios select_regression, regression_export
+  group "Выпуск / Регрессия"
+}
+
+scenario select_regression "Скачать регрессию и выделить ручные проверки" {
+  priority high
+  given "Тестировщик готовит планы по изменению чтения отчёта, добавлению в корзину и возврату заказа с повторной попыткой."
+  use impact: Impact
+  use plan: Regression
+  step object: impact.search
+  step links: impact.trace
+  step recommendations: plan.suggest
+  step select: plan.select
+  step export: plan.export
+  expect once "Проверка чтения отчёта предлагается один раз, хотя связана с несколькими шагами."
+  expect manual "Для корзины рекомендован один тест. Оба ожидания при отсутствии товара выделены в отдельный список ручных проверок."
+  expect choice "В маркетплейсе без схемы архитектуры можно снять одну рекомендацию и выгрузить оставшиеся проверки без повторов."
+  expect export "В JSON указаны проект, версии модели и тестов, выбранные идентификаторы и маркеры. Цели без диапазона строк сохранены. Выгрузка не меняет версию проекта и идентификатор запуска."
+  group "Выпуск / Регрессия"
+}
+
+scenario regression_export "Сформировать план для разных версий слоёв" {
+  priority high
+  given "Ревизии модели и тестов различаются. Список выбора содержит повторы и посторонние идентификаторы. В одном из примеров у теста нет диапазона строк."
+  use plan: Regression
+  step suggest: plan.suggest
+  step choose: plan.select
+  step export: plan.export
+  expect selection "В плане остались только выбранные допустимые тесты без повторов и с обеими ревизиями."
+  expect markers "Для теста корзины передан диапазон строк 35–74. При отсутствии диапазона сохранена цель и у маркера значение null."
+  expect manual "Два ожидания отказа в добавлении товара перечислены отдельно от автоматических проверок."
+  group "Выпуск / Регрессия"
+}

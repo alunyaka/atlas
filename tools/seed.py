@@ -27,11 +27,14 @@ SAMPLE_LINKS = {
         "tests/browser_catalog.py": "e94dcc9b761e51995f388666f126eb17ae49bc80",
         "tests/browser_explore.py": "56d6f076cad6cc2f0c9d463e7a44cfe01121c6ef",
         "tests/browser_journeys.py": "9d5029831c1cb23e4ec67ee78beb6a5079efd509",
+        "tests/browser_review.py": None,
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
+        "tests/test_evidence.py": None,
         "tests/test_example.py": "0b0ebf6555c2859f4588a2343e74621fa5ea59eb",
+        "tests/test_impact.py": None,
         "tests/test_internal_build.py": "96203ec16526e79ab87f8840c42bb84bdf34276d",
         "tests/test_inventory.py": "feb0b67f593330c51cdfb8fbbeb897067eeeb378",
         "tests/test_javascript_links.py": "9dbbc1bc2b2a3089ae4d0647ba379c12d07129d5",
@@ -44,6 +47,7 @@ SAMPLE_LINKS = {
         "tests/test_repo.py": "3039f6e9b90aede4eec53530720a6af26bfa933e",
         "tests/test_requirements.py": "a2837cb79e993aa0bdf94c698a27ed5d2dae876c",
         "tests/test_results.py": "3ce3d47ec13d60404f08c6d2be9b3f8a98e00be0",
+        "tests/test_risk_metrics.py": None,
         "tests/test_sample_links.py": "93973c18ba0886f630bf87989c2367e8b7571169",
         "tests/test_self_demo.py": "e374675e36f139ec29aba9d3c8acf15ff965937f",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
@@ -62,7 +66,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "3d0ee185f688e6e72b96c7709d7cfada17ef839e"
+        origin = "581c0274d91fb66fd9526e0da70fecae1c0a5ea1"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
@@ -123,6 +127,7 @@ def sample(state, name, title):
                 "tools/check_self.py",
                 "tools/company.py",
                 "tools/comparison.py",
+                "tools/evidence.py",
                 "tools/layers.py",
                 "tools/links.py",
                 "tools/local_demo.py",
@@ -139,6 +144,7 @@ def sample(state, name, title):
                 "web/architecture-details.js",
                 "web/architecture-model.js",
                 "web/architecture-navigation.js",
+                "web/architecture-wires.js",
                 "web/architecture.css",
                 "web/architecture.js",
                 "web/canvas-architecture.css",
@@ -155,12 +161,18 @@ def sample(state, name, title):
                 "web/editor.css",
                 "web/editor.js",
                 "web/i18n.js",
+                "web/impact-model.js",
+                "web/impact.css",
+                "web/impact.js",
                 "web/local-map.css",
                 "web/local-map.js",
                 "web/projection-shell.css",
                 "web/projection-shell.js",
                 "web/projections.css",
                 "web/projections.js",
+                "web/review.css",
+                "web/review.js",
+                "web/risk-model.js",
                 "web/scenario-paths.js",
                 "web/summary.js",
                 "web/test-catalog.css",
@@ -204,6 +216,10 @@ def sample(state, name, title):
         code,
         "tests" if name in SAMPLE_LINKS else "",
     )
+    if name == "atlas":
+        from .evidence import seed_inventory
+
+        seed_inventory(state, name)
     print(name, origin)
 
 

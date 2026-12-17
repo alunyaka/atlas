@@ -249,7 +249,7 @@ function render() {
         location.reload()
       },
     })
-  } else if ((type === '' || type === 'architecture') && hasArchitecture()) {
+  } else if (type === 'architecture' || (type === '' && hasArchitecture())) {
     title = uiText('Карта продукта')
     release = mountArchitecture(main, model, side, highlightRoute)
   } else if (type === '' || type === 'list' || type === 'modules') {
@@ -260,7 +260,8 @@ function render() {
       casesLabel(model.scenarios.length),
     ]
     main.className = map ? 'map-view' : 'list-view'
-    main.innerHTML = `<div class="map-title"><div><h1>${title}</h1><div class="stats">${stats.join('<i></i>')}</div>${overviewLink(model)}</div>
+    main.innerHTML = `<div class="map-title"><div><h1>${title}</h1><div class="stats">${stats.join('<i></i>')}</div>${overviewLink(model)}
+      ${!hasArchitecture() ? `<a class="rs-entry" data-review-entry href="#/architecture?view=functions">${icon('layers-3',15)}${uiText('Анализ')}</a>` : ''}</div>
       ${overviewHeader(map, true, hasArchitecture() ? '#/modules' : '#/')}</div>`
     if (map && available) release = mountMap(main, model)
     else if (map) {
@@ -283,6 +284,11 @@ function render() {
   } else if (type === 'summary' || type === 'runs') {
     title = uiText('Сводка и риски')
     main.innerHTML = summaryView(model)
+    main.querySelector('[data-summary-critical]')?.addEventListener('click', () => {
+      const entry = main.querySelector('[data-risk-priority="critical"]')
+      entry?.scrollIntoView({block:'center'})
+      entry?.focus({ preventScroll:true })
+    })
   } else if (type === 'gaps' && source.access.tests !== 'none') {
     title = uiText('Проверки без автотеста')
     main.innerHTML = gapsView(model)

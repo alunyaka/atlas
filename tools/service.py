@@ -487,6 +487,8 @@ class Project:
         return self.workspace(user, access, branches, branch, revision, model, writable)
 
     def workspace(self, user, access, branches, branch, revision, model, writable, *, fingerprints=None):
+        from .evidence import visible_evidence
+
         repo, base = self.repo, self.config["base"]
         runs = access["tests"] != "none"
         info = {
@@ -504,6 +506,7 @@ class Project:
             "multiple": bool(self.spec and repo.multi),
             "run": self.run_id(revision) if runs else 0,
             "report": self.report(revision) if runs else None,
+            "evidence": visible_evidence(self, revision, access),
             "branches": [base] + [k for k in branches if k != base and k.startswith("atlas/")],
         }
         if self.spec:

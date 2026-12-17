@@ -1,3 +1,4 @@
+import { mountReview, reviewBar } from './review.js'
 import { uiText } from './i18n.js'
 import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { annotationButton } from './annotations.js'
@@ -115,12 +116,15 @@ function parseState(model, index, links) {
   const scenario =
     model.scenarios.find((s) => s.id === (chosenTest?.scenario || p.get('scenario'))) || model.scenarios[0]
   const step = scenario?.steps.find((s) => s.id === p.get('step'))
-  const view = canView(allowed, p.get('view')) ? p.get('view') : 'architecture'
+  const overview = index.nodes.size ? 'architecture' : 'functions'
+  const view = canView(allowed, p.get('view')) && (index.nodes.size || p.get('view') !== 'architecture')
+    ? p.get('view') : overview
+  const metric = p.get('metric')
   const rule = links.byRule.has(p.get('rule')) ? p.get('rule') : null
   const node = index.nodes.get(p.get('local'))
   const local = node && node.kind !== 'actor'
     ? { id: node.id, depth: depthFor(node, Number(p.get('depth'))), camera: {} } : null
-  return { allowed, show, scenario, chosenTest, step, view, rule, local, zoom: clamp(Number(p.get('zoom')) || 0) }
+  return { allowed, show, metric, scenario, chosenTest, step, view, rule, local, zoom: clamp(Number(p.get('zoom')) || 0) }
 }
 
 function depthFor(node, value) {
@@ -133,6 +137,7 @@ function saveState(state) {
   if (state.chosenTest) p.set('test', state.chosenTest.id)
   else if (state.scenario) p.set('scenario', state.scenario.id)
   if (state.step) p.set('step', state.step.id)
+  if (state.metric) p.set('metric', state.metric)
   if (state.rule) p.set('rule', state.rule)
   if (state.local) {
     p.set('local', state.local.id)
@@ -146,7 +151,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   const links = projectionIndex(model, index)
   const state = parseState(model, index, links)
   main.className = 'architecture'
-  main.innerHTML = `<section class="am-page">${mapHeader(model, state)}${viewbar(state)}
+  main.innerHTML = `<section class="am-page">${mapHeader(model, state)}${reviewBar(viewbar(state, index.nodes.size))}
     <div class="am-panel"><div class="am-map"><div class="am-field" aria-label="${uiText('Архитектура продукта')}" role="group">
       <div class="am-board"><div class="am-roots"></div><svg aria-hidden="true"></svg><div class="am-wires"></div></div>
     </div>${scale()}<div class="am-local" hidden></div>${projectionCanvas()}</div>
@@ -162,6 +167,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     field = find('.am-field')
   const local = find('.am-local')
   const projections = projectionCameras(page, model, index, links, state)
+  const review = mountReview(page, {model, index, state, panel, enableLayer, sizeMap, save:saveState})
   const trail = []
   let disposeLocal, overview = { x: 0, y: 0 }
   let elements,
@@ -197,6 +203,9 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   function paintNodes() {
     state.collapsed = index.nodes.size > 70 && (field.hidden || !level)
     roots.innerHTML = index.roots.map((node) => nodeView(node, state)).join('')
+    if (state.riskBadge)
+      for (const button of roots.querySelectorAll('[data-node]'))
+        button.insertAdjacentHTML('beforeend', state.riskBadge(button.dataset.node))
     elements = new Map([...roots.querySelectorAll('[data-node]')].map((el) => [el.dataset.node, el]))
   }
   function update() {
@@ -296,6 +305,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
         },
       })
     }
+    review.refresh()
     if (key && !(key === 'node' && field.hidden))
       [...page.querySelectorAll('[data-' + key + ']')]
         .find((el) => el.dataset[key] === focus.dataset[key])
@@ -324,6 +334,8 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     tick(start)
   }
   function inspect(node, links) {
+    if (node && review.select(node)) return
+    if (!node) review.close()
     clearInfo()
     panel(true)
     const endpoints = field.hidden ? [] : node ? [node] : links.flatMap((l) => [l.source, l.target])
@@ -442,6 +454,10 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     const d = button.dataset
     if ('view' in d || 'pView' in d) {
       const view = d.view || d.pView
+      if (view === 'architecture' && !index.nodes.size) {
+        location.hash = '#/'
+        return
+      }
       if (!canView(state.allowed, view) || view === state.view) return
       state.view = view
       return refresh()
@@ -463,7 +479,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     if ('zoom' in d) return increment(+d.zoom)
     if ('fit' in d) return fit()
     if ('level' in d) return zoom(Number(d.level))
-    if ('panel' in d) return panel(inspector.hidden)
+    if ('panel' in d) return review.close() || panel(inspector.hidden)
     if ('close' in d) return clearInfo()
     if ('files' in d) return inspect(index.nodes.get(d.files))
     if ('node' in d) return inspect(index.nodes.get(d.node))
@@ -486,6 +502,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   })
   render()
   revealStep()
+  review.start()
   const requestedNode = new URLSearchParams(location.hash.split('?')[1]).get('node')
   if (index.nodes.has(requestedNode)) {
     inspect(index.nodes.get(requestedNode))
@@ -508,6 +525,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   return () => {
     sidebar.removeEventListener('click', chooseFromTree)
     cleanup()
+    review.cleanup()
     projections.cleanup()
     disposeLocal?.()
     cleanFilter?.()

@@ -14,8 +14,8 @@ export function canView(allowed, id) {
   return views.has(id) && (id === 'functions' || id === 'architecture' || allowed.has(id))
 }
 
-export function viewbar(state) {
-  const tabs = [...views].filter(([id]) => canView(state.allowed, id))
+export function viewbar(state, hasArchitecture = true) {
+  const tabs = [...views].filter(([id]) => (hasArchitecture || id !== 'architecture') && canView(state.allowed, id))
   return `<nav class="am-viewbar" aria-label="${uiText('Проекции карты')}">
     ${tabs.map(([id, [glyph, name]]) =>
       `<button type="button" data-view="${id}">${icon(glyph, 16)}${name}</button>`).join('')}
@@ -91,7 +91,7 @@ export function projectionCameras(page, model, index, links, state) {
         ${icon(views.get(view)[0], 24)}
         <strong>${uiText('Слой скрыт')} · ${views.get(view)[1]}</strong>
         <button type="button" data-enable-layer="${view}">${uiText('Включить слой')}</button>
-        <button type="button" data-p-view="architecture">${uiText('К архитектуре')}</button></div>`
+        <button type="button" data-p-view="architecture">${index.nodes.size ? uiText('К архитектуре') : uiText('Карта модулей')}</button></div>`
       return
     }
     if (!cameras.has(view)) cameras.set(view, { x: 0, y: 0, scale: 1 })

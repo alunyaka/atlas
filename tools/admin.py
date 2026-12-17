@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS drafts (
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY, project TEXT, revision TEXT, payload TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS by_version ON runs(project,revision,id);
+CREATE TABLE IF NOT EXISTS evidence (
+    project TEXT, revision TEXT, payload TEXT NOT NULL, PRIMARY KEY(project,revision));
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY, created INTEGER, user TEXT, action TEXT, project TEXT,
     branch TEXT, revision TEXT);

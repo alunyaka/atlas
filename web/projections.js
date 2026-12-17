@@ -155,7 +155,7 @@ function scenariosMap(ctx) {
   const handoff = step.viaStep
     ? label('git-branch', uiText('Событие шага') + ' ' + step.viaStep.num) : ''
   const target = show.code && binding?.handler
-    ? view('code', 'code-xml', binding.handler) : view('architecture', 'network', uiText('Архитектура'))
+    ? view('code', 'code-xml', binding.handler) : view('architecture', 'network', ctx.index.nodes.size ? uiText('Архитектура') : uiText('Карта модулей'))
   return columns(title('route', uiText('Маршрут')) + `<div class="ap-chain">${steps.join('')}</div>`,
     title('git-fork', uiText('Условия и результаты')) + handoff + given + branch(outcomes) + target, uiText('К условиям'))
 }

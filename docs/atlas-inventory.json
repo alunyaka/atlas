@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии.",
   "features": [
     {
       "id": "session",
@@ -216,7 +216,7 @@
       "id": "quality_summary",
       "title": "Посмотреть сводку рисков и перейти к ожиданиям без привязанных тестов",
       "sources": ["web/summary.js::summaryView", "web/summary.js::risks", "web/views.js::gapsView", "web/model.js::indexModel"],
-      "gap": "Нет правила подсчёта реализации и покрытия в пределах доступных слоёв. Результат прогона учитывается отдельно."
+      "requirements": ["quality_summary"]
     },
     {
       "id": "run_credentials",
@@ -325,6 +325,30 @@
       "title": "Указать уровень проверки в слое тестов",
       "sources": ["web/test-levels.js::levelSelect", "web/editor.js::buildFields", "web/canvas-source.js::bindTest", "tools/atlas.py::Parser.test"],
       "requirements": ["test_levels"]
+    },
+    {
+      "id": "risk_map",
+      "title": "Оценить готовность области на карте и найти критические пробелы при сравнении версий",
+      "sources": ["web/review.js::riskPanel", "web/risk-model.js::createRiskIndex", "web/risk-model.js::riskMetric", "web/risk-model.js::compareRisks", "web/review.js::comparisonReadiness"],
+      "requirements": ["risk_map"]
+    },
+    {
+      "id": "risk_evidence",
+      "title": "Передать перечень функций, дефекты, историю и результаты сверки файлов для конкретной версии проекта",
+      "sources": ["tools/evidence.py::main", "tools/evidence.py::validate_evidence", "tools/evidence.py::import_evidence", "tools/evidence.py::visible_evidence", "tools/evidence.py::seed_inventory", "tools/service.py::Project.workspace"],
+      "requirements": ["risk_evidence"]
+    },
+    {
+      "id": "change_impact",
+      "title": "Проследить влияние объекта или изменений между версиями и проверить основания каждой связи",
+      "sources": ["web/impact.js::mountImpact", "web/impact-model.js::impactIndex", "web/impact-model.js::traceImpact", "web/impact-model.js::compareImpact"],
+      "requirements": ["change_impact"]
+    },
+    {
+      "id": "regression_plan",
+      "title": "Выбрать тесты для регрессии и выгрузить план с отдельным перечнем ручных проверок",
+      "sources": ["web/impact.js::mountImpact", "web/impact-model.js::regressionPlan", "web/impact-model.js::exportPlan"],
+      "requirements": ["regression_plan"]
     }
   ]
 }

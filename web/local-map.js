@@ -75,7 +75,7 @@ function content(model, area, state, node, depth, preferredRef) {
     if (show.scenarios && child.scenarios.size) items.push(uiText('Сценарии') + ' · ' + child.scenarios.size)
     const related = steps.find((step) => step.ref === current && child.refs.has(step.ref))
     return `<button type="button" class="lm-node${emphasis(child.refs)}" data-local-node="${esc(child.id)}">
-      <span class="lm-row"><i>${icon(symbol(child), 18)}</i>${label(child.title)}${icon('chevron-right', 15)}</span>
+      <span class="lm-row"><i>${icon(symbol(child), 18)}</i>${label(child.title)}${state.riskBadge?.(child.id) || ''}${icon('chevron-right', 15)}</span>
       ${items.length ? `<span class="lm-meta">${items.join(' · ')}</span>` : ''}
       ${related ? `<span class="lm-context">${related.num} · ${esc(model.data.triggers[related.edge.on].title)}</span>` : ''}
     </button>`

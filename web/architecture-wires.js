@@ -48,6 +48,7 @@ export function drawConnections(board, elements, bundles, state, level) {
   const labelPositions = []
   const stacked = matchMedia('(max-width:760px)').matches
   const narrow = bounds.width <= 780 || board.querySelector('.am-roots').children.length >= 4
+  const columns = stacked ? [] : [...board.querySelector('.am-roots').children].map(box)
   const obstacles = stacked
     ? [...board.querySelectorAll('.am-component,.am-system-title')]
         .filter((el) => getComputedStyle(el).visibility !== 'hidden')
@@ -86,6 +87,21 @@ export function drawConnections(board, elements, bundles, state, level) {
       x = (start + end) / 2
       y = (from + to) / 2
       d = `M${start} ${from} C${x} ${from} ${x} ${to} ${end} ${to}`
+      // A link may skip a whole system. Use the outer margin instead of
+      // drawing a dashed route across an unrelated service or its label.
+      const lo = Math.min(start, end), hi = Math.max(start, end)
+      const between = columns.filter(p => p.x > lo && p.right < hi)
+      if (between.length) {
+        const first = Math.min(...between.map(p => p.x))
+        const last = Math.max(...between.map(p => p.right))
+        const entry = (lo + first) / 2, exit = (hi + last) / 2
+        const top = Math.min(...between.map(p => p.y)), bottom = Math.max(...between.map(p => p.bottom))
+        const routeAbove = from + to < top + bottom
+        const lane = routeAbove ? Math.max(6, top - 14) : Math.min(bounds.height - 6, bottom + 14)
+        x = right ? entry : exit
+        y = from + (lane - from) / 2
+        d = `M${start} ${from} H${x} V${lane} H${right ? exit : entry} V${to} H${end}`
+      }
     } else if (a.bottom <= b.y || b.bottom <= a.y) {
       const down = a.cy < b.cy
       const start = down ? a.bottom : a.y,
@@ -100,7 +116,6 @@ export function drawConnections(board, elements, bundles, state, level) {
       // the bend in the first gap also leaves room for the label there.
       if (
         stacked &&
-        level &&
         obstacles.some((p) => p.y >= Math.min(start, end) && p.bottom <= Math.max(start, end))
       ) {
         const left = from <= bounds.width / 2

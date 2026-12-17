@@ -35,11 +35,13 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 
 | Проект | Что попробовать |
 |---|---|
-| [Сам Atlas](http://127.0.0.1:3001/?project=atlas&branch=main#/) | Откройте [путь теста коммита](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&zoom=3). Посмотрите, почему у теста четыре проверки из пяти. В [сравнении](http://127.0.0.1:3001/?project=atlas&branch=main#/compare) найдите добавленный отчёт CI. [Устройство примера](examples/atlas). |
+| [Сам Atlas](http://127.0.0.1:3001/?project=atlas&branch=main#/) | Откройте [путь теста коммита](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&zoom=3). Посмотрите, почему у теста четыре проверки из пяти. В [сравнении учебных версий](examples/atlas/README.md#сравнить-версии) найдите новый тест отчётов CI и узнайте, что ещё нужно проверить перед выпуском. |
 | [Интернет-магазин · карта продукта](http://127.0.0.1:3001/?project=storefront&branch=main#/) | Приближайте карту колесом от «Пользователь → Веб → Бэкенд» до таблиц и вызовов. Справа выберите [автотест добавления товара](http://127.0.0.1:3001/?project=storefront&branch=main#/architecture?test=add_to_korzina&zoom=3), затем альтернативную ветку «Последний экземпляр продан». |
 | [Маркетплейс · Git + API](http://127.0.0.1:3001/?project=market-ci&branch=main#/test/late_money) | Пройдите семь шагов `late_money`. Что проверяет тест, когда банк дважды подтверждает списание? В [публикациях](http://127.0.0.1:3001/?manage=publish&id=market-ci) посмотрите, как аналитика из Git объединяется с кодом и тестами из API. |
 | [Внутренняя поддержка](http://127.0.0.1:3001/?project=helpdesk&branch=main#/requirement/deadline) | Что меняется на 30-й минуте ожидания? Выберите «Редактировать» → «Создать ветку». Уточните текст `deadline` в `requirements.atlas` и сделайте коммит в локальный Git. |
 | [Маркетплейс](http://127.0.0.1:3001/?project=marketplace&branch=main#/) | Какие четыре проверки остались без теста? Откройте «4 без теста» или [сводку и риски](http://127.0.0.1:3001/?project=marketplace&branch=main#/summary). Все слои читаются из Git. Карта доступна для просмотра. |
+
+На карте магазина выберите [«Показатели»](docs/web.md#найти-риски-на-карте). Реализованы два из трёх переходов. С тестами связаны два из четырёх ожиданий. В [«Влиянии»](docs/web.md#выбрать-регрессию) найдите `add_to_korzina()` и откройте «Регрессию». Atlas предложит один автотест и две ручные проверки на случай, когда товар закончился. Список можно скачать в JSON.
 
 **Если демо уже установлено**, после обновления кода пересоберите сервис первой командой и выполните `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --add-atlas --add-storefront`. Для [внутренних источников](docs/internal-build.md) используйте свой `--env-file .atlas-build/build.env` вместо `-f compose.demo.yaml`. Введите действующий пароль `demo`. Помощник добавит только недостающие примеры. Старые проекты и ветки сохранятся. Чтобы посмотреть обновлённый «Сам Atlas» при наличии старой модели, [поднимите второе демо в отдельном томе](examples/atlas/README.md#обновлённое-демо).
 
@@ -153,7 +155,7 @@ test cancellation for cancel_unpaid {
 
 ## Проверить сам Atlas
 
-Нужны Git, Python 3.11+ и pytest 8 для полного набора. Для проверок веб-интерфейса установите Playwright для Python и Chromium. Проверки браузера выполняются отдельно от unittest.
+Для полного набора нужны Git, Python 3.11+, pytest 8 и Node.js с поддержкой модулей ES в файлах `.js` (например, Node.js 24). Без Node.js пропускаются проверки расчётов карты и анализа влияния в `unittest`. Для проверок веб-интерфейса установите Playwright для Python и Chromium. Проверки браузера выполняются отдельно от `unittest`.
 
 ```sh
 python -m pip install -r requirements.txt -r examples/helpdesk/requirements-dev.txt playwright
@@ -168,9 +170,12 @@ python tests/browser_features.py
 python tests/browser_explore.py
 python tests/browser_canvas.py
 python tests/browser_catalog.py
+python tests/browser_review.py
 ```
 
 `tools.check_self` сверяет модель со списком методов в исходниках. В составе `unittest` есть независимая сверка с фактически обнаруженными тестами. `browser_catalog.py` проверяет поиск по методу, переход к исходнику, права и изменение уровня проверки в редакторе.
+
+`browser_review.py` проверяет сводку, раскраску карты, [измерения от оператора](docs/web.md#передать-измерения-в-atlas), сравнение версий, подбор регрессии и выгрузку плана.
 
 `browser_canvas.py` проверяет работу аналитика, разработчика и тестировщика с чистого холста, отказ и повторную попытку, доступ к слоям, правку отдельного условия, сохранение размещения и конфликт версий в настоящей ветке Git.
 

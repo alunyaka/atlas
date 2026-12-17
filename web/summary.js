@@ -17,8 +17,8 @@ function risks(model) {
     for (const gap of model.gaps) {
       entries.push({
         href: checkLink(gap.scenario, gap),
-        kind: uiText('Без автотеста'),
-        name: gap.title,
+        kind: uiText('Без автотеста') + ' · ' + gap.scenario.id + '.' + gap.id,
+        name: uiText('Ожидается') + ' · ' + gap.title,
         note: gap.scenario.title,
         priority: gap.scenario.priority,
       })
@@ -123,7 +123,13 @@ export function summaryView(model) {
         : uiText('Нет отчёта для этой версии')
   return `<div class="page health-view">${crumb(uiText('Сводка'))}
     <h1>${uiText('Сводка и риски')}</h1>
+    <a class="rs-entry" data-risk-map href="#/architecture?metric=${tests ? 'coverage' : code ? 'done' : 'inventory'}">
+      ${icon('layers-3', 16)}${uiText('Риски на карте')}${icon('arrow-up-right', 14)}</a>
     <p class="intro">${esc(model.data.product.title)} · ${branch ? esc(branch) + ' · ' : ''}<code>${sha}</code></p>
+    ${entries.some(e => e.priority === 'critical') ?
+      `<button type="button" data-summary-critical class="rs-alert">${icon('circle-alert',16)}
+        ${uiText('Критические риски')} · ${entries.filter(e => e.priority === 'critical').length}
+        ${icon('arrow-down',14)}</button>` : ''}
     <div class="metrics">
       ${code ? metric(uiText('Реализовано переходов'), done, total, uiText('По отметкам разработчиков'), 'list', '') : ''}
       ${
@@ -158,20 +164,21 @@ export function summaryView(model) {
           : ''
       }
     </div>
-    ${tests ? renderTestSummary(model.tests) : ''}
-    ${code ? languageSummary(model) : ''}
     <h2>${uiText('Требуют внимания ·')} ${entries.length}</h2>
+    ${!tests || !code ? `<p class="rs-access">${icon('info',16)}${uiText('Сводка ограничена вашими правами. Закрытые слои не проверялись.')}</p>` : ''}
     <p class="intro">${uiText('Здесь собраны пробелы в модели и незавершённые работы в доступных слоях.')}${tests ? ` ${uiText('Ошибки и пропуски из отчёта показаны отдельно от отсутствующих результатов.')}` : ''}</p>
-    <div class="panel summary-list">${
+    <div class="panel summary-list rs-risks">${
       entries
         .map(
-          (e) => `<a href="${e.href}"><div>
+          (e) => `<a href="${e.href}" data-risk-priority="${esc(e.priority || '')}"><div>
       <span>${esc(e.kind)}</span><b>${esc(e.name)}</b><small>${esc(e.note)}</small></div>
       ${e.priority ? priorityPill(e.priority) : ''}${icon('chevron-right', 17)}</a>`,
         )
         .join('') ||
       `<p class="empty">${uiText('В доступных слоях нет открытых замечаний по этим критериям.')}</p>`
     }</div>
+    ${tests ? renderTestSummary(model.tests) : ''}
+    ${code ? languageSummary(model) : ''}
     ${
       tests
         ? `<section id="runs"><h2>${report ? uiText('Результаты автотестов') : uiText('Автотесты')}</h2><p class="intro">${report ? status + ` ${uiText('· Без результата')} ` + missing + ` ${uiText('из')} ` + model.tests.length : uiText('Маркеры указывают на исходный код. Данных о запусках нет.')}</p>

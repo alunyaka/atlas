@@ -1,0 +1,210 @@
+atlas "0.1"
+
+test release_summary for review_summary {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_summary - 125:152"
+  covers totals, report, gap
+  group "Браузер / Риски выпуска"
+  annotation "Тест отдельно пересчитывает готовые переходы и ожидания с привязками. Из сводки открывает раскраску и переходит к save_tests.audit."
+}
+test release_risks for inspect_risks {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_risks - 155:245"
+  covers coverage, ready, inventory, runs, defects, churn, freshness, details, reset
+  group "Браузер / Риски выпуска"
+  annotation "В магазине реализованы два перехода из трёх. С тестами связаны два ожидания из четырёх, а у таблицы Basket оба ожидания. Тест переключает семь режимов, сравнивает два периода и возвращается к маршруту."
+}
+test release_failed_run for inspect_risks {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_failed_run - 415:436"
+  covers failed
+  group "Браузер / Риски выпуска"
+  annotation "Проверка отправляет в тестовый проект учебный отчёт с ошибкой, сверяет время и окружение, проверяет метку ошибки таблицы и число связанных ожиданий."
+}
+test release_comparison for compare_risks {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_comparison - 248:266"
+  covers added, checks, gap, report, open
+  group "Браузер / Риски выпуска"
+  annotation "В новой версии тест report_by_sha связан с четырьмя новыми ожиданиями. Для этой версии нет отчёта. Переход к save_tests.audit сохраняет точную ревизию справа."
+}
+test release_permissions for hidden_risks {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_permissions - 269:308"
+  covers layers, access, impact
+  group "Браузер / Риски выпуска"
+  annotation "Владелец выключает и снова включает слои. Гостю недоступны показатели кода, тестов и подбор регрессии."
+}
+test release_impact for inspect_impact {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_impact - 311:345"
+  covers direct, data, scope, indirect, reason
+  group "Браузер / Влияние изменений"
+  annotation "Для Project.report прямыми являются Report.show, Report.absent и Report.history. Через report_revision видны косвенные шаги Report.reject и Report.store."
+}
+test release_changes for compare_impact {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_changes - 348:369"
+  covers added, removed
+  group "Браузер / Влияние изменений"
+  annotation "При переходе на версию 2.0 рекомендован report_by_sha. При возврате к версии 1.0 остаётся объяснение из левого снимка. Тест уже недоступен для выбора."
+}
+test release_regression for select_regression {
+  runner "playwright"
+  level e2e
+  target "tests/browser_review.py::verify_regression - 372:412"
+  covers once, manual, choice, export
+  group "Браузер / Регрессия"
+  annotation "План для Project.report содержит report_by_sha ровно один раз. В магазине у sold_out две ручные проверки. В маркетплейсе тест снимает одну рекомендацию и проверяет выгрузку цели без диапазона строк."
+}
+test risk_distinct_objects for risk_counts {
+  runner "unittest"
+  level integration
+  target "tests/test_risk_metrics.py::RiskMetricsTests::test_distinct_objects - 43:62"
+  covers unique, collapse
+  group "Разработка / Риски выпуска"
+  annotation "Повтор шага и дополнительная привязка не меняют долю покрытия. При сворачивании учитываются уникальные ID."
+}
+test risk_results_and_critical_gap for risk_counts {
+  runner "unittest"
+  level integration
+  target "tests/test_risk_metrics.py::RiskMetricsTests::test_results_and_critical_gap - 87:106"
+  covers results, criticalGap
+  group "Разработка / Риски выпуска"
+  annotation "Для выбранной версии тест сравнивает число успешных, ошибочных, неполных и пропущенных проверок, а также проверок без данных. Успешный qa_commit не закрывает ожидание save_tests.audit."
+}
+test risk_no_evidence_is_not_zero for risk_access {
+  runner "unittest"
+  level integration
+  target "tests/test_risk_metrics.py::RiskMetricsTests::test_no_evidence_is_not_zero - 64:85"
+  covers access, missing, empty, zero, revision
+  group "Разработка / Риски выпуска"
+  annotation "Тест сверяет причины отсутствия показателя. При наличии измерений видны и нулевые значения, включая ноль открытых дефектов."
+}
+test risk_evidence_by_area for risk_sources {
+  runner "unittest"
+  level integration
+  target "tests/test_risk_metrics.py::RiskMetricsTests::test_evidence_by_area - 108:133"
+  covers area, period, history
+  group "Разработка / Риски выпуска"
+  annotation "Тест сравнивает перечень функций по всей карте и в Catalog, проверяет привязку дефекта, актуальность файлов и периоды с семью и нулём изменений."
+}
+test evidence_operator_cli for publish_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_operator_cli - 67:89"
+  covers saved
+  group "Разработка / Импорт измерений"
+  annotation "Проверяются идентификаторы снимка, импорт через CLI, чтение после открытия хранилища и отдельное действие evidence в журнале."
+}
+test evidence_replace_and_clear for publish_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_replace_and_clear - 91:100"
+  covers partial
+  group "Разработка / Импорт измерений"
+  annotation "Пустой список обнуляет дефекты, null удаляет раздел, соседние измерения сохранены."
+}
+test evidence_pipeline_without_git for publish_pipeline_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_pipeline_without_git - 102:144"
+  covers pipeline
+  group "Разработка / Импорт измерений"
+  annotation "Все три слоя опубликованы через API. Тест запрещает запуск внешних процессов и проверяет, что после смены версии или конфигурации прежние данные не попадают в новый снимок."
+}
+test evidence_seed_inventory for seed_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_seed_inventory - 146:155"
+  covers inventory
+  group "Разработка / Импорт измерений"
+  annotation "У учебной версии 2.0 перечень совпадает с docs/atlas-inventory.json с исключёнными ссылками на исходники. В версии 1.0 перечня нет."
+}
+test evidence_wrong_scope for reject_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_wrong_scope - 157:167"
+  covers scope
+  group "Разработка / Импорт измерений"
+  annotation "Импорт отклонён для неизвестной ветки, чужой версии, проекта и конфигурации."
+}
+test evidence_invalid_evidence for reject_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_invalid_evidence - 169:204"
+  covers invalid
+  group "Разработка / Импорт измерений"
+  annotation "Ошибки синтаксиса и ссылок отклоняют пакет без изменения сохранённых разделов."
+}
+test evidence_visibility for read_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_evidence.py::EvidenceTests::test_visibility - 206:217"
+  covers visible, hidden
+  group "Разработка / Импорт измерений"
+  annotation "Гостю доступен только перечень функций. Читатель видит и измерения кода."
+}
+test impact_report_handler for impact_links {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_report_handler - 37:56"
+  covers exact, context
+  group "Разработка / Влияние изменений"
+  annotation "Project.report связан с тремя переходами и чтением Runs. Через требование revision_scope и сценарий report_revision прослеживается единственная рекомендация report_by_sha."
+}
+test impact_shared_handler for impact_graph {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_shared_handler - 58:65"
+  covers shared
+  group "Разработка / Влияние изменений"
+  annotation "Общий обработчик add_to_korzina() связан с Cart.add и Cart.unavailable. Открытие страницы Cart.open не является прямой связью."
+}
+test impact_event_cycle for impact_graph {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_event_cycle - 67:86"
+  covers events
+  group "Разработка / Влияние изменений"
+  annotation "Проверяются отправители и получатели RefundRequested. При обходе возврата через refunds.start после повторной попытки не дублируются узлы и тесты."
+}
+test impact_file_precision for impact_graph {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_file_precision - 88:105"
+  covers file
+  group "Разработка / Влияние изменений"
+  annotation "Изменение только файла даёт гипотезу, без ложной связи соседних методов."
+}
+test impact_compare_reversed for impact_versions {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_compare_reversed - 107:162"
+  covers reverse, current
+  group "Разработка / Влияние изменений"
+  annotation "В прямом сравнении один report_by_sha добавлен. В обратном сравнении сохраняются прежние связи report_revision и исключён удалённый тест."
+}
+test impact_visibility_and_layout for impact_versions {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_visibility_and_layout - 164:183"
+  covers layers, layout
+  group "Разработка / Влияние изменений"
+  annotation "Геометрия не влияет на отбор. Закрытые и отключённые слои исключены."
+}
+test impact_export_selection for regression_export {
+  runner "unittest"
+  level integration
+  target "tests/test_impact.py::ImpactTests::test_export_selection - 185:205"
+  covers selection, markers, manual
+  group "Разработка / Регрессия"
+  annotation "Уникальные выбранные ID, обе версии, маркер 35–74 или null с target, ручные проверки sold_out отдельно."
+}

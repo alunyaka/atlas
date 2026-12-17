@@ -1,3 +1,5 @@
+import { mountImpact } from './impact.js'
+import { comparisonReadiness } from './review.js'
 import { uiText, locale, historyTitle } from './i18n.js'
 import { icon, esc, count } from './model.js'
 import { mountGraph } from './graph.js'
@@ -90,7 +92,7 @@ function summary(data, graph) {
       ${haveTests ? countChanges(changes.filter((r) => r.kind === 'tests')) : ''}</div>`
     }
     ${haveTests ? `<p class="cm-gaps">${uiText('Критические проверки без теста')} <b>${criticalGaps(left.model)} → ${criticalGaps(right.model)}</b></p>` : ''}
-    </div>`
+    ${comparisonReadiness(data)}</div>`
 }
 
 function changeList(data, indices = null) {
@@ -229,7 +231,7 @@ export function mountComparison(main, model, request, openFile) {
   }
   let kind = params.get('map'),
     only = params.get('only') === '1'
-  let clean,
+  let cleanImpact, clean,
     sequence = 0,
     comparison,
     graph
@@ -251,7 +253,12 @@ export function mountComparison(main, model, request, openFile) {
     if (!cache.has(branch)) cache.set(branch, request('history', undefined, { branch, revision: '' }))
     return cache.get(branch)
   }
+  function clearImpact() {
+    cleanImpact?.()
+    cleanImpact = null
+  }
   function inspect(rows, node) {
+    clearImpact()
     if (rows.length === 1) aside.innerHTML = detail(comparison, comparison.changes[rows[0]])
     else if (rows.length)
       aside.innerHTML =
@@ -282,6 +289,7 @@ export function mountComparison(main, model, request, openFile) {
   async function load(first = false) {
     const current = ++sequence
     clean?.()
+    clearImpact()
     comparison = null
     tools.replaceChildren()
     plot.innerHTML = `<p class="cm-clear">${uiText('Сравниваем версии…')}</p>`
@@ -311,6 +319,21 @@ export function mountComparison(main, model, request, openFile) {
     const button = e.target.closest('button')
     if (!button) return
     const d = button.dataset
+    if (d.review === 'impact') {
+      const top = aside.scrollTop
+      const host = document.createElement('section')
+      host.className = 'review-panel'
+      aside.replaceChildren(host)
+      const close = () => {
+        inspect([])
+        aside.scrollTop = top
+        find('[data-review="impact"]')?.focus({ preventScroll:true })
+      }
+      cleanImpact = mountImpact(host, {comparison, model, close})
+      host.querySelector('button')?.focus({preventScroll:true})
+      aside.scrollTop = 0
+      return
+    }
     if ('retry' in d) {
       if (!picks.children.length) {
         state.leftBranch = base
@@ -356,6 +379,7 @@ export function mountComparison(main, model, request, openFile) {
   main.addEventListener('click', click)
   load(true)
   return () => {
+    clearImpact()
     sequence++
     clean?.()
     main.removeEventListener('change', change)

@@ -5,6 +5,12 @@ artifact Workspace {
   file "web/test-catalog.js"
   file "web/test-catalog.css"
   file "web/summary.js"
+  file "web/review.js"
+  file "web/risk-model.js"
+  file "web/review.css"
+  file "web/impact-model.js"
+  file "web/impact.js"
+  file "web/impact.css"
   file "web/app.js"
   file "web/trace.js"
   file "web/workspace.js"
@@ -17,6 +23,7 @@ artifact Workspace {
   file "web/architecture.js"
   file "web/architecture.css"
   file "web/architecture-model.js"
+  file "web/architecture-wires.js"
   file "web/scenario-paths.js"
   file "web/architecture-details.js"
   file "web/architecture-navigation.js"
@@ -41,6 +48,7 @@ artifact Editor {
   file "web/canvas-flow.js"
   file "web/canvas-flow.css"
 }
+artifact EvidenceCli { technology "Python" file "tools/evidence.py" }
 artifact Api {
   technology "Python"
   file "tools/admin.py"
