@@ -1,0 +1,33 @@
+atlas "0.1"
+artifact Store {
+  technology "React"
+  file "frontend/goods.ts"
+  file "frontend/market.css"
+}
+artifact Catalog { technology "Java" file "backend/goods.java" }
+artifact Market { technology "PostgreSQL" }
+
+implement Cart.open {
+  status done
+  handler "get_goods()"
+  at Catalog
+  call loadGoods "GET /goods/{id}"
+  call readGoods "SELECT"
+  group "Бэкенд / Каталог"
+}
+implement Cart.add {
+  status done
+  handler "add_to_korzina()"
+  at Catalog
+  call submit "POST /korzina"
+  call save "INSERT"
+  group "Бэкенд / Корзина"
+}
+implement Cart.unavailable {
+  status doing
+  handler "add_to_korzina()"
+  at Catalog
+  call submit "POST /korzina"
+  call readGoods "SELECT"
+  group "Бэкенд / Корзина"
+}

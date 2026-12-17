@@ -60,6 +60,7 @@ def redact(model, access):
     result = dict(model)
     if access["code"] == "none":
         result["implements"] = {}
+        result["artifacts"] = {}
     if access["tests"] == "none":
         result["tests"] = {}
     return result
@@ -80,7 +81,8 @@ def sources(project, model):
 def compare(before, after):
     """Small semantic diff. A changed ordered path counts as a changed scenario."""
     changes = []
-    for group in ("requirements", "modules", "scenarios", "implements", "tests", "triggers"):
+    for group in ("requirements", "modules", "scenarios", "implements", "tests", "triggers",
+                  "components", "connections", "artifacts"):
         for key in sorted(before[group].keys() | after[group].keys()):
             a, b = before[group].get(key), after[group].get(key)
             if a != b:

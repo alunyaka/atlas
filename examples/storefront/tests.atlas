@@ -1,0 +1,6 @@
+atlas "0.1"
+test add_to_korzina for shopping {
+  target "tests/test_add_to_korzina.py::test_add_to_korzina - 35:74"
+  covers item, quantity
+  group "Интеграционные / Корзина"
+}

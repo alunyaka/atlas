@@ -31,7 +31,7 @@ class Token(str):
         return AtlasError(f"{self.location}: {message}")
 
 
-# Новые слова requirement, text, transitions, scenarios и source контекстны.
+# Расширения 0.1 (включая component, path, group и call) контекстны.
 # Старые проекты 0.1 могли использовать каждое из них как идентификатор.
 KEYWORDS = set("""
     atlas product input event module initial state final transition on when emit
@@ -42,8 +42,9 @@ IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 PUNCT = {"{", "}", ":", ".", ",", "->"}
 LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|->|[{}:.,]')
 LAYERS = {
-    "analysis": {"product", "input", "event", "module", "scenario", "requirement"},
-    "code": {"implement"},
+    "analysis": {"product", "input", "event", "module", "scenario", "requirement",
+                 "component", "connection"},
+    "code": {"implement", "artifact"},
     "tests": {"test"},
 }
 
@@ -149,7 +150,7 @@ class Parser:
             raise version.error('поддерживается только версия atlas "0.1"')
         while self.current:
             kind = self.take("product", "input", "event", "module", "scenario",
-                             "requirement", "implement", "test")
+                             "requirement", "implement", "test", "component", "connection", "artifact")
             if layer is not None and kind not in LAYERS[layer]:
                 raise kind.error(f"объявление {kind} недопустимо в слое {layer}")
             key = self.identifier()
@@ -166,12 +167,53 @@ class Parser:
                 insert(model["scenarios"], key, self.scenario(key), kind)
             elif kind == "requirement":
                 insert(model["requirements"], key, self.requirement(key), kind)
+            elif kind in ("component", "connection", "artifact"):
+                insert(model[kind + "s"], key, self.architecture(kind, key), kind)
             elif kind == "implement":
                 binding = self.implementation(key)
                 name = Token(f"{key}.{binding['transition']}", key.location)
                 insert(model["implements"], name, binding, kind)
             else:
                 insert(model["tests"], key, self.test(key), kind)
+
+    def group(self):
+        if not self.accept("group"):
+            return {}
+        token = self.current
+        parts = [s.strip() for s in self.string().split("/")]
+        if not all(parts) or len(parts) > 16:
+            raise token.error("group требует от 1 до 16 непустых названий через /")
+        return {"group": parts}
+
+    def architecture(self, kind, key):
+        data = {"id": key}
+        if kind != "artifact":
+            data["title"] = self.string()
+        self.take("{")
+        if kind == "component":
+            self.take("kind")
+            data["kind"] = self.take("actor", "system", "service", "database", "table")
+            if self.accept("parent"):
+                data["parent"] = self.identifier()
+        elif kind == "connection":
+            self.take("from")
+            data["from"] = self.identifier()
+            self.take("to")
+            data["to"] = self.identifier()
+        else:
+            if self.accept("technology"):
+                data["technology"] = self.string()
+            data["files"] = []
+            while self.accept("file"):
+                token = self.current
+                path = self.string()
+                if not safe_path(path) or path in data["files"]:
+                    raise token.error("file требует уникальный относительный путь")
+                data["files"].append(path)
+            if not data["files"] and "technology" not in data:
+                raise key.error("artifact требует technology или file")
+        self.take("}")
+        return data
 
     def module(self, key):
         title = self.string()
@@ -203,8 +245,9 @@ class Parser:
         trigger = self.identifier()
         condition = self.string() if self.accept("when") else None
         events = self.ids() if self.accept("emit") else []
+        path = self.ids() if self.accept("path") else []
         return {"id": name, "source": source, "target": target,
-                "on": trigger, "when": condition, "emit": events}
+                "on": trigger, "when": condition, "emit": events, **({"path": path} if path else {})}
 
     def requirement(self, key):
         title = self.string()
@@ -215,9 +258,10 @@ class Parser:
         text = self.string()
         transitions = self.ids(qualified=True) if self.accept("transitions") else []
         scenarios = self.ids() if self.accept("scenarios") else []
+        group = self.group()
         self.take("}")
         return {"id": key, "title": title, "priority": priority, "text": text,
-                "transitions": transitions, "scenarios": scenarios}
+                "transitions": transitions, "scenarios": scenarios, **group}
 
     def scenario(self, key):
         title = self.string()
@@ -252,9 +296,10 @@ class Parser:
             insert(expects, name, self.string(), "expect")
             if not self.accept("expect"):
                 break
+        group = self.group()
         self.take("}")
         return {"id": key, "title": title, "priority": priority, "given": given,
-                "use": instances, "steps": list(steps.values()), "expects": expects}
+                "use": instances, "steps": list(steps.values()), "expects": expects, **group}
 
     def implementation(self, module):
         self.take(".")
@@ -272,9 +317,16 @@ class Parser:
             if not safe_path(source):
                 raise token.error("source должен быть относительным путём без скрытых сегментов")
         ticket = self.string() if self.accept("ticket") else None
+        extra = {}
+        if self.accept("at"):
+            extra["at"] = self.identifier()
+        while self.accept("call"):
+            link = self.identifier()
+            insert(extra.setdefault("calls", {}), link, self.string(), "call")
+        extra.update(self.group())
         self.take("}")
         return {"module": module, "transition": transition, "status": status,
-                "handler": handler, "source": source, "ticket": ticket}
+                "handler": handler, "source": source, "ticket": ticket, **extra}
 
     def test(self, key):
         self.take("for")
@@ -292,9 +344,10 @@ class Parser:
                 raise token.error(str(exc)) from None
         self.take("covers")
         covers = self.ids()
+        group = self.group()
         self.take("}")
         return {"id": key, "scenario": scenario, "runner": runner,
-                "target": target, "covers": covers, **({"marker": location} if location else {})}
+                "target": target, "covers": covers, **({"marker": location} if location else {}), **group}
 
 
 def check_scenario(model, scenario):
@@ -324,8 +377,29 @@ def check_scenario(model, scenario):
 
 
 def validate(model):
+    components = model["components"]
+    parents = {"service": "system", "database": "system", "table": "database"}
+    for node in components.values():
+        if "parent" in node:
+            parent = resolve(components, node["parent"], "component")
+            # Strictly decreasing depth also rules out cycles.
+            if parents.get(node["kind"]) != parent["kind"]:
+                raise node["parent"].error(f"недопустимый parent для {node['kind']}")
+        elif node["kind"] == "table":
+            raise node["id"].error("table требует parent типа database")
+    for connection in model["connections"].values():
+        for endpoint in ("from", "to"):
+            resolve(components, connection[endpoint], "component")
+    for ref in model["artifacts"]:
+        resolve(components, ref, "component")
     for module in model["modules"].values():
         for edge in module["transitions"].values():
+            previous = None
+            for link in edge.get("path", []):
+                conn = resolve(model["connections"], link, "connection")
+                if previous and conn["from"] != previous:
+                    raise link.error(f"разрыв path перед {link}, ожидается связь из {previous}")
+                previous = conn["to"]
             source = resolve(module["states"], edge["source"], "state")
             if source["kind"] == "final":
                 raise edge["source"].error(f"из final {source['id']} невозможен переход")
@@ -345,7 +419,17 @@ def validate(model):
             resolve(model["scenarios"], scenario, "scenario")
     for binding in model["implements"].values():
         module = resolve(model["modules"], binding["module"], "module")
-        resolve(module["transitions"], binding["transition"], "transition")
+        edge = resolve(module["transitions"], binding["transition"], "transition")
+        path = edge.get("path", [])
+        if "at" in binding:
+            node = binding["at"]
+            resolve(components, node, "component")
+            if path and not any(node in (model["connections"][k]["from"],
+                                         model["connections"][k]["to"]) for k in path):
+                raise node.error(f"компонент {node} отсутствует в path перехода")
+        for link in binding.get("calls", {}):
+            if link not in path:
+                raise link.error(f"связь {link} для call отсутствует в path перехода")
     for test in model["tests"].values():
         scenario = resolve(model["scenarios"], test["scenario"], "scenario")
         for expectation in test["covers"]:
@@ -425,6 +509,7 @@ def load(path: str | Path, *, assignments=None) -> dict:
     if not paths:
         raise AtlasError(f"{root}:1: не найдены файлы *.atlas")
     model = {"product": None, "triggers": {}, "modules": {}, "requirements": {},
+             "components": {}, "connections": {}, "artifacts": {},
              "scenarios": {}, "implements": {}, "tests": {}}
     for file in paths:
         Parser(file).parse(model, layers.get(file))

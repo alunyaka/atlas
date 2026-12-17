@@ -1,0 +1,49 @@
+atlas "0.1"
+input View "Открыть товар"
+input Add "Добавить в корзину"
+
+module Cart "Корзина" {
+  initial Empty "Корзина пуста"
+  state Viewing "Карточка открыта"
+  final Added "Товар в корзине"
+  final SoldOut "Товар закончился"
+  transition open Empty -> Viewing on View path visit, loadGoods, readGoods
+  transition add Viewing -> Added on Add when "Товар есть в наличии" path visit, submit, save
+  transition unavailable Viewing -> SoldOut on Add when "Остаток стал нулевым" path visit, submit, readGoods
+}
+
+requirement add_item "Добавление товара" {
+  priority critical
+  text "После нажатия «В корзину» выбранный товар появляется в корзине покупателя."
+  transitions Cart.add
+  scenarios shopping
+  group "Покупка / Корзина"
+}
+requirement check_stock "Товар закончился" {
+  priority high
+  text "Если последний экземпляр купили до добавления, показать сообщение и оставить корзину пустой."
+  transitions Cart.unavailable
+  scenarios sold_out
+  group "Покупка / Остатки"
+}
+
+scenario shopping "Добавление товара" {
+  priority critical
+  given "Покупатель открыл магазин. Корзина пуста, товар есть на складе."
+  use cart: Cart
+  step view: cart.open
+  step put: cart.add
+  expect item "В корзине находится выбранный товар."
+  expect quantity "Количество добавленного товара равно единице."
+  group "Покупка / Корзина"
+}
+scenario sold_out "Последний экземпляр продан" {
+  priority high
+  given "Другой покупатель забрал последний экземпляр, пока карточка была открыта."
+  use cart: Cart
+  step view: cart.open
+  step refuse: cart.unavailable
+  expect unchanged "Корзина осталась пустой."
+  expect warning "Покупатель видит сообщение «Товар закончился»."
+  group "Покупка / Корзина"
+}
