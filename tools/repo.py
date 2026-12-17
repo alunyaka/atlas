@@ -19,6 +19,7 @@ MAX_PROJECT = 4 * MAX_FILE
 MAX_FILES = 128
 MANIFEST = "atlas.project.json"
 TRACKING = "refs/remotes/atlas/"
+TAG_TRACKING = "refs/atlas-tags/"
 
 
 class RepoError(Exception):
@@ -143,7 +144,7 @@ class Repo:
         self._git("fetch", "--atomic", "--prune", "--no-tags", "--no-write-fetch-head",
                   "--no-auto-gc", "--no-recurse-submodules",
                   *(local if self.protocol == "file" else []), "--", self.remote,
-                  f"+refs/heads/*:{TRACKING}*")
+                  f"+refs/heads/*:{TRACKING}*", f"+refs/tags/*:{TAG_TRACKING}*")
 
     def branches(self) -> dict[str, str]:
         output = self._git("for-each-ref", "--format=%(refname:strip=3) %(objectname)", TRACKING)
@@ -160,6 +161,21 @@ class Repo:
         if not isinstance(branch, str) or not (sha := self.branches().get(branch)):
             raise RepoError("Ветка не найдена.")
         return sha
+
+    def tags(self, branch):
+        """Only names and commit IDs reachable from the selected branch, never arbitrary refs."""
+        output = self._git("for-each-ref", "--merged=" + self._head(branch),
+                           "--sort=-creatordate", "--count=100",
+                           "--format=%(refname:strip=2) %(objectname) %(objecttype) %(*objectname) %(*objecttype)",
+                           TAG_TRACKING)
+        tags = []
+        for line in output.splitlines():
+            name, sha, kind, peeled, target = line.split(b" ")
+            if kind == b"tag":
+                sha, kind = peeled, target
+            if kind == b"commit":
+                tags.append({"name": name.decode("utf-8", "replace"), "sha": sha.decode("ascii")})
+        return tags
 
     def history(self, branch: str, limit=30) -> list[dict]:
         if type(limit) is not int or not 1 <= limit <= 100:
@@ -257,6 +273,23 @@ class Repo:
             if name == path:
                 return self._read(entry)
         raise RepoError("Исходный файл не найден.")
+
+    def regular_sources(self, sha, paths):
+        """Check model declarations against the pinned tree without reading file contents."""
+        _check_sha(sha)
+        names = sorted(set(paths))
+        found = {}
+        for offset in range(0, len(names), 64):
+            batch = names[offset:offset+64]
+            for name in batch:
+                _check_path(name)
+            output = self._git("ls-tree", "-zl", "--full-tree", sha, "--", *batch)
+            for entry in output.split(b"\0")[:-1]:
+                header, raw = entry.split(b"\t", 1)
+                mode, kind, oid, size = header.split()
+                if mode in (b"100644", b"100755") and kind == b"blob" and int(size) <= MAX_FILE:
+                    found[raw.decode("utf-8")] = oid
+        return found
 
     def _writable(self, branch):
         if (not isinstance(branch, str) or branch == self.base or len(branch) > 200

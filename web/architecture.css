@@ -458,6 +458,25 @@
 .am-component.traced {
   border-color: var(--am-qa);
 }
+/* Emphasize the selected route on components with many operations. */
+.am-tracing .am-actions:has(> :nth-child(5)) .am-action:not(.used),
+.am-tracing .am-methods:has(.am-method:nth-child(5)) .am-method:not(.used) {
+  display: none;
+}
+@media (min-width: 761px) {
+  .am-board .am-roots:has(> :nth-child(4)) {
+    gap: clamp(44px, 6.8cqw, 112px);
+    padding: 18px 12px 94px;
+  }
+  .am-roots:has(> :nth-child(4)) .am-children {
+    gap: 48px;
+  }
+  .am-roots:has(> :nth-child(4)) :is(.am-action, .am-method, .am-file) {
+    margin-top: 5px;
+    min-height: 27px;
+    padding-block: 4px;
+  }
+}
 .am-board[data-level='0'] .am-expand,
 .am-board[data-level='0'] .am-files,
 .am-board[data-level='0'] .am-methods,
@@ -528,6 +547,15 @@
 .am-wire-label.am-off,
 .am-wire-label.am-plain {
   color: var(--secondary);
+}
+.am-roots:has(> :nth-child(4)) ~ .am-wires .am-wire-label {
+  font-size: 10px;
+  padding: 3px;
+}
+.am-roots:has(> :nth-child(4)) ~ .am-wires .am-wire-label b {
+  display: block;
+  padding: 0;
+  white-space: normal;
 }
 .am-wire-label:hover {
   border-color: currentColor;
@@ -935,6 +963,9 @@
   }
 }
 @media (min-width: 931px) and (max-width: 1070px) {
+  .am-switch svg {
+    display: none;
+  }
   .am-heading {
     gap: 9px;
     padding-inline: 12px;
@@ -950,7 +981,32 @@
     font-size: 12px;
   }
 }
+@media (min-width: 761px) {
+  @container (max-width:570px) {
+    .am-board .am-roots:has(> :nth-child(4)) {
+      padding-inline: 5px;
+      gap: 42px;
+    }
+    .am-roots:has(> :nth-child(4)) .am-actor {
+      width: 64px;
+    }
+    .am-roots:has(> :nth-child(4)) .am-system {
+      width: 132px;
+    }
+    .am-roots:has(> :nth-child(4)) .am-system:has(.am-tables) {
+      width: 174px;
+    }
+    .am-roots:has(> :nth-child(4)) .am-system:has(.am-component:only-child) {
+      width: 110px;
+    }
+  }
+}
 @media (max-width: 760px) {
+  .am-board:not([data-level='0']) .am-system-title {
+    position: relative;
+    z-index: 2;
+    background: #eef4ff;
+  }
   .am-roots {
     flex-direction: column;
     padding: 17px 10px;
@@ -1083,4 +1139,29 @@
   .am-stops button {
     font-size: 10px;
   }
+}
+
+.am-system,
+.am-noted {
+  position: relative;
+}
+.am-noted > .annotation-btn,
+.am-system > .annotation-btn,
+.am-component > .annotation-btn {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  z-index: 3;
+}
+.am-system:has(> .annotation-btn) .am-system-title,
+.am-component:has(> .annotation-btn) .am-component-title {
+  padding-right: 22px;
+}
+.am-noted .am-table {
+  width: 100%;
+  padding-right: 24px;
+}
+.am-noted:has(.am-actor) .annotation-btn {
+  right: 0;
+  top: -6px;
 }

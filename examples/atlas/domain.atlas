@@ -1,0 +1,70 @@
+atlas "0.1"
+
+input SignIn "Войти в Atlas"
+input SignOut "Выйти из Atlas"
+input CheckSession "Проверить сеанс"
+input OpenProject "Открыть карту"
+input CreateBranch "Создать ветку"
+input ReadFiles "Открыть редактор"
+input SaveDraft "Сохранить черновик"
+input CheckModel "Проверить модель"
+input SaveChanges "Создать коммит"
+input RetryCommit "Повторить запрос"
+input DiscardDraft "Удалить черновик"
+event Committed "Коммит опубликован"
+
+module Session "Сеанс" {
+  initial Anonymous "Без сеанса"
+  state Active "Вход выполнен"
+  state Closed "Сеанс завершён"
+  final Denied "Нужен новый вход"
+
+  transition login Anonymous -> Active on SignIn when "Пароль верный" path visit, login, sessions
+  transition refuse Anonymous -> Anonymous on SignIn when "Пароль неверный" path visit, login
+  transition logout Active -> Closed on SignOut path visit, logout, sessions
+  transition revoked Closed -> Denied on CheckSession when "Сеанс удалён" path session, sessions
+  transition expired Active -> Denied on CheckSession when "Срок действия истёк" path session, sessions
+  transition invalidated Active -> Denied on CheckSession when "Администратор отозвал роль" path session, sessions
+}
+
+module Access "Доступ к карте" {
+  initial Requested "Выбран проект"
+  final Visible "Доступны все слои"
+  final Limited "Доступна аналитика"
+  final Denied "Доступ закрыт"
+
+  transition full Requested -> Visible on OpenProject when "Участник имеет роль QA" path visit, workspace
+  transition guest Requested -> Limited on OpenProject when "Участник имеет роль гостя" path visit, workspace
+  transition blocked Requested -> Denied on OpenProject when "Нет прав на проект" path workspace
+}
+
+module Branch "Рабочая ветка" {
+  initial Main "Основная ветка"
+  state Working "Рабочая ветка"
+  state Saved "Коммит сохранён"
+  final Unchanged "Коммит сохранён один раз"
+
+  transition protected Main -> Main on ReadFiles when "Запрошены файлы для правки main" path files
+  transition create Main -> Working on CreateBranch when "Версия проекта актуальна" path visit, create, push
+  transition open Working -> Working on ReadFiles when "Тестировщику доступен слой тестов" path edit, files
+  transition forbidden Working -> Working on SaveChanges when "Правка аналитики отклонена (403)" path commit
+  transition save Working -> Saved on SaveChanges when "Права, версия и модель проверены" emit Committed path edit, commit, push
+  transition repeat Saved -> Unchanged on RetryCommit when "Указана версия до коммита" path commit
+}
+
+module Draft "Черновик" {
+  initial Editing "Редактор открыт"
+  state Stored "Черновик сохранён"
+  state Conflict "Ветка изменилась"
+  state Valid "Правки проверены"
+  final Cleared "Черновик удалён"
+  final Published "Черновик очищен"
+
+  transition save Editing -> Stored on SaveDraft path edit, draft, drafts
+  transition invalid Stored -> Stored on CheckModel when "У теста нет соответствующего ожидания" path validate
+  transition reject Stored -> Stored on SaveChanges when "Проверка модели выявила ошибку" path commit
+  transition stale Stored -> Conflict on SaveChanges when "Коллега обновил ветку" path commit
+  transition preview Conflict -> Valid on CheckModel when "Правки применены к новой версии" path edit, validate
+  transition publish Valid -> Published on Committed path drafts
+  transition discard Stored -> Cleared on DiscardDraft path edit, draft, drafts
+}

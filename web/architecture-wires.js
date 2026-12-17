@@ -32,8 +32,11 @@ export function drawConnections(board, elements, bundles, state, level) {
   }
   function port(node, kind, link, fallback) {
     if (level !== 3 || !state.show[kind === 'action' ? 'scenarios' : 'code']) return fallback
-    const parts = elements.get(node.id).parentElement.querySelectorAll('.am-' + kind)
-    const row = [...parts].find((part) => part.dataset.refs.split(' ').some((ref) => link.refs.has(ref)))
+    if (node.kind === 'actor' || node.kind === 'table') return fallback
+    const parts = elements.get(node.id).parentElement.querySelectorAll(':scope > .am-items .am-' + kind)
+    const row = [...parts].find(
+      (part) => part.offsetHeight && part.dataset.refs.split(' ').some((ref) => link.refs.has(ref)),
+    )
     return row ? box(row).cy : fallback
   }
   const groups = new Map()
@@ -43,14 +46,25 @@ export function drawConnections(board, elements, bundles, state, level) {
     groups.get(id).push(b)
   }
   const labelPositions = []
+  const stacked = matchMedia('(max-width:760px)').matches
+  const narrow = bounds.width <= 780 || board.querySelector('.am-roots').children.length >= 4
+  const obstacles = stacked
+    ? [...board.querySelectorAll('.am-component,.am-system-title')]
+        .filter((el) => getComputedStyle(el).visibility !== 'hidden')
+        .map(box)
+    : []
   let svg = `<defs>${['on', 'off', 'plain']
     .map(
       (k) => `<marker id="am-${k}" markerWidth="8" markerHeight="8"
     refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="am-${k}" d="M0 0L8 4 0 8z"/></marker>`,
     )
     .join('')}</defs>`
-  let tags = ''
-  for (const [i, bundle] of bundles.entries()) {
+  let tags = '',
+    routeWires = ''
+  // Lay out route numbers before secondary labels, keeping original indices
+  // so opening a label always resolves to the same connections.
+  const ordered = [...bundles.entries()].sort(([, a], [, b]) => Number(b.active) - Number(a.active))
+  for (const [i, bundle] of ordered) {
     const { source, target, active, links } = bundle
     const calls = active ? bundle.calls : bundle.allCalls
     const a = endpoint(source),
@@ -82,13 +96,31 @@ export function drawConnections(board, elements, bundles, state, level) {
       x = (from + to) / 2
       y = (start + end) / 2
       d = `M${from} ${start} C${from} ${y} ${to} ${y} ${to} ${end}`
+      // On a stacked map, bypass intervening cards in the margin. Starting
+      // the bend in the first gap also leaves room for the label there.
+      if (
+        stacked &&
+        level &&
+        obstacles.some((p) => p.y >= Math.min(start, end) && p.bottom <= Math.max(start, end))
+      ) {
+        const left = from <= bounds.width / 2
+        const lane = left ? 5 : bounds.width - 5
+        const dest = left ? b.x - 2 : b.right + 2
+        const entry = b.y + Math.min(b.h - 10, 15 + group.indexOf(bundle) * 12)
+        x = from
+        y = start + (down ? 22 : -22)
+        d = `M${from} ${start} V${y} H${lane} V${entry} H${dest}`
+      }
     } else {
       x = Math.max(a.right, b.right) + 16
       y = (a.cy + b.cy) / 2
       d = `M${a.right} ${a.cy - 10} H${x} V${b.cy + 10} H${b.right + 3}`
     }
-    svg += `<path class="am-wire am-${style}" d="${d}" marker-end="url(#am-${style})"/>`
+    const wire = `<path class="am-wire am-${style}" d="${d}" marker-end="url(#am-${style})"/>`
+    if (active) routeWires += wire
+    else svg += wire
     if (!level || !state.show.code || !calls.size) continue
+    if (state.test && !active) continue
     const names = [...calls]
     let text = names[0].split(' ')[0]
     if (names.length > 1) {
@@ -100,12 +132,50 @@ export function drawConnections(board, elements, bundles, state, level) {
     const width = horizontal
       ? Math.min(98, Math.max(46, Math.abs(b.cx - a.cx) - (a.w + b.w) / 2 - 4))
       : Math.min(112, Math.max(60, b.w / 2 - 8))
-    if (labelPositions.some((p) => Math.abs(x - p.x) < (width + p.width) / 2 && Math.abs(y - p.y) < 32))
-      continue
-    labelPositions.push({ x, y, width })
+    const height = sequence && narrow ? 40 : 30
+    const collides = (at) =>
+      labelPositions.some(
+        (p) => Math.abs(x - p.x) < (width + p.width) / 2 && Math.abs(at - p.y) < (height + p.height) / 2,
+      )
+    if (stacked && !horizontal) {
+      const start = Math.min(a.bottom, b.bottom),
+        end = Math.max(a.y, b.y)
+      const candidates = [y, start + 22, end - 22, ...obstacles.flatMap((p) => [p.y - 22, p.bottom + 22])]
+      const slot = candidates
+        .filter(
+          (at) =>
+            at >= start + 19 &&
+            at <= end - 19 &&
+            !obstacles.some((p) => at > p.y - 19 && at < p.bottom + 19) &&
+            !collides(at),
+        )
+        .sort((u, v) => Math.abs(u - y) - Math.abs(v - y))[0]
+      if (slot === undefined) continue
+      y = slot
+    } else if (collides(y)) {
+      if (!sequence || !horizontal) continue
+      // Several endpoints can have the same handler. Keep their labels in
+      // the gutter, next to the line that leads to the shared handler.
+      const slots = labelPositions.flatMap((p) => [
+        p.y + (height + p.height) / 2,
+        p.y - (height + p.height) / 2,
+      ])
+      const slot = slots
+        .filter(
+          (at) =>
+            Math.abs(at - y) <= height * 2 &&
+            at > height / 2 &&
+            at < bounds.height - height / 2 &&
+            !collides(at),
+        )
+        .sort((u, v) => Math.abs(u - y) - Math.abs(v - y))[0]
+      if (slot === undefined) continue
+      y = slot
+    }
+    labelPositions.push({ x, y, width, height })
     tags += `<button type="button" class="am-wire-label am-${style}" data-bundle="${i}"
       style="left:${x}px;top:${y}px;max-width:${width}px" title="${esc(names.join(' · '))}">${sequence ? '<b>' + sequence.join(', ') + '</b>' : ''}${esc(text)}</button>`
   }
-  board.querySelector(':scope > svg').innerHTML = svg
+  board.querySelector(':scope > svg').innerHTML = svg + routeWires
   board.querySelector('.am-wires').innerHTML = tags
 }

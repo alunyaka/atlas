@@ -1,0 +1,100 @@
+atlas "0.1"
+
+scenario save_tests "Коммит тестировщика" {
+  priority critical
+  given "Участник с ролью QA меняет tests.atlas. Он проверяет ограничения в main и в своей рабочей ветке."
+  use user: Session
+  use branch: Branch
+  step login: user.login
+  step protected: branch.protected
+  step create: branch.create
+  step open: branch.open
+  step denied: branch.forbidden
+  step save: branch.save
+  step retry: branch.repeat
+  expect scope "В main редактор недоступен. В рабочей ветке доступен только tests.atlas."
+  expect denied "Попытка изменить domain.atlas возвращает 403."
+  expect published "Новый коммит виден в рабочей ветке. Версия main не изменилась."
+  expect conflict "Повторный запрос с исходной версией возвращает 409."
+  expect audit "В журнале проекта есть одна запись о коммите с именем тестировщика и новой версией."
+  group "Редактор / Роли"
+  annotation "Запросы к main и чужому слою проверяют ограничения API. В обычной форме редактора эти действия недоступны."
+}
+
+scenario rebase_draft "Ветка изменилась во время правки" {
+  priority high
+  given "Аналитик уточняет ожидаемый результат. После сохранения черновика коллега добавляет проверку в ту же ветку через Git."
+  use branch: Branch
+  use draft: Draft
+  step create: branch.create
+  step draft: draft.save
+  step conflict: draft.stale
+  step preview: draft.preview
+  step save: branch.save
+  step cleanup: draft.publish via save
+  expect private "Другие участники не видят черновик. Автор видит его после повторного открытия проекта."
+  expect kept "Atlas отклонил устаревшие правки и сохранил черновик автора."
+  expect merged "Опубликованная модель совпадает с предпросмотром и содержит обе проверки коллеги."
+  expect history "В истории видны оба автора, черновик очищен, версия main не изменилась."
+  group "Редактор / Конфликты"
+}
+
+scenario invalid_draft "Потеряно ожидание теста" {
+  priority high
+  given "Аналитик переименовывает ожидание charged. В файле тестов остаётся ссылка на старое имя."
+  use branch: Branch
+  use draft: Draft
+  step create: branch.create
+  step draft: draft.save
+  step preview: draft.invalid
+  step blocked: draft.reject
+  step discard: draft.discard
+  expect diagnosis "Проверка и коммит возвращают ошибку 422 с именем charged."
+  expect safe "Версия ветки не изменилась. Черновик доступен до явного удаления."
+  group "Редактор / Проверка модели"
+}
+
+scenario sign_out "Выход и повторный запрос" {
+  priority critical
+  given "Пользователь сначала ошибается в пароле, затем входит с правильным паролем и выходит из Atlas."
+  use user: Session
+  step refused: user.refuse
+  step login: user.login
+  step logout: user.logout
+  step retry: user.revoked
+  expect password "При неверном пароле сервер возвращает 401."
+  expect lifetime "В режиме HTTPS срок действия cookie составляет восемь часов."
+  expect revoked "После выхода cookie сброшена. Повторный запрос со старой cookie возвращает 401."
+  group "Учётная запись / Вход и выход"
+}
+
+scenario expired_session "Срок сеанса истёк" {
+  priority high
+  given "Пользователь вошёл в Atlas. К следующему запросу срок действия сеанса в базе истёк."
+  use user: Session
+  step login: user.login
+  step check: user.expired
+  expect expired "Запрос сведений о сеансе возвращает 401."
+  group "Учётная запись / Вход и выход"
+}
+
+scenario switch_project "Один участник в двух проектах" {
+  priority high
+  given "Участник работает тестировщиком в поддержке и гостем в магазине. Затем администратор отзывает доступ к поддержке."
+  use user: Session
+  use desk: Access
+  use shop: Access
+  use retry: Access
+  use fresh: Session
+  step login: user.login
+  step desk: desk.full
+  step shop: shop.guest
+  step revoked: user.invalidated
+  step relogin: fresh.login
+  step blocked: retry.blocked
+  expect tests "В проекте поддержки доступны тесты."
+  expect guest "В магазине списки обработчиков и тестов пусты."
+  expect session "После отзыва роли сервер отклоняет старый сеанс с ошибкой 401."
+  expect revoked "После повторного входа в списке остался только магазин. Запрос к проекту поддержки возвращает 403."
+  group "Карта / Видимость слоёв"
+}

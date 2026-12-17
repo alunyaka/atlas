@@ -29,12 +29,15 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 
 | Проект | Что попробовать |
 |---|---|
+| [Сам Atlas](http://127.0.0.1:3001/?project=atlas&branch=main#/) | Откройте [путь теста коммита](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&zoom=3). Посмотрите, почему у теста четыре проверки из пяти. В [сравнении](http://127.0.0.1:3001/?project=atlas&branch=main#/compare) найдите добавленный отчёт CI. [Устройство примера](examples/atlas). |
 | [Интернет-магазин · карта продукта](http://127.0.0.1:3001/?project=storefront&branch=main#/) | Приближайте карту колесом от «Пользователь → Веб → Бэкенд» до таблиц и вызовов. Справа выберите [автотест добавления товара](http://127.0.0.1:3001/?project=storefront&branch=main#/architecture?test=add_to_korzina&zoom=3), затем альтернативную ветку «Последний экземпляр продан». |
 | [Маркетплейс · Git + API](http://127.0.0.1:3001/?project=market-ci&branch=main#/test/late_money) | Пройдите семь шагов `late_money`. Что проверяет тест, когда банк дважды подтверждает списание? В [публикациях](http://127.0.0.1:3001/?manage=publish&id=market-ci) посмотрите, как аналитика из Git объединяется с кодом и тестами из API. |
 | [Внутренняя поддержка](http://127.0.0.1:3001/?project=helpdesk&branch=main#/requirement/deadline) | Что меняется на 30-й минуте ожидания? Выберите «Редактировать» → «Создать ветку». Уточните текст `deadline` в `requirements.atlas` и сделайте коммит в локальный Git. |
 | [Маркетплейс](http://127.0.0.1:3001/?project=marketplace&branch=main#/) | Какие четыре проверки остались без теста? Откройте «4 без теста» или [сводку и риски](http://127.0.0.1:3001/?project=marketplace&branch=main#/summary). Все слои читаются из Git. Карта доступна для просмотра. |
 
-**Если демо уже установлено**, после обновления кода пересоберите сервис первой командой и один раз запустите `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --add-storefront`. Для [внутренних источников](docs/internal-build.md) используйте свой `--env-file .atlas-build/build.env` вместо `-f compose.demo.yaml`. Помощник попросит действующий пароль `demo` и добавит недостающий проект в тот же том. Старые проекты и ветки сохранятся.
+**Если демо уже установлено**, после обновления кода пересоберите сервис первой командой и выполните `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --add-atlas --add-storefront`. Для [внутренних источников](docs/internal-build.md) используйте свой `--env-file .atlas-build/build.env` вместо `-f compose.demo.yaml`. Введите действующий пароль `demo`. Помощник добавит только недостающие примеры. Старые проекты и ветки сохранятся.
+
+В [руководстве по веб-интерфейсу](docs/web.md) описаны фильтр исходников, аннотации, сравнение версий и переключение языка.
 
 **Остановка** — `docker compose -f compose.demo.yaml down`. Проекты, пароль и изменения сохраняются в отдельном томе Docker. Для следующего запуска достаточно `docker compose -f compose.demo.yaml up -d --wait`. [Проверка установки и смена порта](docs/deploy.md#пробная-установка-с-docker-compose).
 
@@ -54,6 +57,8 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 4. На карте откройте «Сводка и риски». До загрузки отчёта здесь видны реализация переходов, покрытие проверок и ссылки на код. После загрузки отчёта появятся результаты запуска. Для ревью и слияния используйте ваш Git-сервер.
 
 ## Открыть локальную карту без авторизации
+
+Чтобы посмотреть устройство самого Atlas без Docker, выполните `python -m tools.web examples/atlas` и откройте [сценарий коммита](http://127.0.0.1:3000/#/architecture?test=qa_commit&zoom=3). Для сравнения версий и просмотра исходников используйте серверное демо.
 
 Для [карты интернет-магазина](docs/web.md#карта-продукта) выполните `python -m tools.web examples/storefront` из корня репозитория и откройте [обзор](http://127.0.0.1:3000/) или [полный маршрут автотеста](http://127.0.0.1:3000/#/architecture?test=add_to_korzina&zoom=3). Достаточно Python 3.11+. Это режим чтения. Редактор, история, ветки и ссылки на репозиторий доступны на сервере.
 
@@ -142,7 +147,10 @@ python tests/browser_settings.py
 python tests/browser_pipeline.py
 python tests/browser_company.py
 python tests/browser_architecture.py
+python tests/browser_features.py
 ```
+
+`browser_features.py` поднимает временный сервер с проектом «Сам Atlas» и проверяет фильтр, переход к исходнику, аннотации, смену языка, сравнение веток и тегов, а также ограничения гостя.
 
 `browser_architecture.py` проверяет уровни карты, все сочетания слоёв, путь теста, выбор ветки сценария, права и сохранение модели из редактора. Можно добавить `--screenshots /путь/к/снимкам --width 1440 1280 1024 390`.
 

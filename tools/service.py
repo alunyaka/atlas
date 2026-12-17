@@ -66,6 +66,16 @@ def redact(model, access):
     return result
 
 
+def source_allowed(name, prefixes):
+    return (
+        safe_path(name)
+        and name.startswith(prefixes)
+        and len(name.encode()) <= 1024
+        and name.split("/")[-1] != MANIFEST
+        and not name.endswith(".atlas")
+    )
+
+
 def sources(project, model):
     """Only explicit bindings inside directories approved by the operator are readable."""
     paths = {}
@@ -73,7 +83,7 @@ def sources(project, model):
         prefixes = tuple(d + "/" for d in project[layer].split(",") if d)
         for ref, binding in model[key].items():
             name = (binding.get(field) or "").split("::", 1)[0]
-            if safe_path(name) and name.startswith(prefixes):
+            if source_allowed(name, prefixes):
                 paths[f"{layer}:{ref}"] = name
     return paths
 
@@ -232,6 +242,50 @@ class Project:
                     links[tid] = link
         return links
 
+    def source_paths(self, model, revision, fingerprints=None):
+        """Resolve declarations only against the pinned Git tree of their own visible layer."""
+        prefixes = tuple(d + "/" for d in self.config["code"].split(",") if d)
+        candidates = sources(self.config, model) | {
+            f"artifact:{component}:{i}": path
+            for component, artifact in model["artifacts"].items()
+            for i, path in enumerate(artifact["files"])
+            if source_allowed(path, prefixes)
+        }
+        if not candidates:
+            return {}
+        heads = self.repo.resolve(revision) if self.spec else {self.id: revision}
+        grouped = {}
+        for ref, path in candidates.items():
+            layer = "tests" if ref.startswith("tests:") else "code"
+            rid = self.repo.keys[layer] if self.spec else self.id
+            if self.spec and rid in self.repo.api:
+                continue
+            grouped.setdefault(rid, {})[ref] = path
+        paths = {}
+        for rid, names in grouped.items():
+            repo = self.repo.repos[rid] if self.spec else self.repo
+            available = repo.regular_sources(heads[rid], names.values())
+            for ref, path in names.items():
+                if path not in available:
+                    continue
+                paths[ref] = path
+                if fingerprints is not None:
+                    layer = "tests" if ref.startswith("tests:") else "code"
+                    entry = fingerprints.setdefault((layer, path), (available[path], []))
+                    entry[1].append(ref)
+        return paths
+
+    def select(self, branches, branch, revision):
+        """Bind requests to an allowed ref before reading any files from that revision."""
+        require(branch in branches, "Ветка недоступна", 404)
+        if self.spec:
+            self.repo.observe(branch)
+        require(isinstance(revision, str) and SHA.fullmatch(revision), "Нужен SHA ревизии", 422)
+        require(
+            revision == branches[branch] or self.repo.is_ancestor(revision, branch),
+            "Версия не принадлежит ветке", 404,
+        )
+
     def report(self, revision):
         with self.state.db() as db:
             row = db.execute(
@@ -288,34 +342,45 @@ class Project:
                 if action == "workspace":
                     return {"pending": True, "missing": [k for k in missing if access[k] != "none"]}
                 raise Problem(409, "Ожидается первая публикация слоёв через API")
-        branches = repo.branches()
+        branches = {k: v for k, v in repo.branches().items() if k == base or k.startswith("atlas/")}
         require(base in branches, "Основная ветка не найдена", 404)
-        branch = branch or base
-        require(
-            branch in branches and (branch == base or branch.startswith("atlas/")), "Ветка недоступна", 404
-        )
-        if self.spec:
+        # A comparison uses only its two explicit selectors, independent of the current UI branch.
+        branch = base if action == "compare" else branch or base
+        require(branch in branches, "Ветка недоступна", 404)
+        if self.spec and branch != base:
             repo.observe(base)
-            if branch != base:
-                repo.observe(branch)
         head = branches[branch]
+        revision = head if action in ("head", "compare") else query.get("revision") or head
+        if action == "run":
+            revision = body.get("revision")
+        self.select(branches, branch, revision)
         if action == "head":
             return {
                 "revision": head,
                 "layout": self.version,
                 "run": self.run_id(head) if access["tests"] != "none" else 0,
             }
-        revision = query.get("revision") or head
-        if action == "run":
-            revision = body.get("revision")
-        require(isinstance(revision, str) and SHA.fullmatch(revision), "Нужен SHA ревизии", 422)
-        require(revision == head or repo.is_ancestor(revision, branch), "Версия не принадлежит ветке", 404)
         if action == "history":
             history = repo.history(branch, 60)
             if "none" in access.values():
                 for h in history:
+                    h["kind"] = "redacted"
                     h["subject"] = "Изменения в репозитории"
-            return {"commits": history}
+            return {"commits": history, "tags": [] if "none" in access.values() else repo.tags(branch)}
+
+        if action in ("compare", "file"):
+            from .comparison import comparison, layout, read_side
+
+            baseline = branches[base], *layout(repo, branches[base])
+            if action == "compare":
+                return comparison(self, user, access, branches, baseline, query)
+            model, _ = read_side(repo, revision, baseline, access)
+            ref = query.get("ref")
+            path = self.source_paths(model, revision).get(ref)
+            require(path)
+            layer = "tests" if ref.startswith("tests:") else "code"
+            text = repo.source(revision, path, layer) if self.spec else repo.source(revision, path)
+            return {"path": path, "text": text}
 
         trusted_files = repo.files(branches[base])
         try:
@@ -420,25 +485,22 @@ class Project:
                 "from": other,
                 "to": revision,
             }
-        paths = sources(self.config, model)
-        if action == "file":
-            path = paths.get(query.get("ref"))
-            require(path)
-            layer = query["ref"].split(":")[0]
-            text = repo.source(revision, path, layer) if self.spec else repo.source(revision, path)
-            return {"path": path, "text": text}
         require(action == "workspace", "Неизвестный запрос", 404)
+        return self.workspace(user, access, branches, branch, revision, model, writable)
+
+    def workspace(self, user, access, branches, branch, revision, model, writable, *, fingerprints=None):
+        repo, base = self.repo, self.config["base"]
         runs = access["tests"] != "none"
         info = {
             "revision": revision,
-            "head": head,
+            "head": branches[branch],
             "branch": branch,
             "base": base,
             "project": self.id,
             "user": user,
             "access": access,
             "writable": writable,
-            "sources": paths,
+            "sources": self.source_paths(model, revision, fingerprints),
             "layout": self.version,
             "references": self.references(model, revision),
             "multiple": bool(self.spec and repo.multi),
@@ -456,7 +518,7 @@ class Project:
                     "branch": part.get("base")
                     or (
                         branch
-                        if branch in repo.refs[repo.keys[layer]]
+                        if branch != base and branch in repo.refs[repo.keys[layer]]
                         else repo.repos[repo.keys[layer]].base
                     ),
                 }

@@ -36,11 +36,11 @@ class LocalDemoTests(unittest.TestCase):
         self.api = local_demo.LocalAtlas(server.server_port)
         self.password = secrets.token_urlsafe(20)
 
-    def setup_demo(self, check=False, answers=None, add_storefront=False):
+    def setup_demo(self, check=False, answers=None, add_storefront=False, add_atlas=False):
         output = io.StringIO()
         answers = [self.password] * 2 if answers is None else answers
         with redirect_stdout(output), patch("getpass.getpass", side_effect=answers):
-            local_demo.run(self.state, self.api, check, add_storefront=add_storefront)
+            local_demo.run(self.state, self.api, check, add_storefront=add_storefront, add_atlas=add_atlas)
         self.assertIn("OK · Atlas · demo", output.getvalue())
         self.assertNotIn(self.password, output.getvalue())
 
@@ -67,7 +67,8 @@ class LocalDemoTests(unittest.TestCase):
         session = self.api.call("/api/session")
         self.assertTrue(session["administrator"])
         self.assertEqual(
-            {p["id"] for p in session["projects"]}, {"helpdesk", "marketplace", "market-ci", "storefront"}
+            {p["id"] for p in session["projects"]},
+            {"helpdesk", "marketplace", "market-ci", "storefront", "atlas"},
         )
         shop = self.api.call("/api/workspace?project=storefront")
         self.assertIn("Market", shop["model"]["components"])
@@ -104,17 +105,26 @@ class LocalDemoTests(unittest.TestCase):
         self.assertEqual(set(access.values()), {"read"})
 
     def test_upgrade_an_existing_demo_without_changing_other_projects(self):
-        samples = {k: v for k, v in local_demo.SAMPLES.items() if k != "storefront"}
+        samples = {k: v for k, v in local_demo.SAMPLES.items() if k not in ("storefront", "atlas")}
         with patch.object(local_demo, "SAMPLES", samples):
             self.setup_demo()
         self.setup_demo(check=True)
         with self.assertRaisesRegex(SystemExit, "401"):
             self.setup_demo(answers=["wrong password"], add_storefront=True)
         self.assertFalse((self.state.home / "samples/storefront.git").exists())
-        self.setup_demo(add_storefront=True)
+        self.setup_demo(add_storefront=True, add_atlas=True)
         self.state.grant("demo", "storefront", "viewer")
-        self.setup_demo(add_storefront=True)
+        self.setup_demo(add_storefront=True, add_atlas=True)
         self.api.login(self.password)
+        demo = self.api.call("/api/workspace?project=atlas")
+        self.assertIn("tests:qa_commit", demo["source"]["sources"])
+        self.assertTrue(demo["source"]["references"]["qa_commit"]["url"].endswith("#L380-L395"))
+        versions = self.api.call("/api/history?project=atlas")
+        self.assertEqual({tag["name"] for tag in versions["tags"]}, {"demo-v1.0", "demo-v2.0"})
+        diff = self.api.call("/api/compare?project=atlas&leftBranch=atlas/demo/baseline&rightBranch=main")
+        self.assertEqual(len(diff["left"]["model"]["tests"]), 6)
+        self.assertEqual(len(diff["right"]["model"]["tests"]), 7)
+        self.assertIn("uploadReport", {c["id"] for c in diff["changes"]})
         view = self.api.call("/api/workspace?project=storefront")["source"]["access"]
         self.assertEqual(set(view.values()), {"read"})
 

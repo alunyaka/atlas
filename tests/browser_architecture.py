@@ -166,9 +166,14 @@ def verify_editor(browser, screenshots):
                     ("implementation", "implement Cart.add", "Вызов · submit", "POST /basket"),
                     ("shopping", "scenario shopping", "Группа", "Заказы / Корзина"),
                     ("tests", "test add_to_korzina", "Группа", "Корзина / API"),
+                    ("tests", "test add_to_korzina", "Текст аннотации", "Проверка <корзины>"),
+                    ("tests", "test add_to_korzina", "Ссылка (HTTP или HTTPS)", "https://example.org/QA-1"),
                 ):
                     find(f'[data-file="{file}.atlas"]').click()
                     find("[data-picker]").select_option(declaration)
+                    if field in ("Текст аннотации", "Ссылка (HTTP или HTTPS)"):
+                        if find(".ed-annotation:not([open])").count():
+                            find(".ed-annotation summary").click()
                     with page.expect_response(api("validate")):
                         find(".ed-body").get_by_label(field, exact=True).fill(value)
                     expect(find("[data-ed=commit]")).to_be_enabled()
@@ -183,6 +188,9 @@ def verify_editor(browser, screenshots):
                 expect(find(".am-roots")).to_contain_text("Каталог магазина")
                 expect(find(".am-roots")).to_contain_text("React 19")
                 expect(find(".am-details")).to_contain_text("POST /basket")
+                find(".am-tests [data-annotation]").first.click()
+                expect(find(".annotation-popover")).to_contain_text("Проверка <корзины>")
+                expect(find(".annotation-popover a")).to_have_attribute("href", "https://example.org/QA-1")
                 assert not errors, errors
                 page.close()
         print("OK · roles, zoom, source, editor and commit")

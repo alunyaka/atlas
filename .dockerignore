@@ -3,6 +3,9 @@
 !requirements.txt
 !tools/
 !tools/*.py
+!tests/
+!tests/test_company.py
+!tests/test_service.py
 !web/
 !web/**
 !examples/

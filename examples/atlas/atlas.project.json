@@ -1,0 +1,15 @@
+{
+  "format": "atlas-project/1",
+  "product": "Atlas",
+  "layers": {
+    "analysis": [
+      "architecture.atlas",
+      "domain.atlas",
+      "requirements.atlas",
+      "flows.atlas",
+      "release-analysis.atlas"
+    ],
+    "code": ["implementation.atlas", "release-code.atlas"],
+    "tests": ["tests.atlas", "release-tests.atlas"]
+  }
+}

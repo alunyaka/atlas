@@ -1,0 +1,9 @@
+atlas "0.1"
+
+test report_by_sha for report_revision {
+  target "tests/test_service.py::ServiceTests::test_run_requires_complete_trace_and_exact_revision - 246:261"
+  covers invalid, accepted, fresh, previous
+  group "Интеграция / Отчёты CI"
+  annotation "Тест передаёт сервису проекта подготовленные данные и сверяет выдачу отчёта на двух коммитах. Сам тест не запускает пайплайн."
+  link "https://github.com/alunyaka/atlas/blob/ab3006a47d8021f1ddd793e010b4e7d368bd062f/tests/test_service.py#L246-L261"
+}

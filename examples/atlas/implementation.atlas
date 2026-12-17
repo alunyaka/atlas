@@ -1,0 +1,212 @@
+atlas "0.1"
+
+artifact Workspace {
+  technology "JS"
+  file "web/workspace.js"
+  file "web/workspace.css"
+}
+artifact Editor {
+  technology "JS"
+  file "web/editor.js"
+  file "web/editor.css"
+}
+artifact Api {
+  technology "Python"
+  file "tools/admin.py"
+  file "tools/company.py"
+  file "tools/service.py"
+  file "tools/repo.py"
+}
+artifact Storage { technology "SQLite" }
+artifact Origin { technology "Git" }
+
+implement Session.login {
+  status done
+  handler "Store.login"
+  source "tools/admin.py"
+  at Api
+  call login "POST /api/login"
+  call sessions "INSERT"
+  group "Сервер / Сеансы"
+}
+implement Session.refuse {
+  status done
+  handler "Store.login"
+  source "tools/admin.py"
+  at Api
+  call login "POST /api/login"
+  group "Сервер / Сеансы"
+}
+implement Session.logout {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call logout "POST /api/logout"
+  call sessions "DELETE"
+  group "Сервер / Сеансы"
+}
+implement Session.revoked {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call session "GET /api/session"
+  call sessions "SELECT"
+  group "Сервер / Сеансы"
+}
+implement Session.expired {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call session "GET /api/session"
+  call sessions "SELECT"
+  group "Сервер / Сеансы"
+}
+implement Session.invalidated {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call session "GET /api/session"
+  call sessions "SELECT"
+  group "Сервер / Сеансы"
+}
+
+implement Access.full {
+  status done
+  handler "redact"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Проект / Видимость"
+}
+implement Access.guest {
+  status done
+  handler "redact"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Проект / Видимость"
+}
+implement Access.blocked {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Сервер / Права"
+}
+
+implement Branch.protected {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call files "GET /api/files"
+  group "Проект / Права записи"
+}
+implement Branch.create {
+  status done
+  handler "Repo.create"
+  source "tools/repo.py"
+  at Api
+  call create "POST /api/create"
+  call push "git push"
+  group "Git / Ветки"
+}
+implement Branch.open {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call files "GET /api/files"
+  group "Проект / Права записи"
+}
+implement Branch.forbidden {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call commit "POST /api/commit"
+  group "Проект / Права записи"
+}
+implement Branch.save {
+  status done
+  handler "Repo.commit"
+  source "tools/repo.py"
+  at Api
+  call commit "POST /api/commit"
+  call push "git push"
+  group "Git / Ветки"
+  annotation "Atlas собирает дерево во временном индексе и обновляет рабочую ветку только при совпадении ожидаемой версии."
+  link "https://github.com/alunyaka/atlas/blob/ab3006a47d8021f1ddd793e010b4e7d368bd062f/tools/repo.py"
+}
+implement Branch.repeat {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call commit "POST /api/commit"
+  group "Проект / Права записи"
+}
+
+implement Draft.save {
+  status done
+  handler "Project.draft"
+  source "tools/service.py"
+  at Api
+  call draft "POST /api/draft"
+  call drafts "INSERT"
+  group "Проект / Черновики"
+}
+implement Draft.invalid {
+  status done
+  handler "Project.snapshot"
+  source "tools/service.py"
+  at Api
+  call validate "POST /api/validate"
+  group "Проект / Проверка модели"
+}
+implement Draft.reject {
+  status done
+  handler "Project.snapshot"
+  source "tools/service.py"
+  at Api
+  call commit "POST /api/commit"
+  group "Проект / Проверка модели"
+}
+implement Draft.stale {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call commit "POST /api/commit"
+  group "Проект / Черновики"
+}
+implement Draft.preview {
+  status done
+  handler "Project.snapshot"
+  source "tools/service.py"
+  at Api
+  call validate "POST /api/validate"
+  group "Проект / Проверка модели"
+}
+implement Draft.publish {
+  status done
+  handler "Project.draft"
+  source "tools/service.py"
+  at Api
+  call drafts "DELETE"
+  group "Проект / Черновики"
+}
+implement Draft.discard {
+  status done
+  handler "Project.draft"
+  source "tools/service.py"
+  at Api
+  call draft "POST /api/draft"
+  call drafts "DELETE"
+  group "Проект / Черновики"
+}

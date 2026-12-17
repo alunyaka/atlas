@@ -4,7 +4,9 @@ import argparse
 import json
 import re
 import sys
+from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
+from urllib.parse import urlsplit
 
 if __package__:
     from .links import check_links, safe_path, marker
@@ -89,6 +91,39 @@ def resolve(table, key, kind):
     if key not in table:
         raise key.error(f"не найдено объявление ({kind}) {key}")
     return table[key]
+
+
+def annotation_url(value):
+    """Validate an explicit HTTP(S) destination without fetching or rewriting it."""
+    # urlsplit alone strips some controls and accepts many invalid authorities.
+    if not value.isprintable() or re.search(r'[ \\<>"`]|%(?![0-9a-fA-F]{2})', value):
+        return False
+    try:
+        url = urlsplit(value)
+        if url.scheme not in ("http", "https") or not url.hostname or "@" in url.netloc:
+            return False
+        if url.port == 0 or url.netloc.endswith(":"):
+            return False
+        if "[" in url.netloc:
+            if not re.fullmatch(r"\[[\da-fA-F:.]+\](?::[0-9]+)?", url.netloc):
+                return False
+            IPv6Address(url.hostname)
+            return True
+        host = url.hostname.encode("idna").decode("ascii").removesuffix(".")
+        if not host or len(host) > 253:
+            return False
+        # Browsers interpret numeric endings as IPv4, including shorthand and hex.
+        if re.fullmatch(r"[0-9]+|0[xX][\da-fA-F]*", host.split(".")[-1]):
+            IPv4Address(host)
+            return True
+        for label in host.split("."):
+            if not re.fullmatch(r"(?!-)[a-zA-Z0-9-]{1,63}(?<!-)", label):
+                return False
+            if label.startswith("xn--"):
+                label.encode("ascii").decode("idna")
+        return True
+    except ValueError:
+        return False
 
 
 class Parser:
@@ -176,14 +211,22 @@ class Parser:
             else:
                 insert(model["tests"], key, self.test(key), kind)
 
-    def group(self):
-        if not self.accept("group"):
-            return {}
-        token = self.current
-        parts = [s.strip() for s in self.string().split("/")]
-        if not all(parts) or len(parts) > 16:
-            raise token.error("group требует от 1 до 16 непустых названий через /")
-        return {"group": parts}
+    def metadata(self, *, grouped=False):
+        fields = {}
+        if grouped and self.accept("group"):
+            token = self.current
+            parts = [s.strip() for s in self.string().split("/")]
+            if not all(parts) or len(parts) > 16:
+                raise token.error("group требует от 1 до 16 непустых названий через /")
+            fields["group"] = parts
+        if self.accept("annotation"):
+            fields["annotation"] = self.string()
+        if self.accept("link"):
+            token = self.current
+            fields["link"] = self.string()
+            if not annotation_url(fields["link"]):
+                raise token.error("link требует абсолютный HTTP(S) URL с хостом без логина и пароля")
+        return fields
 
     def architecture(self, kind, key):
         data = {"id": key}
@@ -212,6 +255,8 @@ class Parser:
                 data["files"].append(path)
             if not data["files"] and "technology" not in data:
                 raise key.error("artifact требует technology или file")
+        if kind != "artifact":
+            data.update(self.metadata())
         self.take("}")
         return data
 
@@ -220,7 +265,7 @@ class Parser:
         self.take("{")
         states, transitions = {}, {}
         initial = None
-        while not self.accept("}"):
+        while self.current not in ("}", "annotation", "link"):
             kind = self.take("initial", "state", "final", "transition")
             name = self.identifier()
             if kind == "transition":
@@ -232,10 +277,12 @@ class Parser:
                     initial = name
                 state = {"id": name, "kind": kind, "title": self.string()}
                 insert(states, name, state, "state")
+        extra = self.metadata()
+        self.take("}")
         if not initial:
             raise key.error(f"в модуле {key} отсутствует initial")
         return {"id": key, "title": title, "initial": initial,
-                "states": states, "transitions": transitions}
+                "states": states, "transitions": transitions, **extra}
 
     def transition(self, name):
         source = self.identifier()
@@ -258,10 +305,10 @@ class Parser:
         text = self.string()
         transitions = self.ids(qualified=True) if self.accept("transitions") else []
         scenarios = self.ids() if self.accept("scenarios") else []
-        group = self.group()
+        extra = self.metadata(grouped=True)
         self.take("}")
         return {"id": key, "title": title, "priority": priority, "text": text,
-                "transitions": transitions, "scenarios": scenarios, **group}
+                "transitions": transitions, "scenarios": scenarios, **extra}
 
     def scenario(self, key):
         title = self.string()
@@ -296,10 +343,10 @@ class Parser:
             insert(expects, name, self.string(), "expect")
             if not self.accept("expect"):
                 break
-        group = self.group()
+        extra = self.metadata(grouped=True)
         self.take("}")
         return {"id": key, "title": title, "priority": priority, "given": given,
-                "use": instances, "steps": list(steps.values()), "expects": expects, **group}
+                "use": instances, "steps": list(steps.values()), "expects": expects, **extra}
 
     def implementation(self, module):
         self.take(".")
@@ -323,7 +370,7 @@ class Parser:
         while self.accept("call"):
             link = self.identifier()
             insert(extra.setdefault("calls", {}), link, self.string(), "call")
-        extra.update(self.group())
+        extra.update(self.metadata(grouped=True))
         self.take("}")
         return {"module": module, "transition": transition, "status": status,
                 "handler": handler, "source": source, "ticket": ticket, **extra}
@@ -344,10 +391,10 @@ class Parser:
                 raise token.error(str(exc)) from None
         self.take("covers")
         covers = self.ids()
-        group = self.group()
+        extra = self.metadata(grouped=True)
         self.take("}")
         return {"id": key, "scenario": scenario, "runner": runner,
-                "target": target, "covers": covers, **({"marker": location} if location else {}), **group}
+                "target": target, "covers": covers, **({"marker": location} if location else {}), **extra}
 
 
 def check_scenario(model, scenario):

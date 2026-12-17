@@ -1,3 +1,4 @@
+import { uiText } from './i18n.js'
 import { esc, tile, theme, icon, statesLabel, edgesLabel } from './model.js'
 
 function describe(model, mod) {
@@ -30,9 +31,9 @@ function card(item) {
   if (kind) {
     const badge =
       kind === 'initial'
-        ? icon('circle-dot', 14) + 'Начало'
+        ? icon('circle-dot', 14) + uiText('Начало')
         : kind === 'final'
-          ? icon('circle-check', 14) + 'Завершение'
+          ? icon('circle-check', 14) + uiText('Завершение')
           : ''
     return `<button type="button" class="g-card g-${esc(kind)}" title="${hint}" data-state="${esc(id)}" aria-pressed="false">
       ${badge ? `<span class="g-badge">${badge}</span>` : ''}${name}</button>`
@@ -41,7 +42,7 @@ function card(item) {
   return `<a class="node g-card ${theme(id)}" data-module="${esc(id)}" title="${hint}" href="#/module/${esc(id)}" draggable="false">
     <div class="g-heading">${tile(id)}<div>${name}</div>${icon('chevron-right', 16)}</div>
     <div class="g-meta">${statesLabel(item.size)} · ${edgesLabel(total)}</div>
-    <div class="g-status">Реализовано <b>${item.ready} / ${total}</b></div>
+    <div class="g-status">${uiText('Реализовано')} <b>${item.ready} / ${total}</b></div>
     <div class="bar"><span style="width:${total ? (item.ready * 100) / total : 0}%"></span></div></a>`
 }
 
@@ -366,14 +367,15 @@ function route(positions, edges, grid) {
 }
 
 let sequence = 0
-export function mountGraph(container, model, mod = null) {
-  const { nodes, edges } = describe(model, mod)
+export function mountGraph(container, model, mod = null, projection = null) {
+  const { nodes, edges } = projection || describe(model, mod)
+  const compact = !!mod || !!projection
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const graph = document.createElement('div')
   graph.className = 'atlas-graph'
   container.append(graph)
   if (!nodes.length) {
-    graph.innerHTML = '<p class="empty">В проекте пока нет модулей</p>'
+    graph.innerHTML = `<p class="empty">${uiText('В проекте пока нет модулей')}</p>`
     return () => graph.remove()
   }
   const id = 'g-end-' + ++sequence
@@ -385,17 +387,17 @@ export function mountGraph(container, model, mod = null) {
         <defs>
           ${['#879ab8', 'var(--blue)'].map((color, index) => `<marker id="${id}-${index}" viewBox="0 0 10 10" orient="auto" markerWidth="10" markerHeight="10" refX="9" refY="5" markerUnits="userSpaceOnUse"><path d="M0 0 L10 5 0 10 2 5Z" fill="${color}"/></marker>`).join('')}
         </defs>
-        ${edges.map(() => `<g><path/><circle r="3.3"/></g>`).join('')}
+        ${edges.map((edge) => `<g data-op="${esc(edge.op || '')}"><path/><circle r="3.3"/></g>`).join('')}
       </svg>
-      ${nodes.map(card).join('')}
-      ${edges.map((edge) => tag(edge, byId, mod)).join('')}
+      ${nodes.map(projection?.card || card).join('')}
+      ${edges.map((edge) => (projection ? projection.tag(edge) : tag(edge, byId, mod))).join('')}
     </div>
-    <div class="g-controls" role="group" aria-label="Масштаб схемы">
-      ${control('minus', 'Отдалить', icon('minus'))}
-      ${control('reset', 'Исходный масштаб', '100%')}
-      ${control('plus', 'Приблизить', icon('plus'))}
+    <div class="g-controls" role="group" aria-label="${uiText('Масштаб схемы')}">
+      ${control('minus', uiText('Отдалить'), icon('minus'))}
+      ${control('reset', uiText('Исходный масштаб'), '100%')}
+      ${control('plus', uiText('Приблизить'), icon('plus'))}
       <i></i>
-      ${control('fit', 'Вписать схему в экран', icon('scan', 19))}
+      ${control('fit', uiText('Вписать схему в экран'), icon('scan', 19))}
     </div>`
   const world = graph.querySelector('.g-world')
   const controls = graph.querySelector('.g-controls')
@@ -460,7 +462,7 @@ export function mountGraph(container, model, mod = null) {
     if (w < 1 || h < 1) return
     const hiddenCode = !!container.closest('.hide-code') || model.source?.access?.code === 'none'
     graph.classList.toggle('g-no-code', hiddenCode)
-    const grid = dimensions(Math.max(1, w - 24), Math.max(1, h - 24), nodes.length, !!mod, hiddenCode)
+    const grid = dimensions(Math.max(1, w - 24), Math.max(1, h - 24), nodes.length, compact, hiddenCode)
     const { width, height, dx, dy, cols } = grid
     graph.classList.toggle('g-compact', !!grid.compact)
     const positions = arrange(nodes, edges, cols, mod?.initial)
@@ -484,19 +486,19 @@ export function mountGraph(container, model, mod = null) {
     edges.forEach(({ anchor, points }, i) => {
       const [x, y] = anchor
       for (const [a, b] of points) include(a, b, 0, 0)
-      const tagWidth = grid.compact ? 162 : Math.min(mod ? 134 : 190, dx - width - 32)
+      const tagWidth = grid.compact ? 162 : Math.min(compact ? 134 : 190, dx - width - 32)
       tags[i].style.maxWidth = tagWidth + 'px'
       const [line, dot] = wires[i].children
       line.setAttribute('d', path(points))
       dot.setAttribute('cx', points[0][0])
       dot.setAttribute('cy', points[0][1])
-      place(tags[i], x, y, tagWidth, mod ? 30 : 48)
+      place(tags[i], x, y, tagWidth, compact ? 30 : 48)
     })
     fitScale = Math.max(
       0.01,
       Math.min(1.13, (w - 24) / (bounds.right - bounds.left), (h - 24) / (bounds.bottom - bounds.top)),
     )
-    center(false)
+    center(!!projection)
   }
   function point(e) {
     const rect = graph.getBoundingClientRect()

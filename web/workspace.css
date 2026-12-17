@@ -525,3 +525,42 @@ body.gate {
     margin-top: 9px;
   }
 }
+
+.locale-picker,
+.signin .locale-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 520;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.locale-picker select {
+  font: inherit;
+  cursor: pointer;
+  background: white;
+  color: var(--ink);
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.config-heading:has(.locale-picker) {
+  flex-wrap: wrap;
+}
+.config-heading .locale-picker {
+  margin-left: auto;
+}
+.signin .locale-picker,
+#modal .locale-picker {
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 500px) {
+  .config-heading .locale-picker {
+    width: 100%;
+  }
+}

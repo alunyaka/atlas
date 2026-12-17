@@ -1,3 +1,4 @@
+import { uiText, language } from './i18n.js'
 // UI metadata is separate from the model. IDs, relationships and counts come from Atlas.
 const appearance = new Map([
   ['Order', ['shopping-bag', 'blue']],
@@ -22,11 +23,23 @@ export const esc = (text) =>
 export const count = (n, variants) =>
   n +
   ' ' +
-  variants[n % 100 >= 11 && n % 100 <= 14 ? 2 : n % 10 === 1 ? 0 : [2, 3, 4].includes(n % 10) ? 1 : 2]
-export const statesLabel = (n) => count(n, ['состояние', 'состояния', 'состояний'])
-export const edgesLabel = (n) => count(n, ['переход', 'перехода', 'переходов'])
-export const casesLabel = (n) => count(n, ['сценарий', 'сценария', 'сценариев'])
-export const stepsLabel = (n) => count(n, ['шаг', 'шага', 'шагов'])
+  variants[
+    language === 'en'
+      ? n === 1
+        ? 0
+        : 2
+      : n % 100 >= 11 && n % 100 <= 14
+        ? 2
+        : n % 10 === 1
+          ? 0
+          : [2, 3, 4].includes(n % 10)
+            ? 1
+            : 2
+  ]
+export const statesLabel = (n) => count(n, [uiText('состояние'), uiText('состояния'), uiText('состояний')])
+export const edgesLabel = (n) => count(n, [uiText('переход'), uiText('перехода'), uiText('переходов')])
+export const casesLabel = (n) => count(n, [uiText('сценарий'), uiText('сценария'), uiText('сценариев')])
+export const stepsLabel = (n) => count(n, [uiText('шаг'), uiText('шага'), uiText('шагов')])
 export const theme = (key) => appearance.get(key)?.[1] || 'blue'
 export function tile(key, size = 20) {
   return `<span class="tile ${theme(key)}">${icon(appearance.get(key)?.[0] || 'box', size)}</span>`

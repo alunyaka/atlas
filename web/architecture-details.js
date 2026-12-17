@@ -1,10 +1,12 @@
+import { uiText } from './i18n.js'
 import { esc, icon } from './model.js'
+import { annotationButton, withAnnotation } from './annotations.js'
 import { markerLink, runSummary, statusPill } from './trace.js'
 
 export const layers = {
-  scenarios: ['Сценарии', 'route'],
-  code: ['Код', 'code-xml'],
-  tests: ['Автотесты', 'flask-conical'],
+  scenarios: [uiText('Сценарии'), 'route'],
+  code: [uiText('Код'), 'code-xml'],
+  tests: [uiText('Автотесты'), 'flask-conical'],
 }
 const fileName = (test) =>
   test.marker ? test.marker.path.split('/').pop() + ':' + test.marker.start + '–' + test.marker.end : test.id
@@ -12,7 +14,8 @@ const link = (to, text) => `<a href="#/${esc(to)}">${esc(text)}${icon('arrow-up-
 const refLink = (ref, text) => link('module/' + ref.replace('.', '/'), text)
 const choice = (action, id, text, pressed) =>
   `<button type="button" data-${action}="${esc(id)}" aria-pressed="${!!pressed}">${text}</button>`
-const testButton = (t, test) => choice('test', t.id, icon('flask-conical', 15) + esc(fileName(t)), test === t)
+const testButton = (t, test) =>
+  withAnnotation(choice('test', t.id, icon('flask-conical', 15) + esc(fileName(t)), test === t), t)
 const heading = (kind, title, action = '') =>
   `<div class="am-section-title">${icon(layers[kind][1], 16)}${title}${action}</div>`
 
@@ -21,13 +24,19 @@ function checks(scenario, test) {
   const items = scenario.checks
     .map((check) => {
       const hit = test ? check.bound.includes(test) : check.bound.length
-      const text = hit ? (test ? 'Этот тест' : 'Есть тест') : check.bound.length ? 'Другой тест' : 'Без теста'
+      const text = hit
+        ? test
+          ? uiText('Этот тест')
+          : uiText('Есть тест')
+        : check.bound.length
+          ? uiText('Другой тест')
+          : uiText('Без теста')
       return `<a href="#/scenario/${esc(scenario.id)}/check/${esc(check.id)}">
       <b class="${hit ? 'am-hit' : check.bound.length ? '' : 'am-warning'}">${text}</b>
       ${esc(check.title)}</a>`
     })
     .join('')
-  return `<div class="am-checks"><strong>${test ? 'Проверки теста' : 'Проверки с тестами'} · ${count} из ${scenario.checks.length}</strong>${items}</div>`
+  return `<div class="am-checks"><strong>${test ? uiText('Проверки теста') : uiText('Проверки с тестами')} · ${count} ${uiText('из')} ${scenario.checks.length}</strong>${items}</div>`
 }
 
 function tests(model, scenario, test) {
@@ -39,10 +48,10 @@ function tests(model, scenario, test) {
       : ''
   return `<section class="am-tests">${heading(
     'tests',
-    test ? 'Путь по модели' : 'Автотесты',
-    test ? link('test/' + test.id, 'Карточка теста') : '',
+    test ? uiText('Путь по модели') : uiText('Автотесты'),
+    test ? link('test/' + test.id, uiText('Карточка теста')) : '',
   )}
-    ${buttons || '<span class="am-warning">Нет связанных тестов</span>'}${source}${checks(scenario, test)}</section>`
+    ${buttons || `<span class="am-warning">${uiText('Нет связанных тестов')}</span>`}${source}${checks(scenario, test)}</section>`
 }
 
 function calls(model, item, path, level, state) {
@@ -63,27 +72,33 @@ function calls(model, item, path, level, state) {
             false,
           ),
         )
-      if (target.id === binding?.at && binding.handler) parts.push(refLink(item.ref, binding.handler))
+      if (target.id === binding?.at && binding.handler)
+        parts.push(withAnnotation(refLink(item.ref, binding.handler), binding))
     }
-    if (binding?.handler && !binding.at) parts.push(refLink(item.ref, binding.handler))
+    if (binding?.handler && !binding.at)
+      parts.push(withAnnotation(refLink(item.ref, binding.handler), binding))
   }
-  if (!parts.length) parts.push(refLink(item.ref, item.ref))
-  return `<div class="am-code">${parts.join('')}${state.show.scenarios ? '' : statusPill(model, item.ref, 'Реализовано')}</div>`
+  if (!parts.length) parts.push(withAnnotation(refLink(item.ref, item.ref), binding))
+  return `<div class="am-code">${parts.join('')}${state.show.scenarios ? '' : statusPill(model, item.ref, uiText('Реализовано'))}</div>`
 }
 
 export function details(model, index, state, level) {
   const { scenario, step, test, show } = state
   const parts = []
-  if (!scenario) return '<p class="empty">Выберите узел карты, чтобы увидеть его связи.</p>'
+  if (!scenario) return `<p class="empty">${uiText('Выберите узел карты, чтобы увидеть его связи.')}</p>`
   const route = index.routes.get(scenario.id)
   const selected = test || !show.scenarios ? null : step
   if (show.scenarios) {
     const scenarios = model.scenarios
       .map((s) => `<option value="${esc(s.id)}" ${scenario === s ? 'selected' : ''}>${esc(s.title)}</option>`)
       .join('')
-    parts.push(`<section class="am-scenarios">${heading('scenarios', 'Сценарий', link('scenario/' + scenario.id, 'Все шаги'))}
-      <select aria-label="Сценарий" data-scenario>${scenarios}</select>
-      <p>${esc(scenario.given)}</p></section>`)
+    parts.push(`<section class="am-scenarios">${heading('scenarios', uiText('Сценарий') + annotationButton(scenario), link('scenario/' + scenario.id, uiText('Все шаги')))}
+      <select aria-label="${uiText('Сценарий')}" data-scenario>${scenarios}</select>
+      <p>${esc(scenario.given)}</p>
+      ${model.requirements
+        .filter((r) => r.scenarios.includes(scenario.id))
+        .map((r) => link('requirement/' + r.id, r.title))
+        .join('')}</section>`)
   }
   if (test) parts.push(tests(model, scenario, test))
   if (show.scenarios || test) {
@@ -96,16 +111,16 @@ export function details(model, index, state, level) {
           content = choice(
             'step',
             item.id,
-            `<b>${item.num}</b><span>${title}</span>${show.code ? statusPill(model, item.ref, 'Реализовано') : ''}`,
+            `<b>${item.num}</b><span>${title}</span>${show.code ? statusPill(model, item.ref, uiText('Реализовано')) : ''}`,
             item === selected,
           )
           if (!selected || item === selected) {
             content += `<div class="am-result">${edge.when ? esc(edge.when) + '<br>' : ''}
             ${esc(mod.states[edge.source].title)} ${icon('arrow-right', 12)}
-            ${esc(mod.states[edge.target].title)}${selected ? link('scenario/' + scenario.id + '/' + item.id, 'К шагу') : ''}</div>`
+            ${esc(mod.states[edge.target].title)}${selected ? link('scenario/' + scenario.id + '/' + item.id, uiText('К шагу')) : ''}</div>`
           }
         }
-        if (!path.length) content += '<span class="am-warning">Путь не задан</span>'
+        if (!path.length) content += `<span class="am-warning">${uiText('Путь не задан')}</span>`
         if (show.code && level >= 2 && (!selected || item === selected))
           content += calls(model, item, path, level, state)
         if (show.scenarios && (!selected || item === selected)) {
@@ -115,7 +130,7 @@ export function details(model, index, state, level) {
               'case',
               other.id,
               icon('git-fork', 13) +
-                `<span>${esc(condition || 'Другая ветка')} → ${esc(other.title)}${missing ? ' · ' + missing + ' без теста' : ''}</span>`,
+                `<span>${esc(condition || uiText('Другая ветка'))} → ${esc(other.title)}${missing ? ' · ' + missing + ` ${uiText('без теста')}` : ''}</span>`,
               false,
             )
           }
@@ -127,8 +142,8 @@ export function details(model, index, state, level) {
       parts.push(
         `<section class="am-scenarios">${heading(
           'scenarios',
-          'Маршрут',
-          show.scenarios ? choice('step', '', 'Весь путь', !selected) : '',
+          uiText('Маршрут'),
+          show.scenarios ? choice('step', '', uiText('Весь путь'), !selected) : '',
         )}<ol>${steps}</ol></section>`,
       )
   }
@@ -136,11 +151,11 @@ export function details(model, index, state, level) {
   if (show.scenarios) {
     for (const rule of model.requirements) {
       if (rule.scenarios.includes(scenario.id) || rule.transitions.some((ref) => state.active.has(ref)))
-        parts.push(`<section>${heading('scenarios', 'Требование', link('requirement/' + rule.id, rule.title))}
+        parts.push(`<section>${heading('scenarios', uiText('Требование') + annotationButton(rule), link('requirement/' + rule.id, rule.title))}
           <p>${esc(rule.text)}</p></section>`)
     }
   }
-  return parts.join('') || '<p class="empty">Выберите компонент на карте или включите слой.</p>'
+  return parts.join('') || `<p class="empty">${uiText('Выберите компонент на карте или включите слой.')}</p>`
 }
 
 export function properties(model, state, node, links) {
@@ -148,19 +163,33 @@ export function properties(model, state, node, links) {
   const related = node
     ? [...node.scenarios]
     : model.scenarios.filter((s) => s.steps.some((step) => refs.has(step.ref)))
-  const title = node ? node.title : links.map((l) => l.title).join(' · ')
+  const title = (node ? [node] : links).map((item) => esc(item.title) + annotationButton(item)).join(' · ')
   const parts = [
-    `<div><strong>${esc(title)}</strong>
-    <button type="button" data-close aria-label="Закрыть сведения">${icon('x')}</button></div>`,
+    `<div><strong>${title}</strong>
+    <button type="button" data-close aria-label="${uiText('Закрыть сведения')}">${icon('x')}</button></div>`,
   ]
   if (state.show.code) {
     if (node?.technology) parts.push(esc(node.technology))
-    if (node) parts.push(...[...node.files].map((path) => `<code>${esc(path)}</code>`))
+    if (node) {
+      const available = new Map(
+        Object.entries(model.source?.sources || {})
+          .filter(([ref]) => !ref.startsWith('tests:'))
+          .map(([ref, path]) => [path, ref]),
+      )
+      for (const path of node.files) {
+        const label = `<code>${esc(path)}</code>`
+        parts.push(
+          available.has(path)
+            ? `<button type="button" data-open-source="${esc(available.get(path))}">${icon('file-code-2', 14)}${label}</button>`
+            : label,
+        )
+      }
+    }
     for (const ref of refs) {
       const binding = model.data.implements[ref]
       const name = binding?.handler || ref
       parts.push(
-        `<div>${refLink(ref, name === ref ? ref : ref + ' · ' + name)}${statusPill(model, ref, 'Реализовано')}</div>`,
+        `<div>${withAnnotation(refLink(ref, name === ref ? ref : ref + ' · ' + name), binding)}${statusPill(model, ref, uiText('Реализовано'))}</div>`,
       )
       if (!node)
         for (const edge of links) {

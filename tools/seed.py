@@ -21,6 +21,10 @@ SAMPLE_LINKS = {
         "04a62cbef048820e9eed708c12f30c8314d8c705",
         "e9f4f8bf1b59480f2f14735cff8037491e5beaf0",
     ),
+    "atlas": {
+        "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
+        "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
+    },
 }
 
 
@@ -28,9 +32,18 @@ def sample_link(repo, sha, location, name):
     from .links import permalink
     from .repo import RepoError
 
-    path, expected, origin = SAMPLE_LINKS[name]
-    if path != location["path"]:
-        return None
+    path = location["path"]
+    if name == "atlas":
+        expected = SAMPLE_LINKS[name].get(path)
+        if not expected:
+            return None
+        origin = "ab3006a47d8021f1ddd793e010b4e7d368bd062f"
+        remote_path = path
+    else:
+        filename, expected, origin = SAMPLE_LINKS[name]
+        if path != filename:
+            return None
+        remote_path = f"examples/{name}/" + path
     try:
         blob = next(repo._tree(sha, path, recursive=False), None)
     except RepoError:
@@ -41,7 +54,7 @@ def sample_link(repo, sha, location, name):
         "https://github.com/alunyaka/atlas",
         "github",
         origin,
-        {**location, "path": f"examples/{name}/" + path},
+        {**location, "path": remote_path},
     )
     return {"url": url, "sha": origin, "provider": "github", "sample": True}
 
@@ -56,34 +69,63 @@ def sample(state, name, title):
     origin.parent.mkdir(parents=True, exist_ok=True)
     if origin.exists():
         raise ValueError(f"{origin} уже существует. Пример не изменён.")
-    source = Path(__file__).resolve().parents[1] / "examples" / name
+    repo = Path(__file__).resolve().parents[1]
+    source = repo / "examples" / name
+    root = {"atlas": "examples/atlas", "helpdesk": "atlas"}.get(name, ".")
+    code = {"atlas": "tools,web", "helpdesk": "helpdesk"}.get(name, "")
+
+    def commit(message):
+        git("add", "--all")
+        git("-c", "user.name=Atlas", "-c", "user.email=atlas@localhost", "commit", "-m", message)
+
     with TemporaryDirectory() as work:
+        git("init", "-b", "main", "--template=")
+        if name == "atlas":
+            # Only include the public files used by the self-demo, never a user's
+            # repository, build credentials, data directory or Git configuration.
+            for path in (
+                "tools/admin.py",
+                "tools/company.py",
+                "tools/service.py",
+                "tools/repo.py",
+                "web/editor.js",
+                "web/editor.css",
+                "web/workspace.js",
+                "web/workspace.css",
+                *SAMPLE_LINKS["atlas"],
+            ):
+                target = Path(work) / path
+                target.parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(repo / path, target)
+        destination = Path(work) / root if name == "atlas" else Path(work)
         shutil.copytree(
             source,
-            work,
+            destination,
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", ".pytest_cache", "artifacts"),
         )
-        git("init", "-b", "main", "--template=")
-        git("add", "--all")
-        git(
-            "-c",
-            "user.name=Atlas",
-            "-c",
-            "user.email=atlas@localhost",
-            "commit",
-            "-m",
-            "Исходная модель " + title,
-        )
+        if name == "atlas":
+            release = list(destination.glob("release-*.atlas"))
+            for path in release:
+                path.write_text('atlas "0.1"\n', encoding="utf-8")
+            commit("Демо 1.0 · Сеансы, права, редактор и работа с ветками")
+            git("tag", "demo-v1.0")
+            git("branch", "atlas/demo/baseline")
+            for path in release:
+                shutil.copyfile(source / path.name, path)
+            commit("Демо 2.0 · Отчёт CI для конкретной версии модели")
+            git("tag", "demo-v2.0")
+        else:
+            commit("Исходная модель " + title)
         git("clone", "--quiet", "--bare", "--no-local", work, str(origin))
     state.register(
         name,
         str(origin),
-        "atlas" if name == "helpdesk" else ".",
+        root,
         "main",
         title,
-        "helpdesk" if name == "helpdesk" else "",
-        "tests" if name in ("helpdesk", "storefront") else "",
+        code,
+        "tests" if name in SAMPLE_LINKS else "",
     )
     print(name, origin)
 
@@ -97,6 +139,7 @@ def main():
     sample(state, "helpdesk", "Внутренняя поддержка")
     sample(state, "marketplace", "Маркетплейс")
     sample(state, "storefront", "Интернет-магазин")
+    sample(state, "atlas", "Сам Atlas")
 
 
 if __name__ == "__main__":

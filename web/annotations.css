@@ -1,0 +1,94 @@
+button.annotation-btn,
+.am-inspector button.annotation-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border-radius: 6px;
+  color: #536a8b;
+  vertical-align: middle;
+}
+.annotation-btn .icon,
+.route-title h1 .annotation-btn .icon {
+  margin: 0;
+  color: inherit;
+}
+button.annotation-btn:hover,
+button.annotation-btn[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+.annotation-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.annotation-row > :first-child {
+  min-width: 0;
+}
+.annotation-popover {
+  position: fixed;
+  z-index: 50;
+  width: min(320px, 100vw - 20px);
+  max-height: min(360px, 48dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  border: 1px solid #d5deed;
+  padding: 10px 14px 14px;
+  background: white;
+  box-shadow:
+    0 8px 26px #0f2c5226,
+    0 2px 6px #20375e0a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.annotation-popover > div,
+.annotation-popover a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.annotation-popover > div {
+  justify-content: space-between;
+}
+.annotation-popover .icon-btn {
+  width: 26px;
+  height: 26px;
+  margin-right: -6px;
+}
+.annotation-popover p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  color: var(--secondary);
+}
+.annotation-popover a {
+  margin-top: 8px;
+  align-items: start;
+  color: var(--blue);
+}
+.annotation-popover a .icon {
+  margin-top: 2px;
+}
+.annotation-popover a:hover {
+  text-decoration: underline;
+}
+.ed-annotation {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.ed-annotation summary {
+  font-size: 13px;
+  font-weight: 570;
+  padding: 11px 14px;
+}
+.ed-annotation .ed-fields {
+  padding: 14px;
+}
