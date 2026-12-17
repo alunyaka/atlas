@@ -162,19 +162,24 @@ class LayerRepo:
             dict(
                 sha=r["ref"],
                 author="Atlas",
+                kind="snapshot",
                 subject="Снимок · " + " · ".join(f"{k} {v[:8]}" for k, v in json.loads(r["heads"]).items()),
                 date=datetime.fromtimestamp(r["created"] / 1e9, timezone.utc).isoformat(),
             )
             for r in rows
         ]
 
-    def read_layers(self, heads, incoming=None):
+    def tags(self, branch):
+        # A tag in one repository cannot identify a composite snapshot.
+        return [] if self.multi else next(iter(self.repos.values())).tags(branch)
+
+    def read_layers(self, heads, incoming=None, *, only=None):
         files = {}
         received = dict(incoming or {})
         if self.api:
             with self.state.db() as db:
                 for key, part in self.api.items():
-                    if key in received or not heads[key]:
+                    if key in received or not heads[key] or (only and key != self.keys[only]):
                         continue
                     row = db.execute(
                         "SELECT files FROM publications WHERE channel=? AND sha=?",
@@ -185,6 +190,8 @@ class LayerRepo:
                     received[key] = json.loads(row["files"])
         total = 0
         for name, (rid, path, layer) in self.locations.items():
+            if only and layer != only:
+                continue
             if rid in self.api:
                 if heads[rid]:
                     files[name] = received[rid][path]

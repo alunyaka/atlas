@@ -27,6 +27,7 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 
 После запуска контейнера введите новый пароль для локального администратора `demo` дважды. Допустимы 12–256 символов. Помощник создаёт примеры в пустом томе. В конце появится `OK · Atlas · demo`. Войдите в [локальный Atlas](http://127.0.0.1:3001/).
 
+- В [«Самом Atlas»](../examples/atlas) у `demo` права владельца. Сравните теги учебной модели `demo-v1.0` и `demo-v2.0`. Исходники и тесты взяты из поставки Atlas.
 - В «Интернет-магазине» у `demo` права владельца. Проверьте [четыре уровня карты и путь теста](web.md#карта-продукта).
 - Во «Внутренней поддержке» у `demo` есть права владельца. Создайте ветку, проверьте правку и опубликуйте коммит. SHA рабочей ветки должен измениться, а `main` остаться прежним.
 - В «Маркетплейсе» у `demo` есть права на чтение всех трёх слоёв.
@@ -39,7 +40,7 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 | Остановить демо с сохранением данных | `docker compose -f compose.demo.yaml down` |
 | Запустить снова | `docker compose -f compose.demo.yaml up -d --wait` |
 | Проверить проекты с паролем `demo` | `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --check` |
-| Добавить магазин в прежний демо-том после пересборки | `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --add-storefront` |
+| Добавить «Сам Atlas» и магазин в прежний демо-том после пересборки | `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --add-atlas --add-storefront` |
 | Посмотреть журнал | `docker compose -f compose.demo.yaml logs --tail 80 atlas` |
 | Задать новый пароль `demo` | `docker compose -f compose.demo.yaml exec atlas python -m tools.admin user demo --email demo@example.org` |
 

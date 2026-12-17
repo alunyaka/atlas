@@ -42,6 +42,7 @@ GET = {
     "head",
     "history",
     "diff",
+    "compare",
     "file",
     "files",
 }

@@ -1,12 +1,13 @@
+import { uiText } from './i18n.js'
 import { icon, button, esc, statesLabel, edgesLabel, theme, tile } from './model.js'
 
 const labels = new Map([
-  ['Payment/Order', 'Списание'],
-  ['Order/Seller', 'Оплата заказа'],
-  ['Seller/Shipment', 'Сборка'],
-  ['Shipment/Order', 'Вручение'],
-  ['Order/Refund', 'Заявка'],
-  ['Refund/Order', 'Результат'],
+  ['Payment/Order', uiText('Списание')],
+  ['Order/Seller', uiText('Оплата заказа')],
+  ['Seller/Shipment', uiText('Сборка')],
+  ['Shipment/Order', uiText('Вручение')],
+  ['Order/Refund', uiText('Заявка')],
+  ['Refund/Order', uiText('Результат')],
 ])
 const prefs = { labels: true, status: true, grid: true }
 const camera = { x: 0, y: 0, zoom: 1 }
@@ -15,20 +16,20 @@ export function overviewHeader(isMap, allowMap, href = '#/') {
   return `<div class="view-tools">
     ${
       allowMap
-        ? `<div class="switch" aria-label="Вид">
-      <a href="${href}" aria-label="Карта" title="Карта" class="${isMap ? 'active' : ''}">${icon('workflow', 17)}<span>Карта</span></a>
-      <a href="#/list" aria-label="Список" title="Список" class="${!isMap ? 'active' : ''}">${icon('list', 17)}<span>Список</span></a>
+        ? `<div class="switch" aria-label="${uiText('Вид')}">
+      <a href="${href}" aria-label="${uiText('Карта')}" title="${uiText('Карта')}" class="${isMap ? 'active' : ''}">${icon('workflow', 17)}<span>${uiText('Карта')}</span></a>
+      <a href="#/list" aria-label="${uiText('Список')}" title="${uiText('Список')}" class="${!isMap ? 'active' : ''}">${icon('list', 17)}<span>${uiText('Список')}</span></a>
     </div>`
         : ''
     }
     ${
       isMap
         ? `<div class="layer-settings">
-      <button class="layers" data-action="layers" aria-expanded="false">${icon('layers', 17)}<span>Слои</span>${icon('chevron-down', 14)}</button>
+      <button class="layers" data-action="layers" aria-expanded="false">${icon('layers', 17)}<span>${uiText('Слои')}</span>${icon('chevron-down', 14)}</button>
       <div class="popover" hidden>${Object.entries({
-        labels: 'Подписи связей',
-        status: 'Реализация',
-        grid: 'Сетка',
+        labels: uiText('Подписи связей'),
+        status: uiText('Реализация'),
+        grid: uiText('Сетка'),
       })
         .map(
           ([id, name]) =>
@@ -46,7 +47,7 @@ function node(mod) {
   return `<a class="node ${theme(mod.id)}" data-module="${mod.id}" href="#/module/${mod.id}">
     <div class="node-head">${tile(mod.id, 23)}<div><strong>${esc(mod.title)}</strong><code>${mod.id}</code></div>${icon('chevron-right', 16)}</div>
     <div class="node-meta">${statesLabel(mod.size)}<i></i>${edgesLabel(mod.edges.length)}</div>
-    <div class="node-status"><div>Реализовано <b>${mod.ready} <span>/ ${mod.edges.length}</span></b></div>
+    <div class="node-status"><div>${uiText('Реализовано')} <b>${mod.ready} <span>/ ${mod.edges.length}</span></b></div>
       <div class="bar"><span style="width:${part}%"></span></div></div>
   </a>`
 }
@@ -195,7 +196,7 @@ function wires(model, g) {
     arrows.push(`<g data-link="${key}"><path d="${rounded(points)}" marker-end="url(#end)"></path>
       <circle cx="${ax}" cy="${ay}" r="3.7"></circle></g>`)
     titles.push(`<button class="wire-name" data-link="${key}" style="left:${x}px;top:${y}px" data-wire="${key}"
-      title="События · ${[...link.events].join(', ')}">${labels.get(key)}</button>`)
+      title="${uiText('События ·')} ${[...link.events].join(', ')}">${labels.get(key)}</button>`)
   }
   return `<svg class="wires" width="${g.w}" height="${g.h}" aria-hidden="true">
     <defs><marker id="end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path fill="#8a9ab2" d="M1 0 L10 5 1 10 3 5Z"/></marker></defs>
@@ -209,9 +210,9 @@ export function mountMap(main, model) {
   }
   main.insertAdjacentHTML(
     'beforeend',
-    `<div class="canvas" aria-label="Схема связей">
+    `<div class="canvas" aria-label="${uiText('Схема связей')}">
     <div class="world"><div class="nodes">${model.modules.map(node).join('')}</div><div class="connections"></div></div>
-    <div class="zoom">${button('minus', 'minus', 'Отдалить')}<button data-action="reset" title="Исходный масштаб" id="amount"></button>${button('plus', 'plus', 'Приблизить')}<i></i>${button('fit', 'scan', 'Вписать карту в экран', 19)}</div>
+    <div class="zoom">${button('minus', 'minus', uiText('Отдалить'))}<button data-action="reset" title="${uiText('Исходный масштаб')}" id="amount"></button>${button('plus', 'plus', uiText('Приблизить'))}<i></i>${button('fit', 'scan', uiText('Вписать карту в экран'), 19)}</div>
     <div class="mini" aria-hidden="true"></div>
   </div>`,
   )

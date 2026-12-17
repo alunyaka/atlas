@@ -1,3 +1,6 @@
+import { uiText, languageControl } from './i18n.js'
+import { mountComparison } from './comparison.js'
+import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { overviewLink, summaryView } from './summary.js'
 import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
 import { mountGraph } from './graph.js'
@@ -19,18 +22,18 @@ let model, source, release, toastTimer
 const hash = () => location.hash.split('?')[0] || '#/'
 const hasArchitecture = () => !!Object.keys(model.data.components || {}).length
 const groups = {
-  requirements: ['Требования', 'files', 'requirement'],
-  modules: ['Модули', 'boxes', 'module'],
-  scenarios: ['Сценарии', 'route', 'scenario'],
-  handlers: ['Реализация', 'square-code', 'implementation'],
-  tests: ['Автотесты', 'flask-conical', 'test'],
+  requirements: [uiText('Требования'), 'files', 'requirement'],
+  modules: [uiText('Модули'), 'boxes', 'module'],
+  scenarios: [uiText('Сценарии'), 'route', 'scenario'],
+  handlers: [uiText('Реализация'), 'square-code', 'implementation'],
+  tests: [uiText('Автотесты'), 'flask-conical', 'test'],
 }
 
 function header() {
   $('#top').innerHTML = `<div class="brand">
-      ${button('menu', 'menu', 'Открыть навигацию', 22)}
-      <a href="#/" aria-label="Atlas, главная"><img src="assets/atlas.svg" alt="" width="34"><b>Atlas</b></a>
-      ${button('collapse', 'panel-left', 'Свернуть навигацию', 19)}
+      ${button('menu', 'menu', uiText('Открыть навигацию'), 22)}
+      <a href="#/" aria-label="${uiText('Atlas, главная')}"><img src="assets/atlas.svg" alt="" width="34"><b>Atlas</b></a>
+      ${button('collapse', 'panel-left', uiText('Свернуть навигацию'), 19)}
     </div>
     ${
       source.user
@@ -38,8 +41,9 @@ function header() {
         : `<div class="project">${icon('store', 18)}<strong>${esc(model.data.product.title)}</strong></div>
     ${source.branch ? `<button class="branch" data-action="source">${icon('git-branch', 15)}${esc(source.branch)}</button>` : ''}
     <div class="header-end">
-      ${button('help', 'circle-help', 'Как пользоваться Atlas', 20)}
-      <button class="primary" data-action="share" aria-label="Поделиться">${icon('share-2', 16)}<span>Поделиться</span></button>
+      ${button('preferences', 'settings-2', uiText('Настройки Atlas'), 19)}
+      ${button('help', 'circle-help', uiText('Как пользоваться Atlas'), 20)}
+      <button class="primary" data-action="share" aria-label="${uiText('Поделиться')}">${icon('share-2', 16)}<span>${uiText('Поделиться')}</span></button>
     </div>`
     }`
 }
@@ -47,11 +51,11 @@ function header() {
 function sidebar() {
   const { ready, total, gaps } = model
   side.innerHTML = `<div class="side-search"><label>${icon('search', 17)}
-    <input id="query" type="search" autocomplete="off" placeholder="Поиск по проекту" aria-label="Поиск по проекту"><kbd>/</kbd></label></div>
+    <input id="query" type="search" autocomplete="off" placeholder="${uiText('Поиск по проекту')}" aria-label="${uiText('Поиск по проекту')}"><kbd>/</kbd></label></div>
     <nav></nav>
-    <a class="coverage" href="${gaps.length ? '#/gaps' : '#/summary'}"><div><strong>Проверки с тестами</strong><span>${ready}<em> / ${total}</em></span></div>
+    <a class="coverage" href="${gaps.length ? '#/gaps' : '#/summary'}"><div><strong>${uiText('Проверки с тестами')}</strong><span>${ready}<em> / ${total}</em></span></div>
       <div class="meter" aria-hidden="true">${Array.from({ length: Math.min(total, 50) }, (_, i) => `<i class="${i < Math.round((ready / Math.max(1, total)) * Math.min(total, 50)) ? 'filled' : ''}"></i>`).join('')}</div>
-      <span class="gap-count">${gaps.length ? gaps.length + ' без теста' : total ? 'Все проверки с тестами' : 'Проверки не заданы'}${icon('arrow-up-right', 14)}</span></a>`
+      <span class="gap-count">${gaps.length ? gaps.length + ` ${uiText('без теста')}` : total ? uiText('Все проверки с тестами') : uiText('Проверки не заданы')}${icon('arrow-up-right', 14)}</span></a>`
   if (source.access.tests === 'none') $('.coverage').remove()
   $('#query').oninput = navigation
   if (hasArchitecture() && model.scenarios.length) {
@@ -83,8 +87,9 @@ function navigation() {
   const active = hash() === '#/architecture' ? '' : hash().slice(2).split('/').slice(0, 2).join('/')
   const link = (to, body, cls = '', attrs = '') =>
     `<a href="#/${to}" class="nav-link ${cls}" ${attrs} ${(active === 'list' ? (hasArchitecture() ? 'modules' : '') : active) === to ? 'aria-current="page"' : ''}>${body}</a>`
-  let html = q ? '' : link('', icon('workflow', 19) + 'Карта продукта', 'home')
-  if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + 'Связи модулей')
+  let html = q ? '' : link('', icon('workflow', 19) + uiText('Карта продукта'), 'home')
+  if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + uiText('Связи модулей'))
+  if (!q && source.user) html += link('compare', icon('split', 18) + uiText('Сравнить версии'))
   for (const [key, [title, symbol, section]] of Object.entries(groups)) {
     const entries = model[key].filter(
       (m) =>
@@ -124,7 +129,7 @@ function navigation() {
             ? `${tile(entry.id, 16)}<span>${esc(entry.title)}</span>`
             : key === 'tests'
               ? `${icon('flask-conical', 15)}<span>${entry.id}</span>`
-              : `<i class="case-dot"></i><span>${esc(entry.title)}${missing ? '<small class="nav-risk">' + missing + ' без теста</small>' : ''}</span>`
+              : `<i class="case-dot"></i><span>${esc(entry.title)}${missing ? '<small class="nav-risk">' + missing + ` ${uiText('без теста')}</small>` : ''}</span>`
         let dest = key === 'handlers' ? 'module/' + entry.id.replace('.', '/') : section + '/' + entry.id
         if (hasArchitecture() && (key === 'tests' || key === 'scenarios')) {
           const scenario = key === 'tests' ? model.data.scenarios[entry.scenario] : entry
@@ -165,9 +170,10 @@ function navigation() {
           : []
       }),
     )
-    if (hits.length) html += `<div class="group">Переходы<span>${hits.length}</span></div>${hits.join('')}`
+    if (hits.length)
+      html += `<div class="group">${uiText('Переходы')}<span>${hits.length}</span></div>${hits.join('')}`
   }
-  $('nav').innerHTML = html || '<p class="empty">Ничего не найдено</p>'
+  $('nav').innerHTML = html || `<p class="empty">${uiText('Ничего не найдено')}</p>`
   highlightRoute(mapSelection)
   $('.coverage')?.classList.toggle('current', hash() === '#/gaps')
 }
@@ -208,9 +214,9 @@ function render() {
     ) &&
     model.modules.length === 5 &&
     ['Order', 'Refund', 'Shipment', 'Seller', 'Payment'].every((id) => Object.hasOwn(model.data.modules, id))
-  let title = 'Карта продукта'
+  let title = uiText('Карта продукта')
   if (editing) {
-    title = 'Редактор'
+    title = uiText('Редактор')
     release = mountEditor(main, {
       model,
       source,
@@ -225,12 +231,12 @@ function render() {
       },
     })
   } else if ((type === '' || type === 'architecture') && hasArchitecture()) {
-    title = 'Карта продукта'
+    title = uiText('Карта продукта')
     release = mountArchitecture(main, model, side, highlightRoute)
   } else if (type === '' || type === 'list' || type === 'modules') {
     const map = type !== 'list'
     const stats = [
-      count(model.modules.length, ['модуль', 'модуля', 'модулей']),
+      count(model.modules.length, [uiText('модуль'), uiText('модуля'), uiText('модулей')]),
       edgesLabel(model.modules.reduce((n, m) => n + m.edges.length, 0)),
       casesLabel(model.scenarios.length),
     ]
@@ -243,11 +249,23 @@ function render() {
       main.insertAdjacentHTML('beforeend', '<div class="graph-container"></div>')
       release = mountGraph($('.graph-container'), model)
     } else main.insertAdjacentHTML('beforeend', moduleList(model))
+    if (map && codeFilterButton(model)) {
+      $('.view-tools').insertAdjacentHTML('afterbegin', codeFilterButton(model))
+      const cleanMap = release,
+        cleanFilter = mountCodeFilter(main, model)
+      release = () => {
+        cleanFilter?.()
+        cleanMap?.()
+      }
+    }
+  } else if (type === 'compare' && source.user) {
+    title = uiText('Сравнить версии')
+    release = mountComparison(main, model, request, actions.openFile)
   } else if (type === 'summary' || type === 'runs') {
-    title = 'Сводка и риски'
+    title = uiText('Сводка и риски')
     main.innerHTML = summaryView(model)
   } else if (type === 'gaps' && source.access.tests !== 'none') {
-    title = 'Проверки без автотеста'
+    title = uiText('Проверки без автотеста')
     main.innerHTML = gapsView(model)
   } else if (picked && type !== 'implementation') {
     title = picked.title || picked.id
@@ -264,8 +282,8 @@ function render() {
       main.innerHTML = routeView(model, test ? model.data.scenarios[picked.scenario] : picked, test)
     }
   } else {
-    title = 'Страница не найдена'
-    main.innerHTML = `<div class="page"><h1>${title}</h1><a class="tag-link" href="#/">Карта продукта</a></div>`
+    title = uiText('Страница не найдена')
+    main.innerHTML = `<div class="page"><h1>${title}</h1><a class="tag-link" href="#/">${uiText('Карта продукта')}</a></div>`
   }
   main.scrollTop = 0
   if (type === 'runs') $('#runs')?.scrollIntoView()
@@ -290,7 +308,7 @@ function reveal(id) {
 function menu(open) {
   const toggle = $('[data-action=menu]')
   toggle.innerHTML = icon(open ? 'x' : 'menu', 22)
-  toggle.setAttribute('aria-label', open ? 'Закрыть навигацию' : 'Открыть навигацию')
+  toggle.setAttribute('aria-label', open ? uiText('Закрыть навигацию') : uiText('Открыть навигацию'))
   document.body.classList.toggle('drawer', open)
   if (narrow.matches) side.inert = !open
   main.inert = narrow.matches && open
@@ -302,7 +320,9 @@ function show(html) {
   modal.showModal()
 }
 function dialog(title, content) {
-  show(`<div class="dialog-head"><h2>${title}</h2>${button('dismiss', 'x', 'Закрыть')}</div>${content}`)
+  show(
+    `<div class="dialog-head"><h2>${title}</h2>${button('dismiss', 'x', uiText('Закрыть'))}</div>${content}`,
+  )
 }
 function alertUser(text) {
   const n = $('#toast')
@@ -316,7 +336,7 @@ async function copy(value, success) {
     await navigator.clipboard.writeText(value)
     alertUser(success)
   } catch {
-    dialog('Скопируйте текст', `<input autofocus readonly class="copy-field" value="${esc(value)}">`)
+    dialog(uiText('Скопируйте текст'), `<input autofocus readonly class="copy-field" value="${esc(value)}">`)
     $('.copy-field').select()
   }
 }
@@ -328,31 +348,32 @@ const actions = {
   collapse: () => {
     const collapsed = document.body.classList.toggle('collapsed')
     const b = $('[data-action=collapse]')
-    b.title = collapsed ? 'Развернуть навигацию' : 'Свернуть навигацию'
+    b.title = collapsed ? uiText('Развернуть навигацию') : uiText('Свернуть навигацию')
     b.setAttribute('aria-label', b.title)
     b.setAttribute('aria-expanded', !collapsed)
   },
   source: () =>
     dialog(
-      'Источник модели',
-      `<p>Проект <b>${esc(model.data.product.title)}</b> · ${esc(model.data.product.id)}</p>
-    <p>Ветка <code>${esc(source.branch)}</code></p>
-    ${source.revision ? `<p>Коммит модели <code>${esc(source.revision)}</code></p>` : ''}
-    <p>Открыт локальный снимок файлов Atlas DSL. Это режим просмотра без синхронизации с GitHub.</p>`,
+      uiText('Источник модели'),
+      `<p>${uiText('Проект')} <b>${esc(model.data.product.title)}</b> · ${esc(model.data.product.id)}</p>
+    <p>${uiText('Ветка')} <code>${esc(source.branch)}</code></p>
+    ${source.revision ? `<p>${uiText('Коммит модели')} <code>${esc(source.revision)}</code></p>` : ''}
+    <p>${uiText('Открыт локальный снимок файлов Atlas DSL. Это режим просмотра без синхронизации с GitHub.')}</p>`,
     ),
-  share: () => copy(location.href, 'Ссылка на текущий экран скопирована'),
-  'copy-target': () => copy($('#target').textContent, 'Маркер теста скопирован'),
+  share: () => copy(location.href, uiText('Ссылка на текущий экран скопирована')),
+  'copy-target': () => copy($('#target').textContent, uiText('Маркер теста скопирован')),
+  preferences: () => dialog(uiText('Настройки Atlas'), languageControl()),
   help: () =>
     dialog(
-      'Как пользоваться Atlas',
-      `<h3>Карта продукта</h3>
-    ${hasArchitecture() ? '<p>Включайте слои независимо. Щелчок по узлу открывает сведения справа, двойной щелчок приближает. Выберите тест в панели сценария, чтобы увидеть весь путь. Клавиша F вписывает схему, Esc снимает выделение.</p>' : ''}
-    <p>Нажмите на модуль, чтобы увидеть его переходы и обработчики. Подпись на стрелке открывает связанные сценарии.</p>
-    <p>Перетаскивайте фон для перемещения. Масштаб меняется колесом или кнопками «+» и «−». Кнопка с рамкой возвращает всю карту.</p>
-    <h3>Сценарии и автотесты</h3>
-    <p>Откройте «Автотесты» в меню и выберите тест. Все шаги сценария показаны по порядку. Нажмите на шаг, чтобы узнать его причину и реализацию.</p>
-    <p>Связь с тестом описывает план проверки. Маркер теста ведёт к строкам исходного файла в репозитории. Данные запуска появляются только при наличии отдельного отчёта.</p>
-    <h3>Поиск</h3><p>Клавиша <kbd>/</kbd> открывает поиск по проекту. Ищите по названию, идентификатору, пути теста, обработчику или номеру задачи.</p>`,
+      uiText('Как пользоваться Atlas'),
+      `<h3>${uiText('Карта продукта')}</h3>
+    ${hasArchitecture() ? `<p>${uiText('Включайте слои независимо. Щелчок по узлу открывает сведения справа, двойной щелчок приближает. Выберите тест в панели сценария, чтобы увидеть весь путь. Клавиша F вписывает схему, Esc снимает выделение.')}</p>` : ''}
+    <p>${uiText('Нажмите на модуль, чтобы увидеть его переходы и обработчики. Подпись на стрелке открывает связанные сценарии.')}</p>
+    <p>${uiText('Перетаскивайте фон для перемещения. Масштаб меняется колесом или кнопками «+» и «−». Кнопка с рамкой возвращает всю карту.')}</p>
+    <h3>${uiText('Сценарии и автотесты')}</h3>
+    <p>${uiText('Откройте «Автотесты» в меню и выберите тест. Все шаги сценария показаны по порядку. Нажмите на шаг, чтобы узнать его причину и реализацию.')}</p>
+    <p>${uiText('Связь с тестом описывает план проверки. Маркер теста ведёт к строкам исходного файла в репозитории. Данные запуска появляются только при наличии отдельного отчёта.')}</p>
+    <h3>${uiText('Поиск')}</h3><p>${uiText('Клавиша')} <kbd>/</kbd> ${uiText('открывает поиск по проекту. Ищите по названию, идентификатору, пути теста, обработчику или номеру задачи.')}</p>`,
     ),
 }
 
@@ -392,12 +413,12 @@ function events() {
       if (action && Object.hasOwn(actions, action)) await actions[action]()
     } catch (err) {
       dialog(
-        'Действие не выполнено',
+        uiText('Действие не выполнено'),
         '<p>' +
           esc(err.message) +
           '</p><p><a class="tag-link" href="' +
           esc(location.href) +
-          '" data-action="reload">Обновить страницу</a></p>',
+          `" data-action="reload">${uiText('Обновить страницу')}</a></p>`,
       )
     }
   })

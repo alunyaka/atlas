@@ -1,0 +1,51 @@
+atlas "0.1"
+
+requirement qa_branch "Права тестировщика" {
+  priority critical
+  text "Тестировщик может менять только файлы тестов в рабочей ветке. Основная ветка остаётся без изменений."
+  transitions Branch.protected, Branch.create, Branch.open, Branch.forbidden, Branch.save
+  scenarios save_tests
+  group "Доступ / Роли"
+  annotation "Роль QA разрешает читать аналитику и код. Право на запись проверяется на сервере для каждого изменённого файла."
+  link "https://github.com/alunyaka/atlas/blob/ab3006a47d8021f1ddd793e010b4e7d368bd062f/docs/deploy.md#пользователи-и-права"
+}
+
+requirement fresh_revision "Защита от перезаписи" {
+  priority critical
+  text "При несовпадении версии Atlas отклоняет коммит. Автор может проверить сохранённые правки на новой версии ветки."
+  transitions Branch.repeat, Draft.stale, Draft.preview, Draft.publish
+  scenarios save_tests, rebase_draft
+  group "Совместная работа / Git"
+}
+
+requirement draft_validation "Проверка перед коммитом" {
+  priority high
+  text "В черновике допускаются незавершённые правки. Ссылка теста на отсутствующее ожидание блокирует публикацию."
+  transitions Draft.save, Draft.invalid, Draft.reject, Draft.discard
+  scenarios invalid_draft
+  group "Совместная работа / Редактор"
+}
+
+requirement private_draft "Личный черновик" {
+  priority high
+  text "Черновик доступен его автору в выбранном проекте и ветке. После успешного коммита Atlas удаляет эту копию."
+  transitions Draft.save, Draft.publish
+  scenarios rebase_draft
+  group "Совместная работа / Редактор"
+}
+
+requirement session_access "Завершение сеанса" {
+  priority critical
+  text "Вход требует верного пароля. После выхода или истечения срока сеанса для продолжения работы нужно войти заново."
+  transitions Session.login, Session.refuse, Session.logout, Session.revoked, Session.expired
+  scenarios sign_out, expired_session
+  group "Доступ / Вход"
+}
+
+requirement guest_view "Карта для гостя" {
+  priority high
+  text "Гость видит аналитику проекта. Сервер скрывает реализацию и тесты. После отзыва роли сервер закрывает доступ ко всему проекту."
+  transitions Access.full, Access.guest, Session.invalidated, Access.blocked
+  scenarios switch_project
+  group "Доступ / Роли"
+}

@@ -1,0 +1,37 @@
+atlas "0.1"
+
+# CompanyTests обращается прямо к WSGI, ServiceTests вызывает Project.
+# Браузер показан для понимания пути пользователя. Эти тесты его не запускают.
+test qa_commit for save_tests {
+  target "tests/test_company.py::CompanyTests::test_qa_can_only_commit_tests_in_a_working_branch - 380:395"
+  covers scope, denied, published, conflict
+  group "API / Редактор"
+  annotation "Тест отправляет запросы через WSGI и сверяет версии обеих веток в локальном Git. Запись в журнале он не проверяет."
+  link "https://github.com/alunyaka/atlas/blob/ab3006a47d8021f1ddd793e010b4e7d368bd062f/tests/test_company.py#L380-L395"
+}
+test concurrent_edit for rebase_draft {
+  target "tests/test_service.py::ServiceTests::test_agent_push_preserves_personal_draft - 115:153"
+  covers private, kept, merged, history
+  group "Интеграция / Git и SQLite"
+  annotation "Автор меняет формулировку в черновике, агент обновляет привязку теста через Git. Тест вызывает сервис проекта напрямую."
+}
+test broken_draft for invalid_draft {
+  target "tests/test_service.py::ServiceTests::test_validation_allows_broken_draft_but_blocks_publication - 155:167"
+  covers diagnosis, safe
+  group "Интеграция / Git и SQLite"
+}
+test session_cookie for sign_out {
+  target "tests/test_company.py::CompanyTests::test_login_logout_and_cookie_policy - 300:331"
+  covers password, lifetime, revoked
+  group "API / Сеансы"
+}
+test session_timeout for expired_session {
+  target "tests/test_company.py::CompanyTests::test_expiry_password_change_and_attempt_limit - 435:448"
+  covers expired
+  group "API / Сеансы"
+}
+test project_access for switch_project {
+  target "tests/test_company.py::CompanyTests::test_project_list_filters_and_revocation - 333:356"
+  covers tests, guest, session, revoked
+  group "API / Роли"
+}

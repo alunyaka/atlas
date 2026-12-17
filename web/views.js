@@ -1,4 +1,6 @@
+import { uiText } from './i18n.js'
 import { icon, button, esc, statesLabel, edgesLabel, theme, tile } from './model.js'
+import { annotationButton, withAnnotation } from './annotations.js'
 import {
   prose,
   priorityPill,
@@ -12,8 +14,8 @@ import {
   testSource,
 } from './trace.js'
 
-export const crumb = (title, id) =>
-  `<div class="crumb"><a href="#/">${icon('arrow-left', 15)}Карта продукта</a>${icon('chevron-right', 14)}<span>${esc(title)}</span>${id ? `${icon('chevron-right', 14)}<code>${esc(id)}</code>` : ''}</div>`
+export const crumb = (title, id, item) =>
+  `<div class="crumb"><a href="#/">${icon('arrow-left', 15)}${uiText('Карта продукта')}</a>${icon('chevron-right', 14)}<span>${esc(title)}</span>${id ? `${icon('chevron-right', 14)}<code>${esc(id)}</code>` : ''}${annotationButton(item)}</div>`
 
 export function linkCase(s, step) {
   const suffix = step?.id ? '/' + esc(step.id) : ''
@@ -21,14 +23,14 @@ export function linkCase(s, step) {
 }
 
 export function requirementView(model, req) {
-  return `<div class="page">${crumb('Требования', req.id)}
+  return `<div class="page">${crumb(uiText('Требования'), req.id, req)}
     ${requirementBody(model, req)}</div>`
 }
 
 export function moduleList(model) {
   const code = visible(model, 'code')
   return `<div class="module-list panel ${code ? '' : 'no-code'}">
-    <div class="list-row list-header"><span>Модуль</span><span>Состояния</span><span>Переходы</span>${code ? '<span>Реализовано</span>' : ''}</div>
+    <div class="list-row list-header"><span>${uiText('Модуль')}</span><span>${uiText('Состояния')}</span><span>${uiText('Переходы')}</span>${code ? `<span>${uiText('Реализовано')}</span>` : ''}</div>
     ${model.modules
       .map(
         (m) => `<a href="#/module/${esc(m.id)}" class="list-row ${theme(m.id)}">
@@ -50,27 +52,27 @@ function stepDetails(model, mod, t) {
       ${statusPill(model, ref)}${icon('arrow-up-right', 14)}</a>`
       }),
   )
-  return `${t.when ? `<p><b>Условие</b> ${esc(t.when)}</p>` : ''}
-    <p><b>Событие</b> ${esc(model.data.triggers[t.on].title)} <code>${esc(t.on)}</code></p>
-    ${t.emit.length ? `<p><b>Публикует</b> ${t.emit.map((id) => `${esc(model.data.triggers[id].title)} <code>${esc(id)}</code>`).join(', ')}</p>` : '<p>Исходящее событие не публикуется.</p>'}
-    ${consumers.length ? `<div class="receivers"><b>Возможные получатели</b>${consumers.join('')}</div>` : ''}
-    ${implementation(model, mod.id + '.' + t.id)}
+  return `${t.when ? `<p><b>${uiText('Условие')}</b> ${esc(t.when)}</p>` : ''}
+    <p><b>${uiText('Событие')}</b> ${esc(model.data.triggers[t.on].title)} <code>${esc(t.on)}</code></p>
+    ${t.emit.length ? `<p><b>${uiText('Публикует')}</b> ${t.emit.map((id) => `${esc(model.data.triggers[id].title)} <code>${esc(id)}</code>`).join(', ')}</p>` : `<p>${uiText('Исходящее событие не публикуется.')}</p>`}
+    ${consumers.length ? `<div class="receivers"><b>${uiText('Возможные получатели')}</b>${consumers.join('')}</div>` : ''}
+    ${withAnnotation(implementation(model, mod.id + '.' + t.id), visible(model, 'code') && model.data.implements[mod.id + '.' + t.id])}
     ${relatedRules(model, (r) => r.transitions.includes(mod.id + '.' + t.id))}`
 }
 
 export function moduleView(model, mod, selected) {
   const related = model.scenarios.filter((s) => s.steps.some((step) => step.mod === mod))
-  return `<div class="page">${crumb('Модули')}
+  return `<div class="page">${crumb(uiText('Модули'), null, mod)}
     <div class="name hero">${tile(mod.id, 26)}<div>
       <h1>${esc(mod.title)}</h1>
       <div class="stats"><code>${esc(mod.id)}</code><i></i>${statesLabel(mod.size)}<i></i>${edgesLabel(mod.edges.length)}</div>
     </div></div>
     <details class="panel state-scheme">
-      <summary><b>${icon('workflow', 17)}Схема состояний</b>${icon('chevron-down', 16)}</summary>
+      <summary><b>${icon('workflow', 17)}${uiText('Схема состояний')}</b>${icon('chevron-down', 16)}</summary>
       <div id="state-graph" style="height:520px;position:relative;"></div>
     </details>
     <div class="columns"><div>
-      <div class="section-title"><h2>Переходы</h2>${visible(model, 'code') ? `<span>Реализовано ${mod.ready} из ${mod.edges.length}</span>` : ''}</div>
+      <div class="section-title"><h2>${uiText('Переходы')}</h2>${visible(model, 'code') ? `<span>${uiText('Реализовано')} ${mod.ready} ${uiText('из')} ${mod.edges.length}</span>` : ''}</div>
       <div class="panel t-list">
       ${
         mod.edges
@@ -82,7 +84,7 @@ export function moduleView(model, mod, selected) {
             <div class="state-pair"><strong>${esc(mod.states[t.source].title)}</strong>${icon('arrow-right', 16)}<strong>${esc(mod.states[t.target].title)}</strong></div>
             <code>${esc(ref)}</code></div>${statusPill(model, ref)}${icon('chevron-down', 16)}</summary>
           <div class="inside">${stepDetails(model, mod, t)}
-          <h3>Сценарии · ${cases.length}</h3>${cases
+          <h3>${uiText('Сценарии ·')} ${cases.length}</h3>${cases
             .map((s) =>
               linkCase(
                 s,
@@ -91,21 +93,22 @@ export function moduleView(model, mod, selected) {
             )
             .join('')}</div></details>`
           })
-          .join('') || '<p class="empty">У модуля нет переходов</p>'
+          .join('') || `<p class="empty">${uiText('У модуля нет переходов')}</p>`
       }
       </div></div>
-      <section><div class="section-title"><h2>Сценарии · ${related.length}</h2></div>
-        <div class="panel link-list">${related.map(linkCase).join('') || '<p class="empty">Модуль пока не участвует в сценариях</p>'}</div>
+      <section><div class="section-title"><h2>${uiText('Сценарии ·')} ${related.length}</h2></div>
+        <div class="panel link-list">${related.map(linkCase).join('') || `<p class="empty">${uiText('Модуль пока не участвует в сценариях')}</p>`}</div>
         ${relatedRules(model, (r) => r.transitions.some((ref) => ref.startsWith(mod.id + '.')))}
       </section>
     </div></div>`
 }
 
 export function gapsView(model) {
-  if (!visible(model, 'tests')) return `<div class="page">${crumb('Проверки')}<h1>Слой скрыт</h1></div>`
-  return `<div class="page">${crumb('Проверки')}
-    <h1>Проверки без автотеста</h1>
-    <p class="intro">С тестами связано ${model.ready} из ${model.total} проверок. Результаты запусков не учитываются.</p>
+  if (!visible(model, 'tests'))
+    return `<div class="page">${crumb(uiText('Проверки'))}<h1>${uiText('Слой скрыт')}</h1></div>`
+  return `<div class="page">${crumb(uiText('Проверки'))}
+    <h1>${uiText('Проверки без автотеста')}</h1>
+    <p class="intro">${uiText('С тестами связано')} ${model.ready} ${uiText('из')} ${model.total} ${uiText('проверок. Результаты запусков не учитываются.')}</p>
     <div class="gap-grid">${
       model.gaps
         .map(
@@ -113,7 +116,7 @@ export function gapsView(model) {
             `<a class="panel gap" href="${checkLink(s, { id })}"><div class="section-title">${priorityPill(s.priority)}${icon('arrow-up-right')}</div>
       <h2>${prose(s.title)}</h2><p>${prose(title)}</p><code>${esc(s.id)}.${esc(id)}</code></a>`,
         )
-        .join('') || '<p>Все проверки связаны с тестами.</p>'
+        .join('') || `<p>${uiText('Все проверки связаны с тестами.')}</p>`
     }
     </div></div>`
 }
@@ -122,8 +125,10 @@ function checksView(model, s, test) {
   const tests = visible(model, 'tests')
   const n = test ? test.covers.length : s.checks.filter((c) => c.bound.length).length
   const hasRun = tests && model.source?.report?.results.some((r) => s.tests.some((t) => t.id === r.test))
-  const note = hasRun ? 'Результаты запусков — в карточках автотестов.' : 'Данных о запусках нет.'
-  return `<div class="section-title"><h2>Проверки</h2>${tests ? `<span>Связано ${n} из ${s.checks.length}</span>` : ''}</div>
+  const note = hasRun
+    ? uiText('Результаты запусков — в карточках автотестов.')
+    : uiText('Данных о запусках нет.')
+  return `<div class="section-title"><h2>${uiText('Проверки')}</h2>${tests ? `<span>${uiText('Связано')} ${n} ${uiText('из')} ${s.checks.length}</span>` : ''}</div>
     <div class="panel checks">${s.checks
       .map((check) => {
         const hit = test ? check.bound.includes(test) : !!check.bound.length
@@ -132,10 +137,10 @@ function checksView(model, s, test) {
         return `<div ${attrs} data-covered="${hit}">
         <div class="check-heading">${
           !check.bound.length
-            ? `<div class="unbound">${icon('circle-dashed', 16)}Без теста</div>`
+            ? `<div class="unbound">${icon('circle-dashed', 16)}${uiText('Без теста')}</div>`
             : test && hit
-              ? `<div class="bound">${icon('link-2', 17)}Этот тест</div>`
-              : `<div class="other">${icon('flask-conical', 16)}${test ? 'Другой тест' : 'Автотест'}</div>`
+              ? `<div class="bound">${icon('link-2', 17)}${uiText('Этот тест')}</div>`
+              : `<div class="other">${icon('flask-conical', 16)}${test ? uiText('Другой тест') : uiText('Автотест')}</div>`
         }<code class="check-id">${esc(check.id)}</code></div>
         <p>${prose(check.title)}</p>
         ${check.bound
@@ -145,7 +150,7 @@ function checksView(model, s, test) {
       </div>`
       })
       .join('')}</div>
-    ${!tests ? '' : test ? testSource(model, test) : n ? `<p class="muted disclaimer">Связи с тестами указаны в модели. ${note}</p>` : ''}
+    ${!tests ? '' : test ? testSource(model, test) : n ? `<p class="muted disclaimer">${uiText('Связи с тестами указаны в модели.')} ${note}</p>` : ''}
     ${relatedRules(model, (r) => r.scenarios.includes(s.id))}`
 }
 
@@ -157,27 +162,27 @@ function scenarioOutcome(model, s) {
     const state = mod.states[step?.edge.target ?? mod.initial]
     const label = `<span><b>${esc(mod.title)}</b> <code>${esc(instance)}</code></span><span>${esc(state.title)}</span>`
     return step
-      ? `<button data-via="${esc(step.id)}">${label}<span>Шаг ${step.num} ${icon('arrow-down', 13)}</span></button>`
-      : `<div>${label}<span>Без шагов</span></div>`
+      ? `<button data-via="${esc(step.id)}">${label}<span>${uiText('Шаг')} ${step.num} ${icon('arrow-down', 13)}</span></button>`
+      : `<div>${label}<span>${uiText('Без шагов')}</span></div>`
   })
   return `<details class="scenario-outcome">
-    <summary>Итог сценария ${icon('chevron-down', 14)}</summary>
+    <summary>${uiText('Итог сценария')} ${icon('chevron-down', 14)}</summary>
     <div class="panel">${states.join('')}</div>
   </details>`
 }
 
 function routeStrip(model, s) {
   const ready = s.steps.filter((step) => model.data.implements[step.ref]?.status === 'done').length
-  return `<div class="path-strip" aria-label="Быстрый переход к шагу">
+  return `<div class="path-strip" aria-label="${uiText('Быстрый переход к шагу')}">
     <div>${s.steps
       .map((step) => {
         const title = model.data.triggers[step.edge.on].title
-        const label = `Шаг ${step.num} · ${esc(step.mod.title)} (${esc(step.instance)}) · ${prose(title)}${step.edge.when ? ' · ' + prose(step.edge.when) : ''}`
+        const label = `${uiText('Шаг')} ${step.num} · ${esc(step.mod.title)} (${esc(step.instance)}) · ${prose(title)}${step.edge.when ? ' · ' + prose(step.edge.when) : ''}`
         return `<button data-via="${esc(step.id)}" title="${label}" aria-label="${label}">${tile(step.mod.id, 16)}<span>${step.num}</span></button>`
       })
       .join(icon('arrow-right', 13))}</div>
-    <div class="summary">${visible(model, 'code') ? `<span>Реализовано <b>${ready} из ${s.steps.length}</b> шагов</span>` : ''}
-      <button class="jump-to-steps" data-via="${esc(s.steps[0].id)}">К шагам ${icon('arrow-down', 13)}</button>
+    <div class="summary">${visible(model, 'code') ? `<span>${uiText('Реализовано')} <b>${ready} ${uiText('из')} ${s.steps.length}</b> ${uiText('шагов')}</span>` : ''}
+      <button class="jump-to-steps" data-via="${esc(s.steps[0].id)}">${uiText('К шагам')} ${icon('arrow-down', 13)}</button>
       ${scenarioOutcome(model, s)}</div>
   </div>`
 }
@@ -187,7 +192,11 @@ function stepRow(model, s) {
   const src = mod.states[t.source].title,
     dst = mod.states[t.target].title
   const b = model.data.implements[s.ref]
-  const instance = s.instance.endsWith('_a') ? ' А' : s.instance.endsWith('_b') ? ' Б' : ''
+  const instance = s.instance.endsWith('_a')
+    ? ` ${uiText('А')}`
+    : s.instance.endsWith('_b')
+      ? ` ${uiText('Б')}`
+      : ''
   return `<details data-step="${esc(s.id)}" id="step-${esc(s.id)}" class="step ${theme(mod.id)}">
     <summary><span class="step-n">${s.num}</span>
       <span class="step-name">${tile(mod.id, 18)}<span>${esc(mod.title)}${instance}</span></span>
@@ -197,26 +206,26 @@ function stepRow(model, s) {
       </span>${b?.status !== 'done' ? statusPill(model, s.ref) : ''}${icon('chevron-down', 16)}</summary>
     <div class="inside">
       <div class="step-detail-head"><code>${esc(s.instance)}.${esc(t.id)}</code>
-        ${via ? `<button class="from" data-via="${esc(via.id)}">Из шага ${via.num} · ${esc(via.mod.title)} ${icon('arrow-up-right', 14)}</button>` : '<span class="muted">Внешнее событие</span>'}</div>
+        ${via ? `<button class="from" data-via="${esc(via.id)}">${uiText('Из шага')} ${via.num} · ${esc(via.mod.title)} ${icon('arrow-up-right', 14)}</button>` : `<span class="muted">${uiText('Внешнее событие')}</span>`}</div>
       ${stepDetails(model, mod, t)}
-      <a class="tag-link" href="#/module/${esc(mod.id)}/${esc(t.id)}">Перейти к ${esc(s.ref)}${icon('arrow-up-right', 14)}</a>
+      <a class="tag-link" href="#/module/${esc(mod.id)}/${esc(t.id)}">${uiText('Перейти к')} ${esc(s.ref)}${icon('arrow-up-right', 14)}</a>
     </div>
   </details>`
 }
 
 export function routeView(model, s, test) {
   if (test && !visible(model, 'tests'))
-    return `<div class="page">${crumb('Автотесты')}<h1>Слой скрыт</h1></div>`
-  return `<div class="page">${crumb(test ? 'Автотесты' : 'Сценарии')}
+    return `<div class="page">${crumb(uiText('Автотесты'))}<h1>${uiText('Слой скрыт')}</h1></div>`
+  return `<div class="page">${crumb(test ? uiText('Автотесты') : uiText('Сценарии'), null, test || s)}
     <div class="route-title"><h1>${test ? `${icon('flask-conical', 24)}${esc(test.id)}` : esc(s.title)}</h1>
       ${priorityPill(s.priority)}</div>
     ${test ? `<a class="scenario-link" href="#/scenario/${esc(s.id)}">${icon('route', 17)}${prose(s.title)}${icon('arrow-up-right', 16)}</a>` : ''}
     <p class="intro">${prose(s.given)}</p>
-    ${s.steps.some((step) => step.edge.path) ? `<a class="tag-link arch-back" href="#/architecture?${test ? 'test=' + esc(test.id) : 'scenario=' + esc(s.id)}&amp;zoom=3">${icon('network', 16)}Показать на архитектуре</a>` : ''}
+    ${s.steps.some((step) => step.edge.path) ? `<a class="tag-link arch-back" href="#/architecture?${test ? 'test=' + esc(test.id) : 'scenario=' + esc(s.id)}&amp;zoom=3">${icon('network', 16)}${uiText('Показать на архитектуре')}</a>` : ''}
     ${routeStrip(model, s)}
     <div class="columns route-cols">
       <section>
-        <div class="section-title"><h2>Маршрут по модели</h2><code>${esc(s.id)}</code></div>
+        <div class="section-title"><h2>${uiText('Маршрут по модели')}</h2><code>${esc(s.id)}</code></div>
         <div class="steps panel">${s.steps.map((step) => stepRow(model, step)).join('')}</div>
       </section>
       <section class="check-panel">${checksView(model, s, test)}</section>
@@ -226,7 +235,7 @@ export function routeView(model, s, test) {
 
 export function wireView(model, key) {
   const link = model.links.get(key)
-  return `<div class="dialog-head"><h2>${esc(model.data.modules[link.from].title)} → ${esc(model.data.modules[link.to].title)}</h2>${button('dismiss', 'x', 'Закрыть')}</div>
+  return `<div class="dialog-head"><h2>${esc(model.data.modules[link.from].title)} → ${esc(model.data.modules[link.to].title)}</h2>${button('dismiss', 'x', uiText('Закрыть'))}</div>
     ${[...link.events].map((k) => `<p>${esc(model.data.triggers[k].title)} <code>${esc(k)}</code></p>`).join('')}
-    <h3>Сценарии · ${link.scenarios.size}</h3>${[...link.scenarios].map(linkCase).join('')}`
+    <h3>${uiText('Сценарии ·')} ${link.scenarios.size}</h3>${[...link.scenarios].map(linkCase).join('')}`
 }

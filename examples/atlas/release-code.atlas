@@ -1,0 +1,46 @@
+atlas "0.1"
+
+implement Report.reject {
+  status done
+  handler "check_run"
+  source "tools/service.py"
+  at Api
+  call uploadReport "POST /api/run"
+  group "Проект / Отчёты CI"
+}
+implement Report.store {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call uploadReport "POST /api/run"
+  call saveReport "INSERT"
+  group "Проект / Отчёты CI"
+}
+implement Report.show {
+  status done
+  handler "Project.report"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  call readReport "SELECT"
+  group "Проект / Отчёты CI"
+}
+implement Report.absent {
+  status done
+  handler "Project.report"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  call readReport "SELECT"
+  group "Проект / Отчёты CI"
+}
+implement Report.history {
+  status done
+  handler "Project.report"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  call readReport "SELECT"
+  group "Проект / Отчёты CI"
+}

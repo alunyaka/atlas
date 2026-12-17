@@ -1,0 +1,53 @@
+atlas "0.1"
+
+component Ci "Пайплайн CI" { kind service parent Clients }
+component Runs "runs" { kind table parent Storage }
+connection uploadReport "Передача отчёта" { from Ci to Api }
+connection saveReport "Запись результата" { from Api to Runs }
+connection readReport "Последний отчёт для версии" { from Api to Runs }
+
+input SubmitReport "Передать отчёт"
+input InspectReport "Посмотреть результат"
+input OpenSnapshot "Открыть прошлую версию"
+
+module Report "Результаты тестов" {
+  initial Missing "Отчёта нет"
+  state Stored "Отчёт принят"
+  state Previous "У нового коммита нет отчёта"
+  final Archived "Открыт прошлый отчёт"
+
+  transition reject Missing -> Missing on SubmitReport when "В успешном результате пропущены шаги или проверки" path uploadReport
+  transition store Missing -> Stored on SubmitReport when "Указаны все шаги и проверки теста" path uploadReport, saveReport
+  transition show Stored -> Stored on InspectReport when "Выбрана версия отчёта" path visit, workspace, readReport
+  transition absent Stored -> Previous on InspectReport when "Для нового коммита ещё нет отчёта" path visit, workspace, readReport
+  transition history Previous -> Archived on OpenSnapshot path visit, workspace, readReport
+}
+
+requirement revision_scope "Отчёт относится к одному коммиту" {
+  priority critical
+  text "Для успешного результата нужны все шаги и заявленные проверки теста. После нового коммита старый отчёт остаётся доступен при открытии исходной версии."
+  transitions Report.reject, Report.store, Report.show, Report.absent, Report.history
+  scenarios report_revision
+  group "Качество / Отчёты CI"
+  annotation "На карте отдельно учитываются привязки проверок и результаты запуска для выбранной версии."
+  link "https://github.com/alunyaka/atlas/blob/ab3006a47d8021f1ddd793e010b4e7d368bd062f/docs/pytest.md"
+}
+
+scenario report_revision "Отчёт после нового коммита" {
+  priority critical
+  given "В рабочую ветку передают отчёт. Затем тестировщик добавляет проверку в tests.atlas и возвращается к предыдущей версии."
+  use branch: Branch
+  use report: Report
+  step create: branch.create
+  step incomplete: report.reject
+  step upload: report.store
+  step current: report.show
+  step commit: branch.save
+  step missing: report.absent
+  step history: report.history
+  expect invalid "Сервис отклонил успешный результат без шагов или проверок с ошибкой 422."
+  expect accepted "Для исходной версии доступен принятый отчёт."
+  expect fresh "Сразу после коммита в рабочей ветке нет отчёта для новой версии."
+  expect previous "При открытии исходной версии виден прежний отчёт."
+  group "Карта / История запусков"
+}

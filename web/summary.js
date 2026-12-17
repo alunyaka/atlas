@@ -1,3 +1,5 @@
+import { uiText, locale } from './i18n.js'
+import { languageSummary } from './code-filter.js'
 import { icon, esc, count } from './model.js'
 import { visible, priorityPill, checkLink } from './trace.js'
 import { crumb } from './views.js'
@@ -14,7 +16,7 @@ function risks(model) {
     for (const gap of model.gaps) {
       entries.push({
         href: checkLink(gap.scenario, gap),
-        kind: 'Без автотеста',
+        kind: uiText('Без автотеста'),
         name: gap.title,
         note: gap.scenario.title,
         priority: gap.scenario.priority,
@@ -26,7 +28,11 @@ function risks(model) {
       const scenario = model.data.scenarios[t.scenario]
       entries.push({
         href: '#/test/' + t.id,
-        kind: { failed: 'Тест не пройден', incomplete: 'Тест не завершён', skipped: 'Тест пропущен' }[status],
+        kind: {
+          failed: uiText('Тест не пройден'),
+          incomplete: uiText('Тест не завершён'),
+          skipped: uiText('Тест пропущен'),
+        }[status],
         name: t.id,
         note: scenario.title,
         priority: scenario.priority,
@@ -47,7 +53,11 @@ function risks(model) {
         if (impl?.status === 'done') continue
         entries.push({
           href: '#/module/' + mod.id + '/' + e.id,
-          kind: !impl ? 'Нет привязки к коду' : impl.status === 'doing' ? 'В работе' : 'В плане',
+          kind: !impl
+            ? uiText('Нет привязки к коду')
+            : impl.status === 'doing'
+              ? uiText('В работе')
+              : uiText('В плане'),
           name: mod.title + ' · ' + mod.states[e.source].title + ' → ' + mod.states[e.target].title,
           note: [ref, impl?.handler, impl?.ticket].filter(Boolean).join(' · '),
           priority: priorities.get(ref),
@@ -58,7 +68,7 @@ function risks(model) {
     if (!r.scenarios.length)
       entries.push({
         href: '#/requirement/' + r.id,
-        kind: 'Нет сценария',
+        kind: uiText('Нет сценария'),
         name: r.title,
         note: r.id,
         priority: r.priority,
@@ -70,19 +80,19 @@ function risks(model) {
 
 export function overviewLink(model) {
   const n = risks(model).entries.filter((e) => e.priority === 'critical').length
-  return `<a class="overview-link" href="#/summary">Сводка и риски ${icon('arrow-up-right', 14)}
-    ${n ? `<span>${count(n, ['критический риск', 'критических риска', 'критических рисков'])}</span>` : ''}</a>`
+  return `<a class="overview-link" href="#/summary">${uiText('Сводка и риски')} ${icon('arrow-up-right', 14)}
+    ${n ? `<span>${count(n, [uiText('критический риск'), uiText('критических риска'), uiText('критических рисков')])}</span>` : ''}</a>`
 }
 
 function metric(title, value, total, subtitle, href, kind) {
-  return `<a href="#/${href}" class="panel metric ${kind}"><div>${title}${icon('arrow-up-right', 16)}</div><strong>${value === null ? '—' : value + ' <span>из ' + total + '</span>'}</strong><p>${subtitle}</p></a>`
+  return `<a href="#/${href}" class="panel metric ${kind}"><div>${title}${icon('arrow-up-right', 16)}</div><strong>${value === null ? '—' : value + ` <span>${uiText('из')} ` + total + '</span>'}</strong><p>${subtitle}</p></a>`
 }
 const labels = {
-  passed: 'Пройден',
-  failed: 'Не пройден',
-  skipped: 'Пропущен',
-  incomplete: 'Не завершён',
-  unknown: 'Нет результата',
+  passed: uiText('Пройден'),
+  failed: uiText('Не пройден'),
+  skipped: uiText('Пропущен'),
+  incomplete: uiText('Не завершён'),
+  unknown: uiText('Нет результата'),
 }
 const colors = { passed: 'done', failed: 'critical', skipped: 'none', incomplete: 'doing', unknown: 'none' }
 export function summaryView(model) {
@@ -100,46 +110,56 @@ export function summaryView(model) {
   const results = [...model.tests].sort(
     (a, b) => Number(byStatus(a) === 'passed') - Number(byStatus(b) === 'passed'),
   )
-  const sha = revision ? esc(revision.slice(0, 8)) : 'локальный снимок'
+  const sha = revision ? esc(revision.slice(0, 8)) : uiText('локальный снимок')
   const status =
     report && report.revision === revision
-      ? 'Последний отчёт · ' +
+      ? `${uiText('Последний отчёт ·')} ` +
         esc(report.environment) +
         ' · ' +
-        esc(new Date(report.created).toLocaleString('ru-RU'))
+        esc(new Date(report.created).toLocaleString(locale))
       : report
-        ? 'Отчёт другой версии не учтён'
-        : 'Нет отчёта для этой версии'
-  return `<div class="page health-view">${crumb('Сводка')}
-    <h1>Сводка и риски</h1>
+        ? uiText('Отчёт другой версии не учтён')
+        : uiText('Нет отчёта для этой версии')
+  return `<div class="page health-view">${crumb(uiText('Сводка'))}
+    <h1>${uiText('Сводка и риски')}</h1>
     <p class="intro">${esc(model.data.product.title)} · ${branch ? esc(branch) + ' · ' : ''}<code>${sha}</code></p>
     <div class="metrics">
-      ${code ? metric('Реализовано переходов', done, total, 'По отметкам разработчиков', 'list', '') : ''}
+      ${code ? metric(uiText('Реализовано переходов'), done, total, uiText('По отметкам разработчиков'), 'list', '') : ''}
       ${
         tests
-          ? metric('Проверки с тестами', model.ready, model.total, 'По привязкам в модели', 'gaps', '') +
+          ? metric(
+              uiText('Проверки с тестами'),
+              model.ready,
+              model.total,
+              uiText('По привязкам в модели'),
+              'gaps',
+              '',
+            ) +
             (!report
               ? metric(
-                  'Тесты с маркерами',
+                  uiText('Тесты с маркерами'),
                   model.tests.filter((t) => t.marker).length,
                   model.tests.length,
-                  'С указанными строками кода',
+                  uiText('Нет отчёта для этой версии'),
                   'runs',
                   '',
                 )
               : metric(
-                  'Пройдено тестов',
+                  uiText('Пройдено тестов'),
                   runs.size ? passed : null,
                   model.tests.length,
-                  runs.size ? 'Ошибок · ' + failed + '　Без итога · ' + unknown : status,
+                  runs.size
+                    ? `${uiText('Ошибок ·')} ` + failed + `　${uiText('Без итога ·')} ` + unknown
+                    : status,
                   'runs',
                   failed ? 'errors' : runs.size && !unknown ? 'reported' : '',
                 ))
           : ''
       }
     </div>
-    <h2>Требуют внимания · ${entries.length}</h2>
-    <p class="intro">Здесь собраны пробелы в модели и незавершённые работы в доступных слоях.${tests ? ' Ошибки и пропуски из отчёта показаны отдельно от отсутствующих результатов.' : ''}</p>
+    ${code ? languageSummary(model) : ''}
+    <h2>${uiText('Требуют внимания ·')} ${entries.length}</h2>
+    <p class="intro">${uiText('Здесь собраны пробелы в модели и незавершённые работы в доступных слоях.')}${tests ? ` ${uiText('Ошибки и пропуски из отчёта показаны отдельно от отсутствующих результатов.')}` : ''}</p>
     <div class="panel summary-list">${
       entries
         .map(
@@ -147,12 +167,13 @@ export function summaryView(model) {
       <span>${esc(e.kind)}</span><b>${esc(e.name)}</b><small>${esc(e.note)}</small></div>
       ${e.priority ? priorityPill(e.priority) : ''}${icon('chevron-right', 17)}</a>`,
         )
-        .join('') || '<p class="empty">В доступных слоях нет открытых замечаний по этим критериям.</p>'
+        .join('') ||
+      `<p class="empty">${uiText('В доступных слоях нет открытых замечаний по этим критериям.')}</p>`
     }</div>
     ${
       tests
-        ? `<section id="runs"><h2>${report ? 'Результаты автотестов' : 'Автотесты'}</h2><p class="intro">${report ? status + ' · Без результата ' + missing + ' из ' + model.tests.length : 'Маркеры указывают на исходный код. Данных о запусках нет.'}</p>
-      <div class="panel summary-list">${results.map((t) => `<a href="#/test/${t.id}"><div><b>${esc(model.data.scenarios[t.scenario].title)}</b><small>${esc(t.id)}</small></div>${report ? `<span class="pill ${colors[byStatus(t)]}">${labels[byStatus(t)]}</span>` : `<span class="pill none">${t.marker ? 'Строки ' + t.marker.start + '–' + t.marker.end : 'Без диапазона'}</span>`}${icon('chevron-right', 17)}</a>`).join('') || '<p class="empty">Автотесты пока не описаны.</p>'}</div></section>`
+        ? `<section id="runs"><h2>${report ? uiText('Результаты автотестов') : uiText('Автотесты')}</h2><p class="intro">${report ? status + ` ${uiText('· Без результата')} ` + missing + ` ${uiText('из')} ` + model.tests.length : uiText('Маркеры указывают на исходный код. Данных о запусках нет.')}</p>
+      <div class="panel summary-list">${results.map((t) => `<a href="#/test/${t.id}"><div><b>${esc(model.data.scenarios[t.scenario].title)}</b><small>${esc(t.id)}</small></div>${report ? `<span class="pill ${colors[byStatus(t)]}">${labels[byStatus(t)]}</span>` : `<span class="pill none">${t.marker ? `${uiText('Строки')} ` + t.marker.start + '–' + t.marker.end : uiText('Без диапазона')}</span>`}${icon('chevron-right', 17)}</a>`).join('') || `<p class="empty">${uiText('Автотесты пока не описаны.')}</p>`}</div></section>`
         : ''
     }
   </div>`

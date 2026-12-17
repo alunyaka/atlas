@@ -46,6 +46,7 @@ RUN --mount=type=secret,id=proxy_ca \
 COPY --chown=10001:10001 tools/ tools/
 COPY --chown=10001:10001 web/ web/
 COPY --chown=10001:10001 examples/ examples/
+COPY --chown=10001:10001 tests/test_company.py tests/test_service.py tests/
 USER 10001:10001
 ENV ATLAS_HOME=/data HOME=/home/atlas PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 3000
