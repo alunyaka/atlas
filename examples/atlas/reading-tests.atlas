@@ -1,30 +1,40 @@
 atlas "0.1"
 
 test annotation_commit for publish_annotation {
+  runner "playwright"
+  level e2e
   target "tests/browser_architecture.py::verify_editor - 123:196"
   covers text, url
   group "Браузер / Редактор"
   annotation "В демо интернет-магазина владелец проекта меняет аннотацию автотеста в форме. После коммита тест сверяет текст и адрес ссылки на карте."
 }
 test annotation_invalid_link for invalid_annotation {
+  runner "unittest"
+  level unit
   target "tests/test_annotations.py::AnnotationTests::test_invalid_urls_identify_the_field_and_line - 127:167"
   covers diagnosis
   group "DSL / Аннотации"
   annotation "Тест передаёт некорректные адреса загрузчику DSL напрямую и сверяет место ошибки. Он не запускает браузер."
 }
 test annotation_access for annotation_visibility {
+  runner "unittest"
+  level integration
   target "tests/test_annotations.py::AnnotationTests::test_metadata_survives_layering_and_respects_visibility - 79:102"
   covers visible, hidden
   group "Проект / Видимость слоёв"
   annotation "Тест собирает три слоя из файлов и вызывает redact с запретом чтения кода и тестов."
 }
 test annotation_reader for read_annotation {
+  runner "playwright"
+  level e2e
   target "tests/browser_journeys.py::read_annotation - 58:84"
   covers text, link, closed, literal, escape
   group "Браузер / Пояснения"
   annotation "Тест читает аннотацию qa_commit на карте. Затем в тестовой ветке снова открывает пояснение qa_commit и проверяет, что браузер показывает теги буквально."
 }
 test language_choice for switch_language {
+  runner "playwright"
+  level e2e
   target "tests/browser_journeys.py::switch_language - 87:124"
   covers route, zoom, persisted, title, annotation, source, restored
   group "Браузер / Настройки"

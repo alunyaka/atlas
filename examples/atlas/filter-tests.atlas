@@ -1,6 +1,8 @@
 atlas "0.1"
 
 test css_sources for find_styles {
+  runner "playwright"
+  level e2e
   target "tests/browser_journeys.py::filter_code - 6:55"
   covers css, focus, opened, unique
   group "Браузер / Карта продукта"

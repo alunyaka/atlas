@@ -1,0 +1,26 @@
+atlas "0.1"
+
+test catalog_navigation for find_developer_test {
+  runner "playwright"
+  level e2e
+  target "tests/browser_catalog.py::verify_navigation - 28:88"
+  covers counts, identity, filter, method, rule, source
+  group "Браузер / Каталог тестов"
+  annotation "Тест сверяет обе сводки с моделью и находит layout_comparison по методу PlacementTests.test_layout_diff. Из кода переходит к ожиданиям сценария и проверяет подсветку строк 32–48 в tests/test_placements.py."
+}
+test catalog_guest for guest_catalog {
+  runner "playwright"
+  level e2e
+  target "tests/browser_catalog.py::verify_guest - 91:108"
+  covers navigation, totals, link
+  group "Браузер / Видимость слоёв"
+  annotation "Гость ищет test_layout_diff и открывает прямую ссылку на layout_comparison. Тест проверяет ответ сервера, сводку, поиск, карту и удаление параметра test из адреса."
+}
+test catalog_levels for assign_test_level {
+  runner "playwright"
+  level e2e
+  target "tests/browser_catalog.py::verify_levels - 111:160"
+  covers legacy, form, canvas, scope, run
+  group "Браузер / Редактор / Каталог тестов"
+  annotation "В тестовой копии магазина у legacy задан runner без диапазона строк, у add_to_korzina есть маркер. После правок в форме и на холсте тест сравнивает содержимое tests.atlas в Git и проверяет отсутствие отчёта."
+}

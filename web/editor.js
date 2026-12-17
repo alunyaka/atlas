@@ -1,3 +1,4 @@
+import { levelLabels, levelSelect } from './test-levels.js'
 import { declarations, metadataStart, patchFields, applyCanvasCommands, canvasChanges, findDeclaration } from './canvas-source.js'
 import { mountEditorCanvas } from './editor-canvas.js'
 import { uiText } from './i18n.js'
@@ -202,8 +203,10 @@ function buildFields(item, data, fields) {
   }
   if (type === 'test') {
     out += field(uiText('Сценарий'), t[3], { select: named(scenarios(data)) })
+    const cursor = t[5].raw === 'runner' ? 7 : 5
+    out += clauses(cursor)('level', uiText('Уровень теста'), { list: true, select: levelLabels })
     const pos = t.findIndex((a) => a.raw === 'target') + 1
-    if (pos === 6 || t[pos].value.match(/^(.+?)::(.+) - (\d+):(\d+)$/)) {
+    if (cursor === 5 || t[pos].value.match(/^(.+?)::(.+) - (\d+):(\d+)$/)) {
       const index = fields.push({ token: t[pos], value: t[pos].value }) - 1
       out += markerFields(t[pos].value, index)
     } else {
@@ -214,6 +217,9 @@ function buildFields(item, data, fields) {
       list: true,
       hint: uiText('Идентификаторы через запятую'),
     })
+    const expects = data.scenarios?.[t[3].value]?.expects
+    if (expects) out += `<dl data-expectations class="ed-expects">${Object.entries(expects)
+      .map(([key, text]) => `<dt>${esc(key)}</dt><dd>${esc(text)}</dd>`).join('')}</dl>`
   }
   if (type === 'module') {
     const mod = data.modules?.[id]
@@ -344,6 +350,7 @@ function preview(data, item, references) {
     const s = data.scenarios?.[test.scenario]
     return (
       heading(uiText('Исходный код')) +
+      paragraph(levelLabels[test.level || '']) +
       paragraph(test.target) +
       markerLink(test, references?.[test.id]) +
       paragraph(s?.title || test.scenario) +
@@ -854,7 +861,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       html += choice('first', uiText('Первый шаг'), starts)
     }
     if (type === 'test')
-      html += choice('scenario', uiText('Сценарий'), named(scenarios(data))) + markerFields('', -1)
+      html += choice('scenario', uiText('Сценарий'), named(scenarios(data))) + levelSelect() + markerFields('', -1)
     if (type === 'module')
       html += `<p>${uiText('В модуле появится начальное состояние Start. Его название можно изменить в форме.')}</p>`
     const issue =
@@ -910,8 +917,9 @@ export function mountEditor(main, { model, source, request, close, committed }) 
             id +
             ' for ' +
             f.scenario +
-            ' {\n  target ' +
-            q(asMarker(f)) +
+            ' {\n  ' +
+            (f.level ? 'level ' + f.level + '\n  ' : '') +
+            'target ' + q(asMarker(f)) +
             '\n  covers ' +
             Object.keys(data.scenarios[f.scenario].expects)[0] +
             '\n}'
@@ -1128,6 +1136,11 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           kinds[active.type] + ' · ' + el.value + ' (' + active.id + ')'
       }
       files[path] = patchFields(original, fields)
+      if (active?.type === 'test' && field.token === active.tokens[3]) {
+        const panel = $('.ed-body [data-expectations]')
+        if (panel) panel.innerHTML = Object.entries(data.scenarios?.[field.value]?.expects || {})
+          .map(([key, text]) => `<dt>${esc(key)}</dt><dd>${esc(text)}</dd>`).join('')
+      }
       if (el.closest('[data-edge]') && el.tagName === 'SELECT') {
         const row = el.closest('[data-edge]')
         row.querySelector('summary span span').textContent = [...row.querySelectorAll('select')]

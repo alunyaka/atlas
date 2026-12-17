@@ -1,5 +1,6 @@
 import { uiText, locale } from './i18n.js'
 import { button, esc, icon, tile } from './model.js'
+import { testIdentity } from './test-catalog.js'
 
 const priority = { critical: uiText('Критический'), high: uiText('Высокий'), normal: uiText('Обычный') }
 const status = {
@@ -201,6 +202,7 @@ export function testSource(model, test) {
   const ref = model.source?.references?.[test.id]
   return `<div class="panel source">
     <div class="section-title"><h3>${icon('file-code-2', 16)}${uiText('Исходный код')}</h3>${openSource(model, 'tests', test.id)}${button('copy-target', 'copy', uiText('Скопировать привязку'), 16)}</div>
+    ${testIdentity(test)}
     <code id="target">${esc(test.target)}</code>
     ${markerLink(test, ref)}
     ${ref?.sample ? `<div class="marker-hint">${uiText('Образец на GitHub · файл совпадает с демо')}</div>` : test.marker && !ref ? `<div class="marker-hint">${uiText('Сайт репозитория не настроен')}</div>` : ''}

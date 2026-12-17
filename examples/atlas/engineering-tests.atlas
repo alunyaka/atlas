@@ -1,0 +1,1017 @@
+atlas "0.1"
+
+test dev_inspect_1 for dev_inspect {
+  runner "unittest"
+  level integration
+  target "tests/test_internal_build.py::InternalBuildTests::test_private_build_preserves_service_and_mounts_secrets_only_while_building - 45:73"
+  covers result1
+  group "Разработка / Интеграционные / InternalBuildTests"
+}
+
+test dev_inspect_2 for dev_inspect {
+  runner "unittest"
+  level integration
+  target "tests/test_internal_build.py::InternalBuildTests::test_local_files_are_ignored - 75:79"
+  covers result2
+  group "Разработка / Интеграционные / InternalBuildTests"
+}
+
+test dev_dsl_files_1 for dev_dsl_files {
+  runner "unittest"
+  level integration
+  target "tests/test_validation.py::ValidationTests::test_project_and_separate_namespaces - 45:52"
+  covers result1
+  group "Разработка / Интеграционные / ValidationTests"
+}
+
+test dev_dsl_files_2 for dev_dsl_files {
+  runner "unittest"
+  level integration
+  target "tests/test_validation.py::ValidationTests::test_project_constraints_across_files - 54:59"
+  covers result2
+  group "Разработка / Интеграционные / ValidationTests"
+}
+
+test dev_dsl_encoding_1 for dev_dsl_encoding {
+  runner "unittest"
+  level unit
+  target "tests/test_validation.py::ValidationTests::test_invalid_encoding - 61:64"
+  covers result1
+  group "Разработка / Модульные / ValidationTests"
+}
+
+test dev_dsl_declarations_1 for dev_dsl_declarations {
+  runner "unittest"
+  level unit
+  target "tests/test_validation.py::ValidationTests::test_lexicon_and_module - 74:84"
+  covers result1
+  group "Разработка / Модульные / ValidationTests"
+}
+
+test dev_dsl_declarations_2 for dev_dsl_declarations {
+  runner "unittest"
+  level unit
+  target "tests/test_validation.py::ValidationTests::test_scenario_and_bindings - 86:97"
+  covers result2
+  group "Разработка / Модульные / ValidationTests"
+}
+
+test dev_dsl_local_checks_1 for dev_dsl_local_checks {
+  runner "unittest"
+  level unit
+  target "tests/test_validation.py::ValidationTests::test_covers_is_local_to_selected_scenario - 99:106"
+  covers result1
+  group "Разработка / Модульные / ValidationTests"
+}
+
+test dev_dsl_missing_step_1 for dev_dsl_missing_step {
+  runner "unittest"
+  level unit
+  target "tests/test_validation.py::ValidationTests::test_reference_error_points_to_the_use_site - 108:111"
+  covers result1
+  group "Разработка / Модульные / ValidationTests"
+}
+
+test dev_dsl_manifest_schema_1 for dev_dsl_manifest_schema {
+  runner "unittest"
+  level integration
+  target "tests/test_manifest.py::ManifestTests::test_strict_schema_and_product - 56:68"
+  covers result1
+  group "Разработка / Интеграционные / ManifestTests"
+}
+
+test dev_dsl_manifest_schema_2 for dev_dsl_manifest_schema {
+  runner "unittest"
+  level integration
+  target "tests/test_manifest.py::ManifestTests::test_exact_file_list - 70:75"
+  covers result2
+  group "Разработка / Интеграционные / ManifestTests"
+}
+
+test dev_dsl_manifest_files_1 for dev_dsl_manifest_files {
+  runner "unittest"
+  level integration
+  target "tests/test_manifest.py::ManifestTests::test_optional_manifest_preserves_model - 36:39"
+  covers result1
+  group "Разработка / Интеграционные / ManifestTests"
+}
+
+test dev_dsl_manifest_files_2 for dev_dsl_manifest_files {
+  runner "unittest"
+  level integration
+  target "tests/test_manifest.py::ManifestTests::test_symlinks - 77:85"
+  covers result2
+  group "Разработка / Интеграционные / ManifestTests"
+}
+
+test dev_dsl_layer_ownership_1 for dev_dsl_layer_ownership {
+  runner "unittest"
+  level integration
+  target "tests/test_manifest.py::ManifestTests::test_declarations_in_wrong_layer - 41:54"
+  covers result1
+  group "Разработка / Интеграционные / ManifestTests"
+}
+
+test dev_dsl_parcel_instances_1 for dev_dsl_parcel_instances {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_independent_instances_and_delayed_fanout - 59:62"
+  covers result1
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_parcel_instances_2 for dev_dsl_parcel_instances {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_packing_a_does_not_enable_shipping_b - 64:67"
+  covers result2
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_parcel_instances_3 for dev_dsl_parcel_instances {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_same_instance_cannot_pack_twice - 69:71"
+  covers result3
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_event_cause_1 for dev_dsl_event_cause {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_via_identifies_a_specific_earlier_publication - 73:81"
+  covers result1
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_event_cause_2 for dev_dsl_event_cause {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_future_publication_cannot_trigger_an_earlier_step - 83:89"
+  covers result2
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_event_cause_3 for dev_dsl_event_cause {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_state_and_step_ids_are_local_to_each_scenario - 91:96"
+  covers result3
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_event_list_1 for dev_dsl_event_list {
+  runner "unittest"
+  level unit
+  target "tests/test_traces.py::TraceTests::test_emit_only_distinct_internal_events - 98:101"
+  covers result1
+  group "Разработка / Модульные / TraceTests"
+}
+
+test dev_dsl_shop_route_1 for dev_dsl_shop_route {
+  runner "unittest"
+  level integration
+  target "tests/test_architecture.py::ArchitectureTests::test_storefront_trace - 19:35"
+  covers result1
+  group "Разработка / Интеграционные / ArchitectureTests"
+}
+
+test dev_dsl_shop_route_2 for dev_dsl_shop_route {
+  runner "unittest"
+  level integration
+  target "tests/test_architecture.py::ArchitectureTests::test_invalid_architecture - 66:88"
+  covers result2
+  group "Разработка / Интеграционные / ArchitectureTests"
+}
+
+test dev_dsl_shop_route_3 for dev_dsl_shop_route {
+  runner "unittest"
+  level unit
+  target "tests/test_architecture.py::ArchitectureTests::test_new_words_remain_legal_identifiers - 90:99"
+  covers result3
+  group "Разработка / Модульные / ArchitectureTests"
+}
+
+test dev_dsl_shop_layers_1 for dev_dsl_shop_layers {
+  runner "unittest"
+  level integration
+  target "tests/test_architecture.py::ArchitectureTests::test_layer_boundaries_and_history - 37:64"
+  covers result1
+  group "Разработка / Интеграционные / ArchitectureTests"
+}
+
+test dev_dsl_layout_numbers_1 for dev_dsl_layout_numbers {
+  runner "unittest"
+  level unit
+  target "tests/test_placements.py::PlacementTests::test_integer_syntax_and_bounds - 64:74"
+  covers result1
+  group "Разработка / Модульные / PlacementTests"
+}
+
+test dev_dsl_layout_layer_1 for dev_dsl_layout_layer {
+  runner "unittest"
+  level integration
+  target "tests/test_placements.py::PlacementTests::test_analysis_only - 76:86"
+  covers result1
+  group "Разработка / Интеграционные / PlacementTests"
+}
+
+test dev_dsl_layout_diff_1 for dev_dsl_layout_diff {
+  runner "unittest"
+  level integration
+  target "tests/test_placements.py::PlacementTests::test_legacy_snapshot_and_contextual_names - 88:103"
+  covers result1
+  group "Разработка / Интеграционные / PlacementTests"
+}
+
+test dev_dsl_layout_diff_2 for dev_dsl_layout_diff {
+  runner "unittest"
+  level integration
+  target "tests/test_placements.py::PlacementTests::test_protocol_is_optional_and_precedes_metadata - 105:115"
+  covers result2
+  group "Разработка / Интеграционные / PlacementTests"
+}
+
+test dev_dsl_note_fields_1 for dev_dsl_note_fields {
+  runner "unittest"
+  level unit
+  target "tests/test_annotations.py::AnnotationTests::test_existing_objects_do_not_gain_empty_fields - 68:77"
+  covers result1
+  group "Разработка / Модульные / AnnotationTests"
+}
+
+test dev_dsl_note_fields_2 for dev_dsl_note_fields {
+  runner "unittest"
+  level unit
+  target "tests/test_annotations.py::AnnotationTests::test_rejects_blank_repeated_or_misplaced_fields - 169:181"
+  covers result2
+  group "Разработка / Модульные / AnnotationTests"
+}
+
+test dev_dsl_note_urls_1 for dev_dsl_note_urls {
+  runner "unittest"
+  level unit
+  target "tests/test_annotations.py::AnnotationTests::test_accepts_http_hosts_ips_and_fragments - 104:114"
+  covers result1
+  group "Разработка / Модульные / AnnotationTests"
+}
+
+test dev_dsl_note_publication_1 for dev_dsl_note_publication {
+  runner "unittest"
+  level integration
+  target "tests/test_annotations.py::AnnotationTests::test_api_layer_validates_links_before_analysis_arrives - 116:125"
+  covers result1
+  group "Разработка / Интеграционные / AnnotationTests"
+}
+
+test dev_dsl_level_syntax_1 for dev_dsl_level_syntax {
+  runner "unittest"
+  level unit
+  target "tests/test_levels.py::LevelTests::test_explicit_levels_preserve_bindings - 43:55"
+  covers result1
+  group "Разработка / Модульные / LevelTests"
+}
+
+test dev_dsl_level_syntax_2 for dev_dsl_level_syntax {
+  runner "unittest"
+  level unit
+  target "tests/test_levels.py::LevelTests::test_legacy_tests_and_contextual_ids - 57:67"
+  covers result2
+  group "Разработка / Модульные / LevelTests"
+}
+
+test dev_dsl_level_syntax_3 for dev_dsl_level_syntax {
+  runner "unittest"
+  level unit
+  target "tests/test_levels.py::LevelTests::test_invalid_or_misplaced_level - 69:79"
+  covers result3
+  group "Разработка / Модульные / LevelTests"
+}
+
+test dev_dsl_level_syntax_4 for dev_dsl_level_syntax {
+  runner "unittest"
+  level unit
+  target "tests/test_levels.py::LevelTests::test_level_does_not_relax_validation - 81:90"
+  covers result4
+  group "Разработка / Модульные / LevelTests"
+}
+
+test dev_dsl_level_visibility_1 for dev_dsl_level_visibility {
+  runner "unittest"
+  level integration
+  target "tests/test_levels.py::LevelTests::test_level_diff_respects_test_access - 92:105"
+  covers result1
+  group "Разработка / Интеграционные / LevelTests"
+}
+
+test dev_catalog_scope_1 for dev_catalog_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_catalog_authorization_and_restricted_remotes - 132:155"
+  covers result1
+  group "Разработка / Интеграционные / CompanyTests"
+}
+
+test dev_migrate_layout_1 for dev_migrate_layout {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_transition_from_a_manifest_keeps_grants_and_protects_drafts - 157:186"
+  covers result1
+  group "Разработка / Интеграционные / CompanyTests"
+}
+
+test dev_validate_layer_config_1 for dev_validate_layer_config {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_config_and_key_validation - 274:299"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_request_format_1 for dev_request_format {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_payload_and_method_contract - 450:462"
+  covers result1
+  group "Разработка / Интеграционные / CompanyTests"
+}
+
+test dev_confirm_session_write_1 for dev_confirm_session_write {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_csrf_required_for_mutations - 358:378"
+  covers result1
+  group "Разработка / Интеграционные / CompanyTests"
+}
+
+test dev_ci_report_scope_1 for dev_ci_report_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_ci_token_limited_to_report_upload_for_one_project - 397:433"
+  covers result1
+  group "Разработка / Интеграционные / CompanyTests"
+}
+
+test dev_commit_one_repository_1 for dev_commit_one_repository {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_three_repositories_and_commit_isolation - 188:298"
+  covers result1
+  group "Разработка / Интеграционные / CompanyTests"
+}
+
+test dev_shared_branch_layers_1 for dev_shared_branch_layers {
+  runner "unittest"
+  level integration
+  target "tests/test_service.py::ServiceTests::test_two_editors_one_branch - 169:196"
+  covers result1
+  group "Разработка / Интеграционные / ServiceTests"
+}
+
+test dev_reduced_access_1 for dev_reduced_access {
+  runner "unittest"
+  level integration
+  target "tests/test_service.py::ServiceTests::test_role_reduction_filters_draft_history_and_sources - 198:220"
+  covers result1
+  group "Разработка / Интеграционные / ServiceTests"
+}
+
+test dev_trusted_manifest_1 for dev_trusted_manifest {
+  runner "unittest"
+  level integration
+  target "tests/test_service.py::ServiceTests::test_agent_cannot_change_trusted_manifest - 222:233"
+  covers result1
+  group "Разработка / Интеграционные / ServiceTests"
+}
+
+test dev_private_diagnostics_1 for dev_private_diagnostics {
+  runner "unittest"
+  level integration
+  target "tests/test_service.py::ServiceTests::test_errors_in_hidden_layers_are_redacted - 235:244"
+  covers result1
+  group "Разработка / Интеграционные / ServiceTests"
+}
+
+test dev_artifact_visibility_1 for dev_artifact_visibility {
+  runner "unittest"
+  level integration
+  target "tests/test_comparison.py::ComparisonTests::test_artifacts_require_a_visible_binding_allowed_directory_and_regular_file - 119:181"
+  covers result1
+  group "Разработка / Интеграционные / ComparisonTests"
+}
+
+test dev_partial_model_diff_1 for dev_partial_model_diff {
+  runner "unittest"
+  level integration
+  target "tests/test_comparison.py::ComparisonTests::test_bad_optional_layer_in_main_and_untrusted_analysis - 183:198"
+  covers result1
+  group "Разработка / Интеграционные / ComparisonTests"
+}
+
+test dev_compare_publications_1 for dev_compare_publications {
+  runner "unittest"
+  level integration
+  target "tests/test_comparison.py::ComparisonTests::test_api_only_and_mixed_revisions_are_bound_to_saved_snapshots - 200:255"
+  covers result1
+  group "Разработка / Интеграционные / ComparisonTests"
+}
+
+test dev_mixed_sources_1 for dev_mixed_sources {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_each_of_the_eight_source_combinations - 67:95"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_api_only_restart_1 for dev_api_only_restart {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_no_git_including_initial_setup_and_restart - 97:138"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_switch_one_source_1 for dev_switch_one_source {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_switching_one_layer_preserves_the_others - 204:247"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_layer_token_scope_1 for dev_layer_token_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_key_scope_rotation_and_no_secret_disclosure - 140:168"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_reject_bad_publication_1 for dev_reject_bad_publication {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_strict_files_and_atomic_rejection - 170:202"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_publisher_input_1 for dev_publisher_input {
+  runner "unittest"
+  level integration
+  target "tests/test_pipeline.py::PipelineTests::test_client_rejects_tags_unsafe_addresses_and_paths - 249:272"
+  covers result1
+  group "Разработка / Интеграционные / PipelineTests"
+}
+
+test dev_preview_read_1 for dev_preview_read {
+  runner "unittest"
+  level integration
+  target "tests/test_web.py::WebTests::test_model_refresh_and_recovery - 51:62"
+  covers result1
+  group "Разработка / Интеграционные / WebTests"
+}
+
+test dev_preview_read_2 for dev_preview_read {
+  runner "unittest"
+  level integration
+  target "tests/test_web.py::WebTests::test_source - 64:69"
+  covers result2
+  group "Разработка / Интеграционные / WebTests"
+}
+
+test dev_preview_resources_1 for dev_preview_resources {
+  runner "unittest"
+  level integration
+  target "tests/test_web.py::WebTests::test_assets_and_head - 71:83"
+  covers result1
+  group "Разработка / Интеграционные / WebTests"
+}
+
+test dev_preview_file_scope_1 for dev_preview_file_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_web.py::WebTests::test_only_public_assets - 85:96"
+  covers result1
+  group "Разработка / Интеграционные / WebTests"
+}
+
+test dev_preview_read_only_1 for dev_preview_read_only {
+  runner "unittest"
+  level integration
+  target "tests/test_web.py::WebTests::test_writes_are_rejected - 98:104"
+  covers result1
+  group "Разработка / Интеграционные / WebTests"
+}
+
+test dev_self_inventory_errors_1 for dev_self_inventory_errors {
+  runner "unittest"
+  level integration
+  target "tests/test_inventory.py::InventoryTests::test_incomplete_or_duplicate_inventory - 72:80"
+  covers result1
+  group "Разработка / Интеграционные / InventoryTests"
+}
+
+test dev_self_inventory_errors_2 for dev_self_inventory_errors {
+  runner "unittest"
+  level integration
+  target "tests/test_inventory.py::InventoryTests::test_unrelated_artifact_and_missing_inventory_symbols - 61:70"
+  covers result2
+  group "Разработка / Интеграционные / InventoryTests"
+}
+
+test dev_self_review_reason_1 for dev_self_review_reason {
+  runner "unittest"
+  level unit
+  target "tests/test_inventory.py::InventoryTests::test_documentation_and_maintenance - 54:59"
+  covers result1
+  group "Разработка / Модульные / InventoryTests"
+}
+
+test dev_self_review_revision_1 for dev_self_review_revision {
+  runner "unittest"
+  level integration
+  target "tests/test_inventory.py::InventoryTests::test_pull_request_base_and_body - 82:102"
+  covers result1
+  group "Разработка / Интеграционные / InventoryTests"
+}
+
+test dev_self_js_declarations_1 for dev_self_js_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_javascript_links.py::JavaScriptLinkTests::test_only_top_level_declarations_resolve - 21:43"
+  covers result1
+  group "Разработка / Интеграционные / JavaScriptLinkTests"
+}
+
+test dev_self_js_declarations_2 for dev_self_js_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_javascript_links.py::JavaScriptLinkTests::test_async_and_multiline_declarations - 91:105"
+  covers result2
+  group "Разработка / Интеграционные / JavaScriptLinkTests"
+}
+
+test dev_self_js_file_check_1 for dev_self_js_file_check {
+  runner "unittest"
+  level integration
+  target "tests/test_javascript_links.py::JavaScriptLinkTests::test_source_boundary - 59:67"
+  covers result1
+  group "Разработка / Интеграционные / JavaScriptLinkTests"
+}
+
+test dev_self_python_ranges_1 for dev_self_python_ranges {
+  runner "unittest"
+  level integration
+  target "tests/test_javascript_links.py::JavaScriptLinkTests::test_strict_python_markers_are_opt_in - 69:89"
+  covers result1
+  group "Разработка / Интеграционные / JavaScriptLinkTests"
+}
+
+test dev_self_python_ranges_2 for dev_self_python_ranges {
+  runner "unittest"
+  level integration
+  target "tests/test_javascript_links.py::JavaScriptLinkTests::test_strict_checks_refuse_ambiguous_python_definitions - 107:113"
+  covers result2
+  group "Разработка / Интеграционные / JavaScriptLinkTests"
+}
+
+test dev_self_python_ranges_3 for dev_self_python_ranges {
+  runner "unittest"
+  level integration
+  target "tests/test_self_demo.py::SelfDemoTests::test_test_ranges_match_whole_functions_or_methods - 22:24"
+  covers result3
+  group "Разработка / Интеграционные / SelfDemoTests"
+}
+
+test dev_legacy_marker_examples_1 for dev_legacy_marker_examples {
+  runner "unittest"
+  level integration
+  target "tests/test_markers.py::MarkerTests::test_examples_are_backward_compatible - 13:20"
+  covers result1
+  group "Разработка / Интеграционные / MarkerTests"
+}
+
+test dev_test_marker_address_1 for dev_test_marker_address {
+  runner "unittest"
+  level unit
+  target "tests/test_markers.py::MarkerTests::test_permalinks_are_pinned_to_the_file_and_commit - 22:29"
+  covers result1
+  group "Разработка / Модульные / MarkerTests"
+}
+
+test dev_test_marker_rejection_1 for dev_test_marker_rejection {
+  runner "unittest"
+  level unit
+  target "tests/test_markers.py::MarkerTests::test_invalid_marker - 31:49"
+  covers result1
+  group "Разработка / Модульные / MarkerTests"
+}
+
+test dev_test_marker_file_1 for dev_test_marker_file {
+  runner "unittest"
+  level integration
+  target "tests/test_markers.py::MarkerTests::test_check_files_in_any_language_without_execution - 51:60"
+  covers result1
+  group "Разработка / Интеграционные / MarkerTests"
+}
+
+test dev_self_demo_paths_1 for dev_self_demo_paths {
+  runner "unittest"
+  level integration
+  target "tests/test_self_demo.py::SelfDemoTests::test_routes_and_sources - 26:44"
+  covers result1
+  group "Разработка / Интеграционные / SelfDemoTests"
+}
+
+test dev_self_demo_paths_2 for dev_self_demo_paths {
+  runner "unittest"
+  level integration
+  target "tests/test_self_demo.py::SelfDemoTests::test_qa_commit_keeps_audit_gap_visible - 46:69"
+  covers result2
+  group "Разработка / Интеграционные / SelfDemoTests"
+}
+
+test dev_self_demo_report_difference_1 for dev_self_demo_report_difference {
+  runner "unittest"
+  level integration
+  target "tests/test_self_demo.py::SelfDemoTests::test_report_feature_can_be_added_as_one_release - 71:93"
+  covers result1
+  group "Разработка / Интеграционные / SelfDemoTests"
+}
+
+test dev_read_test_declarations_1 for dev_read_test_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_test_catalog.py::TestCatalogTests::test_static_catalog_without_imports - 49:54"
+  covers result1
+  group "Разработка / Интеграционные / TestCatalogTests"
+}
+
+test dev_read_test_declarations_2 for dev_read_test_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_test_catalog.py::TestCatalogTests::test_rejects_bad_test_sources - 56:70"
+  covers result2
+  group "Разработка / Интеграционные / TestCatalogTests"
+}
+
+test dev_compare_test_declarations_1 for dev_compare_test_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_test_catalog.py::TestCatalogTests::test_missing_and_repeated_methods - 72:78"
+  covers result1
+  group "Разработка / Интеграционные / TestCatalogTests"
+}
+
+test dev_compare_test_declarations_2 for dev_compare_test_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_test_catalog.py::TestCatalogTests::test_rejects_non_test_methods - 80:87"
+  covers result2
+  group "Разработка / Интеграционные / TestCatalogTests"
+}
+
+test dev_compare_test_declarations_3 for dev_compare_test_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_test_catalog.py::TestCatalogTests::test_runner_and_level_are_independent - 89:105"
+  covers result3
+  group "Разработка / Интеграционные / TestCatalogTests"
+}
+
+test dev_discover_test_methods_1 for dev_discover_test_methods {
+  runner "unittest"
+  level integration
+  target "tests/test_self_demo.py::SelfDemoTests::test_unittest_discovery_matches_catalog - 95:114"
+  covers result1
+  group "Разработка / Интеграционные / SelfDemoTests"
+}
+
+test dev_git_snapshot_history_1 for dev_git_snapshot_history {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_snapshot_and_history - 63:93"
+  covers result1
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_publish_on_expected_head_1 for dev_git_publish_on_expected_head {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_branch_races - 95:110"
+  covers result1
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_publish_on_expected_head_2 for dev_git_publish_on_expected_head {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_lease_protects_against_rewind_or_delete - 112:125"
+  covers result2
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_reject_writes_1 for dev_git_reject_writes {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_forbidden_writes - 127:142"
+  covers result1
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_connection_options_1 for dev_git_connection_options {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_local_root_and_protocols - 201:215"
+  covers result1
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_process_isolation_1 for dev_git_process_isolation {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_no_hooks_or_inherited_git_overrides - 187:199"
+  covers result1
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_read_snapshot_1 for dev_git_read_snapshot {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_unsafe_reads - 144:158"
+  covers result1
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_read_snapshot_2 for dev_git_read_snapshot {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_binary_size_and_symlinks - 160:174"
+  covers result2
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_git_read_snapshot_3 for dev_git_read_snapshot {
+  runner "unittest"
+  level integration
+  target "tests/test_repo.py::RepoTests::test_submodule - 176:185"
+  covers result3
+  group "Разработка / Интеграционные / RepoTests"
+}
+
+test dev_marketplace_rule_paths_1 for dev_marketplace_rule_paths {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_marketplace_traces_all_transitions_and_scenarios - 53:63"
+  covers result1
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_rule_reference_lists_1 for dev_rule_reference_lists {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_links_resolve_across_files_in_separate_namespaces - 65:72"
+  covers result1
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_rule_reference_lists_2 for dev_rule_reference_lists {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_optional_lists - 74:83"
+  covers result2
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_rule_diagnostics_1 for dev_rule_diagnostics {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_invalid_rules_report_the_declaration_site - 85:96"
+  covers result1
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_rule_diagnostics_2 for dev_rule_diagnostics {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_analysis_layer - 98:106"
+  covers result2
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_rule_legacy_names_1 for dev_rule_legacy_names {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_legacy_identifiers_and_bindings - 108:116"
+  covers result1
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_check_binding_paths_1 for dev_check_binding_paths {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::RequirementTests::test_source_is_checked_before_normalizing_the_path - 118:124"
+  covers result1
+  group "Разработка / Интеграционные / RequirementTests"
+}
+
+test dev_check_python_link_symbols_1 for dev_check_python_link_symbols {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::LinkTests::test_static_only - 144:149"
+  covers result1
+  group "Разработка / Интеграционные / LinkTests"
+}
+
+test dev_check_python_link_symbols_2 for dev_check_python_link_symbols {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::LinkTests::test_pytest_parameter_id_is_opaque - 151:156"
+  covers result2
+  group "Разработка / Интеграционные / LinkTests"
+}
+
+test dev_check_python_link_symbols_3 for dev_check_python_link_symbols {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::LinkTests::test_class_methods_and_nested_functions - 158:168"
+  covers result3
+  group "Разработка / Интеграционные / LinkTests"
+}
+
+test dev_reject_invalid_code_links_1 for dev_reject_invalid_code_links {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::LinkTests::test_wrong_module_and_invalid_target - 170:178"
+  covers result1
+  group "Разработка / Интеграционные / LinkTests"
+}
+
+test dev_reject_invalid_code_links_2 for dev_reject_invalid_code_links {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::LinkTests::test_symlinks_in_files_and_directories - 180:187"
+  covers result2
+  group "Разработка / Интеграционные / LinkTests"
+}
+
+test dev_report_code_link_errors_1 for dev_report_code_link_errors {
+  runner "unittest"
+  level integration
+  target "tests/test_requirements.py::LinkTests::test_cli_reports_all_problems_at_once - 189:199"
+  covers result1
+  group "Разработка / Интеграционные / LinkTests"
+}
+
+test dev_demo_local_mode_1 for dev_demo_local_mode {
+  runner "unittest"
+  level unit
+  target "tests/test_local_demo.py::LocalDemoTests::test_requires_explicit_local_mode - 47:52"
+  covers result1
+  group "Разработка / Модульные / LocalDemoTests"
+}
+
+test dev_demo_initial_password_1 for dev_demo_initial_password {
+  runner "unittest"
+  level integration
+  target "tests/test_local_demo.py::LocalDemoTests::test_bad_input_and_check_do_not_create_accounts - 54:62"
+  covers result1
+  group "Разработка / Интеграционные / LocalDemoTests"
+}
+
+test dev_demo_repeat_setup_1 for dev_demo_repeat_setup {
+  runner "unittest"
+  level integration
+  target "tests/test_local_demo.py::LocalDemoTests::test_sources_roles_and_safe_rerun - 64:105"
+  covers result1
+  group "Разработка / Интеграционные / LocalDemoTests"
+}
+
+test dev_demo_add_samples_1 for dev_demo_add_samples {
+  runner "unittest"
+  level integration
+  target "tests/test_local_demo.py::LocalDemoTests::test_upgrade_an_existing_demo_without_changing_other_projects - 107:142"
+  covers result1
+  group "Разработка / Интеграционные / LocalDemoTests"
+}
+
+test dev_demo_resume_publish_1 for dev_demo_resume_publish {
+  runner "unittest"
+  level integration
+  target "tests/test_local_demo.py::LocalDemoTests::test_resume_handles_keys_left_before_and_after_upload - 144:169"
+  covers result1
+  group "Разработка / Интеграционные / LocalDemoTests"
+}
+
+test dev_readme_quickstart_1 for dev_readme_quickstart {
+  runner "unittest"
+  level integration
+  target "tests/test_example.py::ExampleTests::test_quickstart_is_a_complete_project - 17:23"
+  covers result1
+  group "Разработка / Интеграционные / ExampleTests"
+}
+
+test dev_helpdesk_links_1 for dev_helpdesk_links {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::PilotTests::test_requirements_and_tests_cover_the_pilot - 23:33"
+  covers result1
+  group "Разработка / Интеграционные / PilotTests"
+}
+
+test dev_marketplace_markdown_1 for dev_marketplace_markdown {
+  runner "unittest"
+  level integration
+  target "tests/test_example.py::ExampleTests::test_map_is_current - 25:26"
+  covers result1
+  group "Разработка / Интеграционные / ExampleTests"
+}
+
+test dev_marketplace_routes_1 for dev_marketplace_routes {
+  runner "unittest"
+  level integration
+  target "tests/test_example.py::ExampleTests::test_stated_gaps_and_transition_coverage - 28:39"
+  covers result1
+  group "Разработка / Интеграционные / ExampleTests"
+}
+
+test dev_marketplace_routes_2 for dev_marketplace_routes {
+  runner "unittest"
+  level integration
+  target "tests/test_example.py::ExampleTests::test_only_declared_routes_contribute_links - 41:46"
+  covers result2
+  group "Разработка / Интеграционные / ExampleTests"
+}
+
+test dev_pytest_commit_report_1 for dev_pytest_commit_report {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_pilot_reports_the_tested_commit_and_actual_steps - 64:89"
+  covers result1
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_pytest_short_revision_1 for dev_pytest_short_revision {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_invalid_revision_is_not_exported - 191:192"
+  covers result1
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_pytest_partial_trace_1 for dev_pytest_partial_trace {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_declaration_or_partial_trace_cannot_pass_even_when_pytest_is_green - 101:125"
+  covers result1
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_pytest_trace_evidence_1 for dev_pytest_trace_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_late_escalation_is_visible_even_with_unchanged_bindings - 91:99"
+  covers result1
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_pytest_trace_evidence_2 for dev_pytest_trace_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_wrong_order_cause_failed_and_foreign_checks - 127:157"
+  covers result2
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_pytest_phase_results_1 for dev_pytest_phase_results {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_teardown_failure_overrides_successful_checks - 159:171"
+  covers result1
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_pytest_phase_results_2 for dev_pytest_phase_results {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_xfail_and_non_strict_xpass_are_not_confirmations - 173:189"
+  covers result2
+  group "Разработка / Интеграционные / ResultsTests"
+}
+
+test dev_public_sources_1 for dev_public_sources {
+  runner "unittest"
+  level unit
+  target "tests/test_sample_links.py::SampleLinkTests::test_share_blob_check_but_not_line_ranges - 26:31"
+  covers result1
+  group "Разработка / Модульные / SampleLinkTests"
+}
+
+test dev_public_sources_2 for dev_public_sources {
+  runner "unittest"
+  level unit
+  target "tests/test_sample_links.py::SampleLinkTests::test_different_or_missing_blobs_have_no_public_link - 33:37"
+  covers result2
+  group "Разработка / Модульные / SampleLinkTests"
+}

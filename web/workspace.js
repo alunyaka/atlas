@@ -2,6 +2,7 @@ import { uiText, apiError, languageControl, locale, historyTitle } from './i18n.
 import { settings } from './settings.js'
 import { layers, publishUrl } from './pipeline.js'
 import { icon, button, esc } from './model.js'
+import { testSymbol } from './test-catalog.js'
 
 const query = new URLSearchParams(location.search)
 let layout = '',
@@ -313,7 +314,8 @@ export function workspaceActions(model, dialog, copy, toast) {
           : layer === 'tests'
             ? marker?.symbol || data.tests[id].target.split('::').slice(1).join('::')
             : data.components[id].title
-      const title = esc(id) + (label ? ' → ' + esc(label) : '')
+      const format = layer === 'tests' ? testSymbol : esc
+      const title = format(id) + (label ? ' → ' + format(label) : '')
       dialog(
         title,
         `<p><code>${esc(file.path)}</code>${marker ? ` ${uiText('· строки')} ` + marker.start + '–' + marker.end : match >= 0 ? ` ${uiText('· строка')} ` + (match + 1) : ''} · ${short(view.layers?.[layer === 'artifact' ? 'code' : layer]?.sha || view.revision)}</p>

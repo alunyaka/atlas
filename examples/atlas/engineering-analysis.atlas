@@ -1,0 +1,1449 @@
+atlas "0.1"
+
+# Технические сценарии проверяют конкретную границу системы.
+# Привязка одного метода не подтверждает весь пользовательский процесс.
+component GitAdapter "Клиент Git" { kind service parent Server }
+component Publisher "Публикация из CI" { kind service parent Clients }
+component LocalViewer "Локальный просмотр" { kind service parent Clients }
+component BuildConfig "Настройки сборки" {
+  kind service parent Clients
+  annotation "Сборка задаётся декларативно в compose.internal.yaml. Исполняемого обработчика на этом участке нет. Git исключает локальную конфигурацию с помощью .gitignore."
+}
+connection runPublisher "Отправка модели или отчёта" { from Member to Publisher }
+connection checkRepo "Обращение к клиенту Git" { from Api to GitAdapter }
+connection callProject "Запрос к серверу" { from Member to Api }
+connection readLocal "Чтение локального проекта" { from Member to LocalViewer }
+connection checkBuild "Проверка настроек сборки" { from Member to BuildConfig }
+
+input CheckPrivateSourcesInspect "Закрытая сеть и локальные настройки"
+
+module BuildFiles "Собрать Atlas с внутренними источниками" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition inspect Ready -> Checked on CheckPrivateSourcesInspect path checkBuild
+}
+
+requirement private_sources "Собрать Atlas с внутренними источниками" {
+  priority normal
+  text "Подключение зеркал и сертификатов меняет настройки сборки локально. Учётные данные не попадают в параметры сервиса и историю Git."
+  transitions BuildFiles.inspect
+  scenarios dev_inspect
+  group "Разработка / Технические требования"
+}
+
+scenario dev_inspect "Закрытая сеть и локальные настройки" {
+  priority normal
+  given "В локальной копии разработчик заполнил .atlas-build и выбрал публичную либо демонстрационную сборку."
+  use subject: BuildFiles
+  step verify: subject.inspect
+  expect result1 "Compose сохраняет параметры приложения и тома. Частные настройки передаются через пять секретов сборки. Их содержимое отсутствует в конфигурации сервиса."
+  expect result2 "Git пропускает все локальные файлы из шаблона .atlas-build."
+  group "Разработка / Собрать Atlas с внутренними источниками"
+}
+
+input CheckDslProjectDslFiles "Загрузка модели магазина из каталога"
+input CheckDslProjectDslEncoding "Диагностика кодировки"
+input CheckDslProjectDslDeclarations "Проверка объявлений и их связей"
+input CheckDslProjectDslLocalChecks "Выбор ожиданий из своего сценария"
+input CheckDslProjectDslMissingStep "Поиск неверной ссылки на переход"
+
+module DslProjectSpec "Собрать согласованную модель из файлов" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_files Ready -> Checked on CheckDslProjectDslFiles path checkSelf
+  transition dsl_encoding Ready -> Checked on CheckDslProjectDslEncoding path checkSelf
+  transition dsl_declarations Ready -> Checked on CheckDslProjectDslDeclarations path checkSelf
+  transition dsl_local_checks Ready -> Checked on CheckDslProjectDslLocalChecks path checkSelf
+  transition dsl_missing_step Ready -> Checked on CheckDslProjectDslMissingStep path checkSelf
+}
+
+requirement dsl_project "Собрать согласованную модель из файлов" {
+  priority normal
+  text "При загрузке Atlas связывает объявления одного продукта по их типам и ID. Диагностика указывает файл и строку ошибки."
+  transitions DslProjectSpec.dsl_files, DslProjectSpec.dsl_encoding, DslProjectSpec.dsl_declarations, DslProjectSpec.dsl_local_checks, DslProjectSpec.dsl_missing_step
+  scenarios dev_dsl_files, dev_dsl_encoding, dev_dsl_declarations, dev_dsl_local_checks, dev_dsl_missing_step
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_files "Загрузка модели магазина из каталога" {
+  priority normal
+  given "Модуль корзины лежит в подкаталоге. Сценарий, реализация и тест ссылаются на него из другого файла."
+  use subject: DslProjectSpec
+  step verify: subject.dsl_files
+  expect result1 "Atlas сохраняет название с кавычками и знаком #, обработчик и две проверки. Модуль, сценарий и тест могут иметь ID Cart. При загрузке только файла модуля список тестов пуст."
+  expect result2 "Дополнительный файл с неподдерживаемой версией, без заголовка или с дубликатом продукта, сигнала либо привязок вызывает ошибку."
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+scenario dev_dsl_encoding "Диагностика кодировки" {
+  priority normal
+  given "Во второй строке файла cart.atlas встречается байт, недопустимый в UTF-8."
+  use subject: DslProjectSpec
+  step verify: subject.dsl_encoding
+  expect result1 "Сообщение об ошибке называет cart.atlas, вторую строку и кодировку UTF-8."
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+scenario dev_dsl_declarations "Проверка объявлений и их связей" {
+  priority normal
+  given "Автор по очереди вносит ошибки в описание корзины, её сценарий и привязки к коду и тесту."
+  use subject: DslProjectSpec
+  step verify: subject.dsl_declarations
+  expect result1 "Некорректные ID и строки, отсутствие начального состояния, повторное состояние, переход из конечного состояния и неизвестный сигнал отклоняются с указанием строки."
+  expect result2 "Atlas отклоняет пропущенные и повторные шаги или экземпляры, неизвестные приоритеты, неверные ссылки и привязку done без обработчика."
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+scenario dev_dsl_local_checks "Выбор ожиданий из своего сценария" {
+  priority normal
+  given "В двух сценариях совпадает одно ожидание. Ожидание total принадлежит только первому."
+  use subject: DslProjectSpec
+  step verify: subject.dsl_local_checks
+  expect result1 "После переноса теста во второй сценарий ссылка на total вызывает ошибку во второй строке bindings.atlas."
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+scenario dev_dsl_missing_step "Поиск неверной ссылки на переход" {
+  priority normal
+  given "Шаг сценария ссылается на отсутствующий переход unknown модуля корзины."
+  use subject: DslProjectSpec
+  step verify: subject.dsl_missing_step
+  expect result1 "Диагностика называет unknown и седьмую строку bindings.atlas, где находится ссылка."
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+input CheckDslManifestDslManifestSchema "Проверка формата и списка файлов"
+input CheckDslManifestDslManifestFiles "Загрузка из каталога с манифестом"
+input CheckDslManifestDslLayerOwnership "Распределение объявлений между слоями"
+
+module DslManifestSpec "Проверить состав и слои проекта" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_manifest_schema Ready -> Checked on CheckDslManifestDslManifestSchema path checkSelf
+  transition dsl_manifest_files Ready -> Checked on CheckDslManifestDslManifestFiles path checkSelf
+  transition dsl_layer_ownership Ready -> Checked on CheckDslManifestDslLayerOwnership path checkSelf
+}
+
+requirement dsl_manifest "Проверить состав и слои проекта" {
+  priority normal
+  text "Манифест связывает каждый файл модели с одним слоем и тем же продуктом. Некорректный состав файлов или слоёв блокирует загрузку."
+  transitions DslManifestSpec.dsl_manifest_schema, DslManifestSpec.dsl_manifest_files, DslManifestSpec.dsl_layer_ownership
+  scenarios dev_dsl_manifest_schema, dev_dsl_manifest_files, dev_dsl_layer_ownership
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_manifest_schema "Проверка формата и списка файлов" {
+  priority normal
+  given "Для проекта с файлом shop/cart.atlas автор меняет структуру манифеста и пути к файлам."
+  use subject: DslManifestSpec
+  step verify: subject.dsl_manifest_schema
+  expect result1 "Ошибочная версия, несовпадение ID продукта, лишние и повторные ключи, пропущенный слой и строка вместо списка путей отклоняются."
+  expect result2 "Atlas отклоняет пропущенный, повторный, неизвестный или абсолютный путь, сегменты с точками и значение null."
+  group "Разработка / Проверить состав и слои проекта"
+}
+
+scenario dev_dsl_manifest_files "Загрузка из каталога с манифестом" {
+  priority normal
+  given "Для проверенного каталога добавляют манифест и отдельно подменяют манифест или файл модели символьной ссылкой."
+  use subject: DslManifestSpec
+  step verify: subject.dsl_manifest_files
+  expect result1 "Корректный манифест сохраняет прежнюю модель проекта."
+  expect result2 "При наличии манифеста Atlas отклоняет символьную ссылку как на сам манифест, так и на файл модели."
+  group "Разработка / Проверить состав и слои проекта"
+}
+
+scenario dev_dsl_layer_ownership "Распределение объявлений между слоями" {
+  priority normal
+  given "В манифесте меняют местами списки файлов аналитики, кода и тестов."
+  use subject: DslManifestSpec
+  step verify: subject.dsl_layer_ownership
+  expect result1 "Исходное распределение загружается. Обмен списками между любой парой слоёв приводит к ошибке слоя."
+  group "Разработка / Проверить состав и слои проекта"
+}
+
+input CheckDslEventFlowDslParcelInstances "Две посылки в одной партии"
+input CheckDslEventFlowDslEventCause "Проверка источника шага"
+input CheckDslEventFlowDslEventList "Проверка публикуемых событий"
+
+module DslEventFlowSpec "Проверить порядок состояний и происхождение событий" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_parcel_instances Ready -> Checked on CheckDslEventFlowDslParcelInstances path checkSelf
+  transition dsl_event_cause Ready -> Checked on CheckDslEventFlowDslEventCause path checkSelf
+  transition dsl_event_list Ready -> Checked on CheckDslEventFlowDslEventList path checkSelf
+}
+
+requirement dsl_event_flow "Проверить порядок состояний и происхождение событий" {
+  priority normal
+  text "Каждый экземпляр модуля проходит собственный путь. Для внутреннего события нужен более ранний шаг этого же сценария, выпустивший именно это событие."
+  transitions DslEventFlowSpec.dsl_parcel_instances, DslEventFlowSpec.dsl_event_cause, DslEventFlowSpec.dsl_event_list
+  scenarios dev_dsl_parcel_instances, dev_dsl_event_cause, dev_dsl_event_list
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_parcel_instances "Две посылки в одной партии" {
+  priority normal
+  given "Два экземпляра модуля посылки получают событие сборки и разрешение на отправку в разное время."
+  use subject: DslEventFlowSpec
+  step verify: subject.dsl_parcel_instances
+  expect result1 "Валидатор принимает обе отправки, даже если вторая сборка обрабатывает общее событие после выдачи разрешения."
+  expect result2 "Без собственной сборки второй посылки её отправка отклоняется."
+  expect result3 "Попытка повторно выполнить переход сборки первой посылки из уже достигнутого состояния отклоняется."
+  group "Разработка / Проверить порядок состояний и происхождение событий"
+}
+
+scenario dev_dsl_event_cause "Проверка источника шага" {
+  priority normal
+  given "Для посылок меняют шаг, на который ссылается via, и порядок выдачи разрешения."
+  use subject: DslEventFlowSpec
+  step verify: subject.dsl_event_cause
+  expect result1 "Для события отклоняются отсутствие via, ссылка на другое событие и шаг без публикации. Для внешнего ввода via запрещён."
+  expect result2 "Сценарий с отправкой до публикации указанного в via разрешения отклоняется."
+  expect result3 "В разных сценариях допустимы одинаковые ID шагов. Переименование источника во втором сценарии оставляет его старую ссылку недействительной."
+  group "Разработка / Проверить порядок состояний и происхождение событий"
+}
+
+scenario dev_dsl_event_list "Проверка публикуемых событий" {
+  priority normal
+  given "В списке emit перехода открытия партии встречается внешний ввод или повтор события Prepare."
+  use subject: DslEventFlowSpec
+  step verify: subject.dsl_event_list
+  expect result1 "Внешний ввод и дублирование события в одном списке emit вызывают ошибку."
+  group "Разработка / Проверить порядок состояний и происхождение событий"
+}
+
+input CheckDslArchitectureDslShopRoute "Путь добавления товара в корзину"
+input CheckDslArchitectureDslShopLayers "Архитектура при ограниченном доступе"
+
+module DslArchitectureSpec "Согласовать схему магазина с кодом и тестами" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_shop_route Ready -> Checked on CheckDslArchitectureDslShopRoute path checkSelf
+  transition dsl_shop_layers Ready -> Checked on CheckDslArchitectureDslShopLayers path callProject
+}
+
+requirement dsl_architecture "Согласовать схему магазина с кодом и тестами" {
+  priority normal
+  text "Связи на схеме должны образовывать непрерывный путь перехода. Привязка вызова относится к связи этого пути. Просмотр учитывает разрешённые слои."
+  transitions DslArchitectureSpec.dsl_shop_route, DslArchitectureSpec.dsl_shop_layers
+  scenarios dev_dsl_shop_route, dev_dsl_shop_layers
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_shop_route "Путь добавления товара в корзину" {
+  priority normal
+  given "В модели магазина заданы иерархия компонентов, переход Cart.add, исходные файлы и маркер автотеста."
+  use subject: DslArchitectureSpec
+  step verify: subject.dsl_shop_route
+  expect result1 "Путь Cart.add идёт по visit, submit и save. Вызов INSERT связан с save, тест проверяет item и quantity, границы маркера совпадают с функцией."
+  expect result2 "Неверные родители и концы связи, разрыв пути, вызов или компонент вне пути, ошибки путей к файлам и пустой сегмент группы отклоняются."
+  expect result3 "Старый проект может использовать component, group, connection, at, call и path как ID без объявления компонентов."
+  group "Разработка / Согласовать схему магазина с кодом и тестами"
+}
+
+scenario dev_dsl_shop_layers "Архитектура при ограниченном доступе" {
+  priority normal
+  given "Пользователю доступна схема магазина, а слои реализации и тестов скрыты."
+  use subject: DslArchitectureSpec
+  step verify: subject.dsl_shop_layers
+  expect result1 "В доступной модели остаются связи. Коллекции тестов, реализаций и файлов компонентов пусты."
+  group "Разработка / Согласовать схему магазина с кодом и тестами"
+}
+
+input CheckDslLayoutDslLayoutNumbers "Числа и порядок полей размещения"
+input CheckDslLayoutDslLayoutLayer "Размещение в проекте и отдельной публикации"
+input CheckDslLayoutDslLayoutDiff "Сравнение размещения и протокола"
+
+module DslLayoutSpec "Сохранить раскладку и протоколы при смене версии" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_layout_numbers Ready -> Checked on CheckDslLayoutDslLayoutNumbers path checkSelf
+  transition dsl_layout_layer Ready -> Checked on CheckDslLayoutDslLayoutLayer path callProject
+  transition dsl_layout_diff Ready -> Checked on CheckDslLayoutDslLayoutDiff path callProject
+}
+
+requirement dsl_layout "Сохранить раскладку и протоколы при смене версии" {
+  priority normal
+  text "Координаты относятся к аналитике. Отдельная запись размещения и необязательный протокол должны сохранять совместимость со старыми моделями."
+  transitions DslLayoutSpec.dsl_layout_numbers, DslLayoutSpec.dsl_layout_layer, DslLayoutSpec.dsl_layout_diff
+  scenarios dev_dsl_layout_numbers, dev_dsl_layout_layer, dev_dsl_layout_diff
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_layout_numbers "Числа и порядок полей размещения" {
+  priority normal
+  given "В placement указаны предельные координаты и размеры. В ошибочных вариантах меняют порядок, тип или число полей."
+  use subject: DslLayoutSpec
+  step verify: subject.dsl_layout_numbers
+  expect result1 "Принимаются граничные значения и ведущие нули. Перестановка, пропуск, повтор, дробь, строка и чрезмерно длинное число отклоняются."
+  group "Разработка / Сохранить раскладку и протоколы при смене версии"
+}
+
+scenario dev_dsl_layout_layer "Размещение в проекте и отдельной публикации" {
+  priority normal
+  given "Файл с placement назначают слою кода или тестов в манифесте либо при отдельной загрузке слоя."
+  use subject: DslLayoutSpec
+  step verify: subject.dsl_layout_layer
+  expect result1 "Оба способа загрузки отклоняют неверный слой. В корректной модели гостю доступны размещение и протокол связи."
+  group "Разработка / Сохранить раскладку и протоколы при смене версии"
+}
+
+scenario dev_dsl_layout_diff "Сравнение размещения и протокола" {
+  priority normal
+  given "Модель без размещений и протоколов сравнивают с версией, где добавлена одна из этих записей."
+  use subject: DslLayoutSpec
+  step verify: subject.dsl_layout_diff
+  expect result1 "Отсутствующее и пустое поле placements равнозначны. При смене сторон добавление размещения Api становится удалением."
+  expect result2 "Добавление HTTPS меняет только связь browse и сохраняет аннотацию. Пустой, повторный и ошибочно расположенный протокол отклоняется."
+  group "Разработка / Сохранить раскладку и протоколы при смене версии"
+}
+
+input CheckDslNotesDslNoteFields "Аннотация в новой и старой записи"
+input CheckDslNotesDslNoteUrls "Ссылки на документацию"
+input CheckDslNotesDslNotePublication "Ссылка в слое тестов до поступления аналитики"
+
+module DslNotesSpec "Проверить аннотации и ссылки в файлах модели" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_note_fields Ready -> Checked on CheckDslNotesDslNoteFields path checkSelf
+  transition dsl_note_urls Ready -> Checked on CheckDslNotesDslNoteUrls path checkSelf
+  transition dsl_note_publication Ready -> Checked on CheckDslNotesDslNotePublication path checkSelf
+}
+
+requirement dsl_notes "Проверить аннотации и ссылки в файлах модели" {
+  priority normal
+  text "Текст аннотации и ссылка необязательны. При наличии они должны стоять в разрешённом порядке. Проверка адреса действует и при отдельной загрузке слоя."
+  transitions DslNotesSpec.dsl_note_fields, DslNotesSpec.dsl_note_urls, DslNotesSpec.dsl_note_publication
+  scenarios dev_dsl_note_fields, dev_dsl_note_urls, dev_dsl_note_publication
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_note_fields "Аннотация в новой и старой записи" {
+  priority normal
+  given "Автор открывает требование без метаданных или добавляет поля аннотации в конец объявления."
+  use subject: DslNotesSpec
+  step verify: subject.dsl_note_fields
+  expect result1 "Без аннотации и ссылки в требовании нет соответствующих полей. Слова annotation и link сохраняют смысл ранее заданных ID."
+  expect result2 "Пустые, повторные и переставленные поля аннотации вызывают ошибку в строке объявления."
+  group "Разработка / Проверить аннотации и ссылки в файлах модели"
+}
+
+scenario dev_dsl_note_urls "Ссылки на документацию" {
+  priority normal
+  given "Адрес в поле link содержит имя хоста, IP-адрес, порт, фрагмент или международное доменное имя в кодировке Punycode."
+  use subject: DslNotesSpec
+  step verify: subject.dsl_note_urls
+  expect result1 "Проверенные варианты HTTP и HTTPS с именем хоста, IPv4, IPv6 и фрагментом сохраняются без изменения."
+  group "Разработка / Проверить аннотации и ссылки в файлах модели"
+}
+
+scenario dev_dsl_note_publication "Ссылка в слое тестов до поступления аналитики" {
+  priority normal
+  given "Пайплайн передал только файл с тестами. В объявлении теста указана ссылка на документацию."
+  use subject: DslNotesSpec
+  step verify: subject.dsl_note_publication
+  expect result1 "HTTPS-ссылка доступна в загруженной записи. Адрес со схемой javascript отклоняется с указанием строки и поля link."
+  group "Разработка / Проверить аннотации и ссылки в файлах модели"
+}
+
+input CheckDslTestLevelDslLevelSyntax "Явный уровень и прежние обозначения"
+input CheckDslTestLevelDslLevelVisibility "Сравнение уровня при разных правах"
+
+module DslTestLevelSpec "Указать уровень проверки в объявлении теста" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition dsl_level_syntax Ready -> Checked on CheckDslTestLevelDslLevelSyntax path checkSelf
+  transition dsl_level_visibility Ready -> Checked on CheckDslTestLevelDslLevelVisibility path callProject
+}
+
+requirement dsl_test_level "Указать уровень проверки в объявлении теста" {
+  priority normal
+  text "Уровень проверки задают отдельно от инструмента запуска и маркера. Старая запись без уровня сохраняет прежний состав полей и доступность по правам слоя тестов."
+  transitions DslTestLevelSpec.dsl_level_syntax, DslTestLevelSpec.dsl_level_visibility
+  scenarios dev_dsl_level_syntax, dev_dsl_level_visibility
+  group "Разработка / Технические требования"
+}
+
+scenario dev_dsl_level_syntax "Явный уровень и прежние обозначения" {
+  priority normal
+  given "В файле тестов есть записи с полем level и без него, с указанием инструмента запуска или с одним маркером."
+  use subject: DslTestLevelSpec
+  step verify: subject.dsl_level_syntax
+  expect result1 "Значения unit, integration и e2e сохраняются без изменений маркера, инструмента запуска, ожиданий, группы и аннотации."
+  expect result2 "У старого теста с runner и теста с маркером без уровня поле level отсутствует. Слова level, unit, integration и e2e остаются допустимыми ID."
+  expect result3 "Неизвестный, повторный или расположенный вне своего места уровень вызывает ошибку со строкой объявления."
+  expect result4 "Уровень не позволяет опустить маркер без runner, указать обратный диапазон строк или сослаться на чужое ожидание."
+  group "Разработка / Указать уровень проверки в объявлении теста"
+}
+
+scenario dev_dsl_level_visibility "Сравнение уровня при разных правах" {
+  priority normal
+  given "У одной привязки меняют только уровень проверки. Обе версии доступны с правом чтения тестов и с отключённым доступом к тестам."
+  use subject: DslTestLevelSpec
+  step verify: subject.dsl_level_visibility
+  expect result1 "При доступном слое видно изменение одного теста. После исключения закрытого слоя сравнение не показывает ни тест, ни его уровень."
+  group "Разработка / Указать уровень проверки в объявлении теста"
+}
+
+input CheckProjectConnectionsCatalogScope "Доступ к настройкам репозиториев"
+input CheckProjectConnectionsMigrateLayout "Переход от манифеста к настройкам слоёв"
+input CheckProjectConnectionsValidateLayerConfig "Проверка источника и списка файлов"
+
+module ProjectConnectionsSpec "Управлять источниками проекта" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition catalog_scope Ready -> Checked on CheckProjectConnectionsCatalogScope path callProject
+  transition migrate_layout Ready -> Checked on CheckProjectConnectionsMigrateLayout path callProject
+  transition validate_layer_config Ready -> Checked on CheckProjectConnectionsValidateLayerConfig path callProject
+}
+
+requirement project_connections "Управлять источниками проекта" {
+  priority normal
+  text "Администратор выбирает доступные репозитории и относительные пути к файлам каждого слоя. Смена настроек сохраняет роли участников и не должна лишать их черновиков."
+  transitions ProjectConnectionsSpec.catalog_scope, ProjectConnectionsSpec.migrate_layout, ProjectConnectionsSpec.validate_layer_config
+  scenarios dev_catalog_scope, dev_migrate_layout, dev_validate_layer_config
+  group "Разработка / Технические требования"
+}
+
+scenario dev_catalog_scope "Доступ к настройкам репозиториев" {
+  priority normal
+  given "Участник с ролью QA запрашивает каталог. После назначения администратором он проверяет настройки подключений и пути слоя тестов."
+  use subject: ProjectConnectionsSpec
+  step verify: subject.catalog_scope
+  expect result1 "Без прав администратора каталог возвращает 403. После назначения видны три репозитория. Недопустимые пути и выбор отключённого репозитория отклоняются с кодом 422."
+  group "Разработка / Управлять источниками проекта"
+}
+
+scenario dev_migrate_layout "Переход от манифеста к настройкам слоёв" {
+  priority normal
+  given "Администратор меняет конфигурацию проекта с сохранённым черновиком. После очистки черновика он повторяет операцию."
+  use subject: ProjectConnectionsSpec
+  step verify: subject.migrate_layout
+  expect result1 "При наличии черновика сервер отвечает 409. После перехода QA может изменить только support/tests.atlas. Коммит со старой конфигурацией отклонён."
+  group "Разработка / Управлять источниками проекта"
+}
+
+scenario dev_validate_layer_config "Проверка источника и списка файлов" {
+  priority normal
+  given "Администратор поочерёдно задаёт неизвестный источник, выход за каталог и повторный путь. После исправления он выпускает ключ слоя."
+  use subject: ProjectConnectionsSpec
+  step verify: subject.validate_layer_config
+  expect result1 "Неверные настройки возвращают 422. После сохранения повторная выдача ключа и попытка сменить его по устаревшей версии возвращают 409."
+  group "Разработка / Управлять источниками проекта"
+}
+
+input CheckApiRequestRulesRequestFormat "Приём запросов HTTP"
+input CheckApiRequestRulesConfirmSessionWrite "Защита изменений в сеансе"
+input CheckApiRequestRulesCiReportScope "Отправка отчёта с ключом проекта"
+
+module ApiRequestRulesSpec "Проверять запросы и полномочия отправителя" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition request_format Ready -> Checked on CheckApiRequestRulesRequestFormat path callProject
+  transition confirm_session_write Ready -> Checked on CheckApiRequestRulesConfirmSessionWrite path callProject
+  transition ci_report_scope Ready -> Checked on CheckApiRequestRulesCiReportScope path callProject
+}
+
+requirement api_request_rules "Проверять запросы и полномочия отправителя" {
+  priority normal
+  text "Сервер проверяет метод, формат и размер запроса. Для изменения проекта через пользовательский сеанс требуется подтверждение запроса. Ключ CI даёт доступ только к отправке отчёта своего проекта."
+  transitions ApiRequestRulesSpec.request_format, ApiRequestRulesSpec.confirm_session_write, ApiRequestRulesSpec.ci_report_scope
+  scenarios dev_request_format, dev_confirm_session_write, dev_ci_report_scope
+  group "Разработка / Технические требования"
+}
+
+scenario dev_request_format "Приём запросов HTTP" {
+  priority normal
+  given "Клиент вызывает неизвестный маршрут, использует неподходящий метод и отправляет некорректное или слишком большое тело запроса."
+  use subject: ApiRequestRulesSpec
+  step verify: subject.request_format
+  expect result1 "Сервер возвращает 404 для неизвестного маршрута, 405 для неверного метода, 400 для некорректных данных входа, 415 для текста и 413 при превышении лимита."
+  group "Разработка / Проверять запросы и полномочия отправителя"
+}
+
+scenario dev_confirm_session_write "Защита изменений в сеансе" {
+  priority normal
+  given "Пользователь пытается создать ветку без обязательных заголовков, со старым токеном и затем с действующим подтверждением."
+  use subject: ApiRequestRulesSpec
+  step verify: subject.confirm_session_write
+  expect result1 "Запросы без подтверждения или с недействительным токеном возвращают 403. В проекте остаётся только main. Подтверждённый запрос принимается."
+  group "Разработка / Проверять запросы и полномочия отправителя"
+}
+
+scenario dev_ci_report_scope "Отправка отчёта с ключом проекта" {
+  priority normal
+  given "CI передаёт отчёт по ключу службы поддержки, пытается обратиться к другому проекту и повторяет запрос после смены и отзыва ключа."
+  use subject: ApiRequestRulesSpec
+  step verify: subject.ci_report_scope
+  expect result1 "Рабочий ключ позволяет сохранить отчёт только своего проекта. Просмотр проекта по этому ключу и отправка по заменённому или отозванному ключу возвращают 401."
+  group "Разработка / Проверять запросы и полномочия отправителя"
+}
+
+input CheckSeparateLayerWritesCommitOneRepository "Коммит в один из трёх репозиториев"
+input CheckSeparateLayerWritesSharedBranchLayers "Разработчик и QA в одной ветке"
+input CheckSeparateLayerWritesReducedAccess "Смена роли после сохранения правок"
+input CheckSeparateLayerWritesTrustedManifest "Новый путь вне основного манифеста"
+input CheckSeparateLayerWritesPrivateDiagnostics "Ошибка в закрытом слое"
+
+module SeparateLayerWritesSpec "Изолировать правки слоёв в рабочей ветке" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition commit_one_repository Ready -> Checked on CheckSeparateLayerWritesCommitOneRepository path checkRepo
+  transition shared_branch_layers Ready -> Checked on CheckSeparateLayerWritesSharedBranchLayers path callProject
+  transition reduced_access Ready -> Checked on CheckSeparateLayerWritesReducedAccess path callProject
+  transition trusted_manifest Ready -> Checked on CheckSeparateLayerWritesTrustedManifest path callProject
+  transition private_diagnostics Ready -> Checked on CheckSeparateLayerWritesPrivateDiagnostics path callProject
+}
+
+requirement separate_layer_writes "Изолировать правки слоёв в рабочей ветке" {
+  priority normal
+  text "Команда сохраняет изменения в разрешённых файлах. Один коммит меняет один репозиторий. При смене роли Atlas ограничивает доступ к истории, источникам и прежнему черновику."
+  transitions SeparateLayerWritesSpec.commit_one_repository, SeparateLayerWritesSpec.shared_branch_layers, SeparateLayerWritesSpec.reduced_access, SeparateLayerWritesSpec.trusted_manifest, SeparateLayerWritesSpec.private_diagnostics
+  scenarios dev_commit_one_repository, dev_shared_branch_layers, dev_reduced_access, dev_trusted_manifest, dev_private_diagnostics
+  group "Разработка / Технические требования"
+}
+
+scenario dev_commit_one_repository "Коммит в один из трёх репозиториев" {
+  priority normal
+  given "Аналитика, код и тесты хранятся отдельно. Владелец пытается одним запросом изменить код и тесты, затем уточняет только диапазон теста."
+  use subject: SeparateLayerWritesSpec
+  step verify: subject.commit_one_repository
+  expect result1 "Общий коммит отклонён с кодом 422. В репозитории тестов меняется только atlas/tests.atlas и обновляется ссылка на строки. Версия кода и основная ветка сохраняются."
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+scenario dev_shared_branch_layers "Разработчик и QA в одной ветке" {
+  priority normal
+  given "Разработчик меняет привязку реализации. Тестировщик сохраняет дополнительные ожидания теста в той же ветке."
+  use subject: SeparateLayerWritesSpec
+  step verify: subject.shared_branch_layers
+  expect result1 "Каждой роли доступны для правки только файлы своего слоя. Обе правки остаются в модели, а гость не видит различий в коде и тестах."
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+scenario dev_reduced_access "Смена роли после сохранения правок" {
+  priority normal
+  given "Владелец сохранил черновик с кодом и тестами. Сервер открывает файлы для того же участника с ролью QA и проверяет доступ гостя к истории и исходникам."
+  use subject: SeparateLayerWritesSpec
+  step verify: subject.reduced_access
+  expect result1 "В черновике QA остаются только tests.atlas и его исходная версия. Гость не видит сообщения коммита, реализацию и тесты. Чтение их файлов возвращает 403."
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+scenario dev_trusted_manifest "Новый путь вне основного манифеста" {
+  priority normal
+  given "Агент переносит файл тестов и обновляет манифест только в рабочей ветке."
+  use subject: SeparateLayerWritesSpec
+  step verify: subject.trusted_manifest
+  expect result1 "После изменения состава файлов в ветке сервер возвращает 409 при открытии проекта, запросе файлов и попытке коммита."
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+scenario dev_private_diagnostics "Ошибка в закрытом слое" {
+  priority normal
+  given "В тестах рабочей ветки указано отсутствующее ожидание. Участники с ролями QA и гостя запрашивают одну модель."
+  use subject: SeparateLayerWritesSpec
+  step verify: subject.private_diagnostics
+  expect result1 "Оба запроса возвращают 422. QA видит ID неизвестного ожидания. Сообщение гостю не содержит ID и имени файла тестов."
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+input CheckSnapshotSourcesArtifactVisibility "Исходник компонента в двух версиях"
+input CheckSnapshotSourcesPartialModelDiff "Повреждённый слой при сравнении"
+input CheckSnapshotSourcesComparePublications "Две публикации одного теста"
+
+module SnapshotSourcesSpec "Сравнивать доступные части снимков" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition artifact_visibility Ready -> Checked on CheckSnapshotSourcesArtifactVisibility path callProject
+  transition partial_model_diff Ready -> Checked on CheckSnapshotSourcesPartialModelDiff path callProject
+  transition compare_publications Ready -> Checked on CheckSnapshotSourcesComparePublications path callProject
+}
+
+requirement snapshot_sources "Сравнивать доступные части снимков" {
+  priority normal
+  text "При сравнении версий Atlas учитывает доступность слоя с обеих сторон. Ссылка на тест или исходник относится к своей версии. Запрещённые файлы и недоступные слои исключены из выдачи."
+  transitions SnapshotSourcesSpec.artifact_visibility, SnapshotSourcesSpec.partial_model_diff, SnapshotSourcesSpec.compare_publications
+  scenarios dev_artifact_visibility, dev_partial_model_diff, dev_compare_publications
+  group "Разработка / Технические требования"
+}
+
+scenario dev_artifact_visibility "Исходник компонента в двух версиях" {
+  priority normal
+  given "Две версии компонента содержат обычный файл в разрешённом каталоге. В привязках также есть символьная ссылка и недоступные пути."
+  use subject: SnapshotSourcesSpec
+  step verify: subject.artifact_visibility
+  expect result1 "В сравнении виден только frontend/app.ts. Для каждой версии открывается свой текст файла. Закрытые пути и чтение файла гостем возвращают 403."
+  group "Разработка / Сравнивать доступные части снимков"
+}
+
+scenario dev_partial_model_diff "Повреждённый слой при сравнении" {
+  priority normal
+  given "В основной ветке некорректны тесты, а в другой ветке манифест указывает запрещённый путь к аналитике."
+  use subject: SnapshotSourcesSpec
+  step verify: subject.partial_model_diff
+  expect result1 "Неисправный слой тестов помечен как invalid и не порождает удалений. Ошибка 422 для аналитики указывает сторону сравнения и скрывает имя файла."
+  group "Разработка / Сравнивать доступные части снимков"
+}
+
+scenario dev_compare_publications "Две публикации одного теста" {
+  priority normal
+  given "В проектах с API и со смешанными источниками меняется диапазон строк теста timeout. Участник открывает два сохранённых снимка."
+  use subject: SnapshotSourcesSpec
+  step verify: subject.compare_publications
+  expect result1 "Изменён только timeout. Слева ссылка ведёт к строкам 42–49 прежнего коммита, справа к строкам 42–48 нового. Гостю скрыты различия и ссылки."
+  group "Разработка / Сравнивать доступные части снимков"
+}
+
+input CheckLayerCompositionMixedSources "Все сочетания источников"
+input CheckLayerCompositionApiOnlyRestart "Проект без подключения к Git"
+input CheckLayerCompositionSwitchOneSource "Перенос одного слоя в Git"
+
+module LayerCompositionSpec "Собирать проект из Git и публикаций API" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition mixed_sources Ready -> Checked on CheckLayerCompositionMixedSources path callProject
+  transition api_only_restart Ready -> Checked on CheckLayerCompositionApiOnlyRestart path callProject
+  transition switch_one_source Ready -> Checked on CheckLayerCompositionSwitchOneSource path callProject
+}
+
+requirement layer_composition "Собирать проект из Git и публикаций API" {
+  priority normal
+  text "Команда выбирает источник каждого слоя отдельно. Слои API доступны для чтения. Проект из трёх публикаций открывается без Git и сохраняет историю при перезапуске."
+  transitions LayerCompositionSpec.mixed_sources, LayerCompositionSpec.api_only_restart, LayerCompositionSpec.switch_one_source
+  scenarios dev_mixed_sources, dev_api_only_restart, dev_switch_one_source
+  group "Разработка / Технические требования"
+}
+
+scenario dev_mixed_sources "Все сочетания источников" {
+  priority normal
+  given "Владелец назначает каждому из трёх слоёв Git или API и публикует требуемые файлы."
+  use subject: LayerCompositionSpec
+  step verify: subject.mixed_sources
+  expect result1 "Во всех восьми сочетаниях собрана модель с шестью тестами. У каждого слоя верно указаны источник, ветка, версия и доступ владельца на чтение или правку."
+  group "Разработка / Собирать проект из Git и публикаций API"
+}
+
+scenario dev_api_only_restart "Проект без подключения к Git" {
+  priority normal
+  given "Тесты и код поступают раньше аналитики. После сборки оператор перезапускает сервер и повторяет публикацию тестов."
+  use subject: LayerCompositionSpec
+  step verify: subject.api_only_restart
+  expect result1 "До получения аналитики сервер ожидает её публикацию. После перезапуска прежний снимок доступен только для чтения. Старые публикации отклоняются, в истории остаются две версии."
+  group "Разработка / Собирать проект из Git и публикаций API"
+}
+
+scenario dev_switch_one_source "Перенос одного слоя в Git" {
+  priority normal
+  given "Владелец переносит код из API в Git, оставляет остальные слои в API и позднее меняет ветку публикации тестов."
+  use subject: LayerCompositionSpec
+  step verify: subject.switch_one_source
+  expect result1 "После переноса изменить можно только файл реализации. Публикация кода прежним ключом отклоняется. После смены ветки новой публикации ожидает только слой тестов."
+  group "Разработка / Собирать проект из Git и публикаций API"
+}
+
+input CheckValidatedLayerUploadLayerTokenScope "Ключ публикации одного слоя"
+input CheckValidatedLayerUploadRejectBadPublication "Отклонение несовместимой публикации"
+input CheckValidatedLayerUploadPublisherInput "Проверка параметров отправки из CI"
+
+module ValidatedLayerUploadSpec "Принимать только разрешённую публикацию слоя" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition layer_token_scope Ready -> Checked on CheckValidatedLayerUploadLayerTokenScope path callProject
+  transition reject_bad_publication Ready -> Checked on CheckValidatedLayerUploadRejectBadPublication path callProject
+  transition publisher_input Ready -> Checked on CheckValidatedLayerUploadPublisherInput path runPublisher
+}
+
+requirement validated_layer_upload "Принимать только разрешённую публикацию слоя" {
+  priority normal
+  text "Пайплайн отправляет полный набор файлов выбранного слоя из ветки с действующим ключом слоя. Ошибка публикации оставляет прежнюю версию проекта доступной."
+  transitions ValidatedLayerUploadSpec.layer_token_scope, ValidatedLayerUploadSpec.reject_bad_publication, ValidatedLayerUploadSpec.publisher_input
+  scenarios dev_layer_token_scope, dev_reject_bad_publication, dev_publisher_input
+  group "Разработка / Технические требования"
+}
+
+scenario dev_layer_token_scope "Ключ публикации одного слоя" {
+  priority normal
+  given "Администратор выдаёт, заменяет и отзывает ключ кода. Пайплайн пытается использовать его для других операций."
+  use subject: ValidatedLayerUploadSpec
+  step verify: subject.layer_token_scope
+  expect result1 "В каталоге нет открытого ключа, в базе хранится его хеш. Публикации для другого слоя или проекта и запросы с заменённым либо отозванным ключом отклонены."
+  group "Разработка / Принимать только разрешённую публикацию слоя"
+}
+
+scenario dev_reject_bad_publication "Отклонение несовместимой публикации" {
+  priority normal
+  given "После успешной сборки поступают неполные наборы файлов, неверные реквизиты, ссылка на отсутствующее ожидание и слишком большой файл."
+  use subject: ValidatedLayerUploadSpec
+  step verify: subject.reject_bad_publication
+  expect result1 "Сервер отклоняет ошибочные данные. Содержимое проекта остаётся прежним, номер публикации тестов по-прежнему равен единице."
+  group "Разработка / Принимать только разрешённую публикацию слоя"
+}
+
+scenario dev_publisher_input "Проверка параметров отправки из CI" {
+  priority normal
+  given "Скрипту публикации передают недопустимые пути, адрес вне локальной сети без HTTPS, адрес с учётными данными и переменные сборки тега."
+  use subject: ValidatedLayerUploadSpec
+  step verify: subject.publisher_input
+  expect result1 "Проверки путей и адресов возвращают ошибку. Для тегов GitLab и GitHub команда завершается с ненулевым кодом и указывает причину."
+  group "Разработка / Принимать только разрешённую публикацию слоя"
+}
+
+input CheckLocalPreviewPreviewRead "Чтение локальной модели и её версии"
+input CheckLocalPreviewPreviewResources "Ресурсы интерфейса и их заголовки"
+input CheckLocalPreviewPreviewFileScope "Границы публичного каталога"
+input CheckLocalPreviewPreviewReadOnly "Запрет изменения локальной модели"
+
+module LocalPreviewSpec "Просматривать локальный проект без записи" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition preview_read Ready -> Checked on CheckLocalPreviewPreviewRead path readLocal
+  transition preview_resources Ready -> Checked on CheckLocalPreviewPreviewResources path readLocal
+  transition preview_file_scope Ready -> Checked on CheckLocalPreviewPreviewFileScope path readLocal
+  transition preview_read_only Ready -> Checked on CheckLocalPreviewPreviewReadOnly path readLocal
+}
+
+requirement local_preview "Просматривать локальный проект без записи" {
+  priority normal
+  text "Локальный сервер перечитывает модель с диска и показывает сведения об источнике. Он отдаёт только публичные ресурсы интерфейса и отклоняет запись."
+  transitions LocalPreviewSpec.preview_read, LocalPreviewSpec.preview_resources, LocalPreviewSpec.preview_file_scope, LocalPreviewSpec.preview_read_only
+  scenarios dev_preview_read, dev_preview_resources, dev_preview_file_scope, dev_preview_read_only
+  group "Разработка / Технические требования"
+}
+
+scenario dev_preview_read "Чтение локальной модели и её версии" {
+  priority normal
+  given "Автор открывает модель, исправляет ошибку в файле и сверяет данные о ветке и версии с параметрами запуска."
+  use subject: LocalPreviewSpec
+  step verify: subject.preview_read
+  expect result1 "Модель получена как JSON без кеширования. После удаления product ответ содержит ошибку 422, после исправления виден новый продукт."
+  expect result2 "Запрос источника возвращает заданные ветку и версию. Без параметров оба значения пусты."
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+scenario dev_preview_resources "Ресурсы интерфейса и их заголовки" {
+  priority normal
+  given "Браузер запрашивает главную страницу и шрифт, затем повторяет запрос шрифта методом HEAD."
+  use subject: LocalPreviewSpec
+  step verify: subject.preview_resources
+  expect result1 "Возвращаются страница и шрифт WOFF2. Ответ HEAD содержит длину файла и пустое тело."
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+scenario dev_preview_file_scope "Границы публичного каталога" {
+  priority normal
+  given "Клиент обращается к файлам проекта, скрытым путям, каталогам и символьным ссылкам через локальный сервер."
+  use subject: LocalPreviewSpec
+  step verify: subject.preview_file_scope
+  expect result1 "Проверенные пути к скрытым файлам, каталогам, символьным ссылкам и файлам проекта возвращают 404."
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+scenario dev_preview_read_only "Запрет изменения локальной модели" {
+  priority normal
+  given "Клиент отправляет POST, PUT, PATCH и DELETE на адрес модели."
+  use subject: LocalPreviewSpec
+  step verify: subject.preview_read_only
+  expect result1 "Все четыре запроса возвращают 405. Содержимое файла модели остаётся прежним."
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+input CheckSelfReviewScopeSelfInventoryErrors "Ошибки в перечне функций"
+input CheckSelfReviewScopeSelfReviewReason "Обоснование технической правки"
+input CheckSelfReviewScopeSelfReviewRevision "Проверка относительно базы запроса"
+
+module SelfReviewScopeSpec "Проверка состава изменений" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition self_inventory_errors Ready -> Checked on CheckSelfReviewScopeSelfInventoryErrors path checkSelf
+  transition self_review_reason Ready -> Checked on CheckSelfReviewScopeSelfReviewReason path checkSelf
+  transition self_review_revision Ready -> Checked on CheckSelfReviewScopeSelfReviewRevision path checkSelf
+}
+
+requirement self_review_scope "Проверка состава изменений" {
+  priority normal
+  text "При проверке запроса на слияние Atlas сопоставляет описание изменения с перечнем функций и исходной версией модели."
+  transitions SelfReviewScopeSpec.self_inventory_errors, SelfReviewScopeSpec.self_review_reason, SelfReviewScopeSpec.self_review_revision
+  scenarios dev_self_inventory_errors, dev_self_review_reason, dev_self_review_revision
+  group "Разработка / Технические требования"
+}
+
+scenario dev_self_inventory_errors "Ошибки в перечне функций" {
+  priority normal
+  given "В перечне есть повтор, неполная запись или ссылка на отсутствующий обработчик."
+  use subject: SelfReviewScopeSpec
+  step verify: subject.self_inventory_errors
+  expect result1 "Проверка отклоняет неполную запись и повтор ID. Если удалить из перечня все ссылки на code_filter, в ошибке указан этот ID."
+  expect result2 "Посторонний файл Workspace не подтверждает правку qa_branch. Проверка перечня называет отсутствующий обработчик в JavaScript и Python."
+  group "Разработка / Проверка состава изменений"
+}
+
+scenario dev_self_review_reason "Обоснование технической правки" {
+  priority normal
+  given "Автор правит документацию или вносит техническое изменение в код интерфейса."
+  use subject: SelfReviewScopeSpec
+  step verify: subject.self_review_reason
+  expect result1 "Для правки документации описание функции не требуется. Для кода принимается непустая причина обслуживания, а скрытый комментарий и пустая причина не проходят."
+  group "Разработка / Проверка состава изменений"
+}
+
+scenario dev_self_review_revision "Проверка относительно базы запроса" {
+  priority normal
+  given "В запросе меняются фильтр кода и связанная разметка. Ответы Git заданы в тесте."
+  use subject: SelfReviewScopeSpec
+  step verify: subject.self_review_revision
+  expect result1 "Изменение с ID code_filter проходит проверку. Без описания возникает замечание, а имя ветки вместо полного SHA отклоняется."
+  group "Разработка / Проверка состава изменений"
+}
+
+input CheckSelfBindingSourcesSelfJsDeclarations "Поиск функции в JavaScript"
+input CheckSelfBindingSourcesSelfJsFileCheck "Проверка исходного файла обработчика"
+input CheckSelfBindingSourcesSelfPythonRanges "Точные маркеры Python"
+
+module SelfBindingSourcesSpec "Проверка обработчиков и границ функций" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition self_js_declarations Ready -> Checked on CheckSelfBindingSourcesSelfJsDeclarations path checkSelf
+  transition self_js_file_check Ready -> Checked on CheckSelfBindingSourcesSelfJsFileCheck path checkSelf
+  transition self_python_ranges Ready -> Checked on CheckSelfBindingSourcesSelfPythonRanges path checkSelf
+}
+
+requirement self_binding_sources "Проверка обработчиков и границ функций" {
+  priority normal
+  text "Atlas проверяет, что указанное объявление действительно есть в файле. Для собственного каталога тестов Atlas сверяет весь диапазон функции или метода."
+  transitions SelfBindingSourcesSpec.self_js_declarations, SelfBindingSourcesSpec.self_js_file_check, SelfBindingSourcesSpec.self_python_ranges
+  scenarios dev_self_js_declarations, dev_self_js_file_check, dev_self_python_ranges
+  group "Разработка / Технические требования"
+}
+
+scenario dev_self_js_declarations "Поиск функции в JavaScript" {
+  priority normal
+  given "В одном файле встречаются объявления функций, вложенные функции и похожий текст внутри строк и комментариев."
+  use subject: SelfBindingSourcesSpec
+  step verify: subject.self_js_declarations
+  expect result1 "Именованные объявления верхнего уровня найдены. Имена из строк, комментариев, вложенных функций и функциональных выражений не приняты за обработчики."
+  expect result2 "Найдены асинхронная и многострочная функции. Стрелочная функция, метод класса и цель pytest в файле JavaScript отклонены."
+  group "Разработка / Проверка обработчиков и границ функций"
+}
+
+scenario dev_self_js_file_check "Проверка исходного файла обработчика" {
+  priority normal
+  given "Вместо заявленного файла разработчик передал отсутствующий файл, символьную ссылку или незавершённое объявление."
+  use subject: SelfBindingSourcesSpec
+  step verify: subject.self_js_file_check
+  expect result1 "Отсутствующий файл и незакрытое тело функции вызывают ошибку. Для символьной ссылки сообщается причина отказа."
+  group "Разработка / Проверка обработчиков и границ функций"
+}
+
+scenario dev_self_python_ranges "Точные маркеры Python" {
+  priority normal
+  given "В каталоге указаны обычные и асинхронные функции и методы Python. Проверка сверяет объявление с диапазоном строк."
+  use subject: SelfBindingSourcesSpec
+  step verify: subject.self_python_ranges
+  expect result1 "Полные диапазоны функции и метода приняты. Укороченный диапазон, вложенная функция, повтор и отсутствующий метод выявлены только при строгой проверке."
+  expect result2 "Для двух одноимённых объявлений функции и привязки без маркера получены две ошибки."
+  expect result3 "Исходники текущего примера проходят общую проверку привязок и строгую сверку диапазонов тестов Python."
+  group "Разработка / Проверка обработчиков и границ функций"
+}
+
+input CheckPortableTestMarkersLegacyMarkerExamples "Чтение прежних привязок"
+input CheckPortableTestMarkersTestMarkerAddress "Адрес фрагмента файла в репозитории"
+input CheckPortableTestMarkersTestMarkerRejection "Отказ при ошибке в маркере"
+input CheckPortableTestMarkersTestMarkerFile "Сверка строк файла без исполнения"
+
+module PortableTestMarkersSpec "Ссылки на тесты в разных репозиториях" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition legacy_marker_examples Ready -> Checked on CheckPortableTestMarkersLegacyMarkerExamples path checkSelf
+  transition test_marker_address Ready -> Checked on CheckPortableTestMarkersTestMarkerAddress path checkSelf
+  transition test_marker_rejection Ready -> Checked on CheckPortableTestMarkersTestMarkerRejection path checkSelf
+  transition test_marker_file Ready -> Checked on CheckPortableTestMarkersTestMarkerFile path checkSelf
+}
+
+requirement portable_test_markers "Ссылки на тесты в разных репозиториях" {
+  priority normal
+  text "Маркер хранит относительный путь, символ и диапазон строк. Atlas проверяет ссылку без запуска кода и строит адрес для выбранной версии репозитория."
+  transitions PortableTestMarkersSpec.legacy_marker_examples, PortableTestMarkersSpec.test_marker_address, PortableTestMarkersSpec.test_marker_rejection, PortableTestMarkersSpec.test_marker_file
+  scenarios dev_legacy_marker_examples, dev_test_marker_address, dev_test_marker_rejection, dev_test_marker_file
+  group "Разработка / Технические требования"
+}
+
+scenario dev_legacy_marker_examples "Чтение прежних привязок" {
+  priority normal
+  given "В примере поддержки тесты записаны без указания раннера, а в маркетплейсе сохранилась привязка без диапазона строк."
+  use subject: PortableTestMarkersSpec
+  step verify: subject.legacy_marker_examples
+  expect result1 "Все шесть тестов поддержки имеют корректный маркер без раннера. У старой привязки late_money нет вымышленного диапазона."
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+scenario dev_test_marker_address "Адрес фрагмента файла в репозитории" {
+  priority normal
+  given "В пути есть кириллица, пробел и специальные символы. Тест указывает метод класса."
+  use subject: PortableTestMarkersSpec
+  step verify: subject.test_marker_address
+  expect result1 "Адреса GitHub и GitLab содержат переданный SHA, кодированный путь и строки с 9 по 17. Для одной строки адрес GitHub оканчивается на #L9."
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+scenario dev_test_marker_rejection "Отказ при ошибке в маркере" {
+  priority normal
+  given "В маркере указан небезопасный путь, отсутствует имя символа или нарушены границы диапазона."
+  use subject: PortableTestMarkersSpec
+  step verify: subject.test_marker_rejection
+  expect result1 "Отклонены абсолютные и скрытые пути, переход в родительский каталог, пустой символ и неверные диапазоны, включая нулевую строку и обратный порядок границ."
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+scenario dev_test_marker_file "Сверка строк файла без исполнения" {
+  priority normal
+  given "Тест написан на TypeScript. Сначала файла нет, затем в нём две строки, после правки осталась одна."
+  use subject: PortableTestMarkersSpec
+  step verify: subject.test_marker_file
+  expect result1 "Диапазон из двух строк проходит проверку только для файла с обеими строками. Команда выброса исключения из файла не исполняется."
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+input CheckSelfDemoContractSelfDemoPaths "Путь от перехода к исходнику"
+input CheckSelfDemoContractSelfDemoReportDifference "Сравнение учебных версий"
+
+module SelfDemoContractSpec "Связность учебных версий Atlas" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition self_demo_paths Ready -> Checked on CheckSelfDemoContractSelfDemoPaths path checkSelf
+  transition self_demo_report_difference Ready -> Checked on CheckSelfDemoContractSelfDemoReportDifference path callProject
+}
+
+requirement self_demo_contract "Связность учебных версий Atlas" {
+  priority normal
+  text "В учебной модели сохраняются пути к исходным файлам, известные пробелы в проверках и возможность отдельно добавить отчёты о запуске."
+  transitions SelfDemoContractSpec.self_demo_paths, SelfDemoContractSpec.self_demo_report_difference
+  scenarios dev_self_demo_paths, dev_self_demo_report_difference
+  group "Разработка / Технические требования"
+}
+
+scenario dev_self_demo_paths "Путь от перехода к исходнику" {
+  priority normal
+  given "Разработчик сверяет файлы компонентов и переходы загруженной модели Atlas."
+  use subject: SelfDemoContractSpec
+  step verify: subject.self_demo_paths
+  expect result1 "У исполняемых переходов заданы путь и вызовы, а исходник входит в файлы компонента. Для проверки конфигурации сборки указан путь к compose.internal.yaml без вымышленного обработчика."
+  expect result2 "У qa_commit сохранены семь шагов и связь с Repo.commit. Из пяти ожиданий тест не связывает только audit."
+  group "Разработка / Связность учебных версий Atlas"
+}
+
+scenario dev_self_demo_report_difference "Сравнение учебных версий" {
+  priority normal
+  given "В базовой версии отсутствуют объявления отчётов CI. Вторая версия содержит их вместе с проверкой report_by_sha."
+  use subject: SelfDemoContractSpec
+  step verify: subject.self_demo_report_difference
+  expect result1 "Базовая модель проходит проверку ссылок и сохраняет qa_commit. Сравнение показывает только добавления, включая отчёт, чтение из runs и тест report_by_sha."
+  group "Разработка / Связность учебных версий Atlas"
+}
+
+input CheckDeveloperTestInventoryReadTestDeclarations "Чтение методов из исходников"
+input CheckDeveloperTestInventoryCompareTestDeclarations "Сверка состава с картой"
+input CheckDeveloperTestInventoryDiscoverTestMethods "Независимая сверка с unittest"
+
+module DeveloperTestInventorySpec "Полнота каталога тестов Atlas" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition read_test_declarations Ready -> Checked on CheckDeveloperTestInventoryReadTestDeclarations path checkSelf
+  transition compare_test_declarations Ready -> Checked on CheckDeveloperTestInventoryCompareTestDeclarations path checkSelf
+  transition discover_test_methods Ready -> Checked on CheckDeveloperTestInventoryDiscoverTestMethods path checkSelf
+}
+
+requirement developer_test_inventory "Полнота каталога тестов Atlas" {
+  priority normal
+  text "Для каждого метода unittest в текущей версии Atlas нужна одна карточка с маркером и уровнем проверки. Отдельно учитываются браузерные проверки. Сверка состава не подтверждает успешный запуск."
+  transitions DeveloperTestInventorySpec.read_test_declarations, DeveloperTestInventorySpec.compare_test_declarations, DeveloperTestInventorySpec.discover_test_methods
+  scenarios dev_read_test_declarations, dev_compare_test_declarations, dev_discover_test_methods
+  group "Разработка / Технические требования"
+}
+
+scenario dev_read_test_declarations "Чтение методов из исходников" {
+  priority normal
+  given "В тестовых файлах есть классы unittest, производный класс, асинхронный метод и вспомогательные функции."
+  use subject: DeveloperTestInventorySpec
+  step verify: subject.read_test_declarations
+  expect result1 "Статический разбор находит методы классов unittest, включая асинхронный метод и производный класс. Код модуля, вложенные функции и текст примеров не исполняются."
+  expect result2 "Символьная ссылка, ошибка синтаксиса и повторное объявление метода выявлены с указанием тестового файла."
+  group "Разработка / Полнота каталога тестов Atlas"
+}
+
+scenario dev_compare_test_declarations "Сверка состава с картой" {
+  priority normal
+  given "Проверка сопоставляет файл, класс и метод из исходников с карточками текущего примера Atlas."
+  use subject: DeveloperTestInventorySpec
+  step verify: subject.compare_test_declarations
+  expect result1 "Замена одной привязки второй копией другой не меняет общее число карточек. Сверка показывает и пропущенный метод, и повтор."
+  expect result2 "Существующий вспомогательный метод и одноимённый метод постороннего класса не могут заменить метод тестового набора."
+  expect result3 "Состав принимается с явно указанными раннерами и уровнями. Проверка отклоняет неверную принадлежность к набору, пропущенный и неизвестный уровень."
+  group "Разработка / Полнота каталога тестов Atlas"
+}
+
+scenario dev_discover_test_methods "Независимая сверка с unittest" {
+  priority normal
+  given "CI запрашивает у unittest список методов текущего проекта и сопоставляет его с проверенным каталогом."
+  use subject: DeveloperTestInventorySpec
+  step verify: subject.discover_test_methods
+  expect result1 "Состав методов в карточках совпадает с перечнем unittest по файлу, классу и методу. Вложенный набор повторно не запускается, браузерные функции в него не включены."
+  group "Разработка / Полнота каталога тестов Atlas"
+}
+
+input CheckGitWorkingBranchGitSnapshotHistory "Прочитать историю после коммита модели"
+input CheckGitWorkingBranchGitPublishOnExpectedHead "Опубликовать изменения при конкурирующей правке"
+input CheckGitWorkingBranchGitRejectWrites "Отклонить недопустимую правку модели"
+
+module GitWorkingBranchSpec "Сохранять историю правок рабочей ветки" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition git_snapshot_history Ready -> Checked on CheckGitWorkingBranchGitSnapshotHistory path checkRepo
+  transition git_publish_on_expected_head Ready -> Checked on CheckGitWorkingBranchGitPublishOnExpectedHead path checkRepo
+  transition git_reject_writes Ready -> Checked on CheckGitWorkingBranchGitRejectWrites path checkRepo
+}
+
+requirement git_working_branch "Сохранять историю правок рабочей ветки" {
+  priority normal
+  text "Автор меняет разрешённые файлы модели в рабочей ветке. Atlas сохраняет историю, проверяет исходную версию и сообщает о конфликте при конкурирующей записи."
+  transitions GitWorkingBranchSpec.git_snapshot_history, GitWorkingBranchSpec.git_publish_on_expected_head, GitWorkingBranchSpec.git_reject_writes
+  scenarios dev_git_snapshot_history, dev_git_publish_on_expected_head, dev_git_reject_writes
+  group "Разработка / Технические требования"
+}
+
+scenario dev_git_snapshot_history "Прочитать историю после коммита модели" {
+  priority normal
+  given "Автор создал рабочую ветку от main и изменил два файла модели."
+  use subject: GitWorkingBranchSpec
+  step verify: subject.git_snapshot_history
+  expect result1 "История начинается с нового коммита с указанными автором и темой. Его родитель остался вершиной main. В снимке сохранены переводы строк и права файла."
+  group "Разработка / Сохранять историю правок рабочей ветки"
+}
+
+scenario dev_git_publish_on_expected_head "Опубликовать изменения при конкурирующей правке" {
+  priority normal
+  given "С момента чтения снимка другой клиент создал, изменил, откатил или удалил ту же ветку."
+  use subject: GitWorkingBranchSpec
+  step verify: subject.git_publish_on_expected_head
+  expect result1 "Повторное создание ветки и запись от устаревшей версии дают конфликт. После обновления версии коммит сохраняет и правку агента, и правку автора."
+  expect result2 "Запись от прежней вершины отклонена. Откат ветки сохраняется, а удалённая ветка не появляется вновь."
+  group "Разработка / Сохранять историю правок рабочей ветки"
+}
+
+scenario dev_git_reject_writes "Отклонить недопустимую правку модели" {
+  priority normal
+  given "Клиент выбирает ветку, изменённые файлы и автора коммита."
+  use subject: GitWorkingBranchSpec
+  step verify: subject.git_reject_writes
+  expect result1 "Atlas отклоняет запрещённые имена веток, запись в основную ветку, изменение манифеста, добавление файла, выход за каталог, пустую правку, неверное содержимое и имя автора с переносом строки. Вершина рабочей ветки сохраняется."
+  group "Разработка / Сохранять историю правок рабочей ветки"
+}
+
+input CheckGitRepositoryBoundariesGitConnectionOptions "Подключить репозиторий с выбранным корнем модели"
+input CheckGitRepositoryBoundariesGitProcessIsolation "Запустить Git в изолированном окружении"
+input CheckGitRepositoryBoundariesGitReadSnapshot "Проверить путь к исходнику и допустимость снимка"
+
+module GitRepositoryBoundariesSpec "Проверять подключение к Git и содержимое снимка" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition git_connection_options Ready -> Checked on CheckGitRepositoryBoundariesGitConnectionOptions path checkRepo
+  transition git_process_isolation Ready -> Checked on CheckGitRepositoryBoundariesGitProcessIsolation path checkRepo
+  transition git_read_snapshot Ready -> Checked on CheckGitRepositoryBoundariesGitReadSnapshot path checkRepo
+}
+
+requirement git_repository_boundaries "Проверять подключение к Git и содержимое снимка" {
+  priority normal
+  text "Atlas ограничивает способы подключения, изолирует команды Git от локальных настроек процесса и проверяет пути, типы объектов и содержимое читаемых файлов."
+  transitions GitRepositoryBoundariesSpec.git_connection_options, GitRepositoryBoundariesSpec.git_process_isolation, GitRepositoryBoundariesSpec.git_read_snapshot
+  scenarios dev_git_connection_options, dev_git_process_isolation, dev_git_read_snapshot
+  group "Разработка / Технические требования"
+}
+
+scenario dev_git_connection_options "Подключить репозиторий с выбранным корнем модели" {
+  priority normal
+  given "Файлы модели лежат в корне локального репозитория. Для удалённых репозиториев заданы разные форматы адресов."
+  use subject: GitRepositoryBoundariesSpec
+  step verify: subject.git_connection_options
+  expect result1 "Модель читается из корня. Конфигурация принимает проверенные формы адресов HTTPS и SSH. Ошибки отклонённых адресов не содержат переданный секрет."
+  group "Разработка / Проверять подключение к Git и содержимое снимка"
+}
+
+scenario dev_git_process_isolation "Запустить Git в изолированном окружении" {
+  priority normal
+  given "В кэше и локальном репозитории установлены хуки, а окружение процесса переопределяет каталог Git и путь к индексу."
+  use subject: GitRepositoryBoundariesSpec
+  step verify: subject.git_process_isolation
+  expect result1 "Обновление, создание ветки и коммит завершаются без появления файла, заданного для индекса и создаваемого хуками."
+  group "Разработка / Проверять подключение к Git и содержимое снимка"
+}
+
+scenario dev_git_read_snapshot "Проверить путь к исходнику и допустимость снимка" {
+  priority normal
+  given "Клиент запрашивает файлы и историю с разными путями, идентификаторами коммитов и параметрами."
+  use subject: GitRepositoryBoundariesSpec
+  step verify: subject.git_read_snapshot
+  expect result1 "Недопустимые пути, сокращённый SHA, ссылка на дерево, выход за корень модели и запрос истории с лимитом 101 отклонены."
+  expect result2 "Чтение слишком большого файла, двоичных данных, некорректного UTF-8 и символьных ссылок отклонено. Исходник в прежней версии по-прежнему читается."
+  expect result3 "При наличии подмодуля внутри каталога модели Atlas отклоняет и загрузку модели, и чтение подмодуля как исходника."
+  group "Разработка / Проверять подключение к Git и содержимое снимка"
+}
+
+input CheckRequirementReferencesMarketplaceRulePaths "Сверить требования и маршруты маркетплейса"
+input CheckRequirementReferencesRuleReferenceLists "Прочитать связи правила из отдельного файла"
+input CheckRequirementReferencesRuleDiagnostics "Указать ошибку в месте объявления требования"
+input CheckRequirementReferencesRuleLegacyNames "Открыть модель со старыми идентификаторами"
+
+module RequirementReferencesSpec "Связывать требования со сценариями и переходами" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition marketplace_rule_paths Ready -> Checked on CheckRequirementReferencesMarketplaceRulePaths path checkSelf
+  transition rule_reference_lists Ready -> Checked on CheckRequirementReferencesRuleReferenceLists path checkSelf
+  transition rule_diagnostics Ready -> Checked on CheckRequirementReferencesRuleDiagnostics path checkSelf
+  transition rule_legacy_names Ready -> Checked on CheckRequirementReferencesRuleLegacyNames path checkSelf
+}
+
+requirement requirement_references "Связывать требования со сценариями и переходами" {
+  priority normal
+  text "Аналитик описывает правила в слое аналитики и связывает их с объектами из разных файлов. При ошибке Atlas указывает место объявления и сохраняет совместимость с прежними именами."
+  transitions RequirementReferencesSpec.marketplace_rule_paths, RequirementReferencesSpec.rule_reference_lists, RequirementReferencesSpec.rule_diagnostics, RequirementReferencesSpec.rule_legacy_names
+  scenarios dev_marketplace_rule_paths, dev_rule_reference_lists, dev_rule_diagnostics, dev_rule_legacy_names
+  group "Разработка / Технические требования"
+}
+
+scenario dev_marketplace_rule_paths "Сверить требования и маршруты маркетплейса" {
+  priority normal
+  given "Загружена демонстрационная модель маркетплейса."
+  use subject: RequirementReferencesSpec
+  step verify: subject.marketplace_rule_paths
+  expect result1 "Требования примера ссылаются на все переходы и сценарии. Каждый переход требования встречается хотя бы в одном из указанных для него сценариев."
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+scenario dev_rule_reference_lists "Прочитать связи правила из отдельного файла" {
+  priority normal
+  given "Требование и сценарий могут иметь одинаковый ID. Списки переходов и сценариев у правила необязательны."
+  use subject: RequirementReferencesSpec
+  step verify: subject.rule_reference_lists
+  expect result1 "У требования update сохранены его название, приоритет, текст, оба перехода корзины и ссылка на одноимённый сценарий из другого файла."
+  expect result2 "Пропущенные списки связей пусты. Если задан только список сценариев или только список переходов, его содержимое сохраняется."
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+scenario dev_rule_diagnostics "Указать ошибку в месте объявления требования" {
+  priority normal
+  given "Правило содержит неверные ссылки или поля, повторяющиеся элементы либо помещено в чужой слой."
+  use subject: RequirementReferencesSpec
+  step verify: subject.rule_diagnostics
+  expect result1 "Ошибки при неверном приоритете, пропущенном тексте, дубликатах и неверных ссылках содержат имя analysis.atlas и номер строки."
+  expect result2 "Если манифест относит файл требования к коду или тестам, загрузка отклоняется с указанием ошибочного слоя."
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+scenario dev_rule_legacy_names "Открыть модель со старыми идентификаторами" {
+  priority normal
+  given "В проекте слова расширений DSL использованы как идентификаторы, а у реализации указан только обработчик."
+  use subject: RequirementReferencesSpec
+  step verify: subject.rule_legacy_names
+  expect result1 "Модель загружается с пустым перечнем требований. У реализации source.transitions отсутствует значение source."
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+input CheckRepositoryCodeLinksCheckBindingPaths "Проверить исходный путь до нормализации"
+input CheckRepositoryCodeLinksCheckPythonLinkSymbols "Найти функции и методы в исходном коде"
+input CheckRepositoryCodeLinksRejectInvalidCodeLinks "Отклонить ссылки вне допустимых файлов и объявлений"
+input CheckRepositoryCodeLinksReportCodeLinkErrors "Показать все ошибки привязок за один запуск CLI"
+
+module RepositoryCodeLinksSpec "Сверять привязки с исходниками без запуска кода проекта" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition check_binding_paths Ready -> Checked on CheckRepositoryCodeLinksCheckBindingPaths path checkSelf
+  transition check_python_link_symbols Ready -> Checked on CheckRepositoryCodeLinksCheckPythonLinkSymbols path checkSelf
+  transition reject_invalid_code_links Ready -> Checked on CheckRepositoryCodeLinksRejectInvalidCodeLinks path checkSelf
+  transition report_code_link_errors Ready -> Checked on CheckRepositoryCodeLinksReportCodeLinkErrors path checkSelf
+}
+
+requirement repository_code_links "Сверять привязки с исходниками без запуска кода проекта" {
+  priority normal
+  text "Разработчик проверяет пути и имена обработчиков и тестов по файлам репозитория. Atlas разбирает объявления статически и сообщает о найденных ошибках за один запуск."
+  transitions RepositoryCodeLinksSpec.check_binding_paths, RepositoryCodeLinksSpec.check_python_link_symbols, RepositoryCodeLinksSpec.reject_invalid_code_links, RepositoryCodeLinksSpec.report_code_link_errors
+  scenarios dev_check_binding_paths, dev_check_python_link_symbols, dev_reject_invalid_code_links, dev_report_code_link_errors
+  group "Разработка / Технические требования"
+}
+
+scenario dev_check_binding_paths "Проверить исходный путь до нормализации" {
+  priority normal
+  given "В реализации указан путь к файлу с абсолютным адресом, скрытым сегментом или недопустимыми символами."
+  use subject: RepositoryCodeLinksSpec
+  step verify: subject.check_binding_paths
+  expect result1 "Проверка source отклоняет абсолютные пути, пустые, скрытые и относительные сегменты с точками, обратные косые черты, нулевой байт и перенос строки."
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+scenario dev_check_python_link_symbols "Найти функции и методы в исходном коде" {
+  priority normal
+  given "Привязки ведут к функциям модуля, методам классов и тестам с прежними селекторами pytest."
+  use subject: RepositoryCodeLinksSpec
+  step verify: subject.check_python_link_symbols
+  expect result1 "Проверка находит обработчик и тест в файлах с исключением при импорте. Явный путь к обработчику и вывод пути из имени модуля дают успешный результат."
+  expect result2 "Идентификатор параметра с разделителем внутри скобок принимается. Ссылка на отсутствующую тестовую функцию даёт одну ошибку."
+  expect result3 "Методы обработчика и теста найдены по именам классов. Обращение к ним как к функциям модуля и ссылка на вложенную функцию дают ошибки."
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+scenario dev_reject_invalid_code_links "Отклонить ссылки вне допустимых файлов и объявлений" {
+  priority normal
+  given "В модели указан неверный модуль, некорректный селектор теста или путь через символьную ссылку."
+  use subject: RepositoryCodeLinksSpec
+  step verify: subject.reject_invalid_code_links
+  expect result1 "Каждая проверенная комбинация неверного модуля с ошибочным путём или селектором теста даёт две ошибки привязки."
+  expect result2 "Для символьной ссылки на файл обработчика и ссылки на каталог тестов возвращаются две ошибки с указанием причины."
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+scenario dev_report_code_link_errors "Показать все ошибки привязок за один запуск CLI" {
+  priority normal
+  given "После успешной проверки в обработчике появилась синтаксическая ошибка, а файл теста переименовали."
+  use subject: RepositoryCodeLinksSpec
+  step verify: subject.report_code_link_errors
+  expect result1 "Команда проверки возвращает код 1 и указывает обе строки файла links.atlas с ошибками реализации и теста без вывода трассировки Python."
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+input CheckDemoSetupDemoLocalMode "Проверка режима запуска"
+input CheckDemoSetupDemoInitialPassword "Первый запуск без подходящего пароля"
+input CheckDemoSetupDemoRepeatSetup "Повторная проверка изменённого демо"
+input CheckDemoSetupDemoAddSamples "Добавление магазина и самого Atlas"
+input CheckDemoSetupDemoResumePublish "Продолжение установки после обрыва связи"
+
+module DemoSetupSpec "Подготовить и обновить локальные демопроекты" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition demo_local_mode Ready -> Checked on CheckDemoSetupDemoLocalMode path checkSelf
+  transition demo_initial_password Ready -> Checked on CheckDemoSetupDemoInitialPassword path checkSelf
+  transition demo_repeat_setup Ready -> Checked on CheckDemoSetupDemoRepeatSetup path checkSelf
+  transition demo_add_samples Ready -> Checked on CheckDemoSetupDemoAddSamples path checkSelf
+  transition demo_resume_publish Ready -> Checked on CheckDemoSetupDemoResumePublish path checkSelf
+}
+
+requirement demo_setup "Подготовить и обновить локальные демопроекты" {
+  priority normal
+  text "Помощник требует локальный режим, проверяет пароль, сохраняет изменённые права при повторном запуске и завершает прерванную публикацию."
+  transitions DemoSetupSpec.demo_local_mode, DemoSetupSpec.demo_initial_password, DemoSetupSpec.demo_repeat_setup, DemoSetupSpec.demo_add_samples, DemoSetupSpec.demo_resume_publish
+  scenarios dev_demo_local_mode, dev_demo_initial_password, dev_demo_repeat_setup, dev_demo_add_samples, dev_demo_resume_publish
+  group "Разработка / Технические требования"
+}
+
+scenario dev_demo_local_mode "Проверка режима запуска" {
+  priority normal
+  given "Один из двух флагов ATLAS_LOCAL_DEMO и ATLAS_HTTP_LOCAL выключен."
+  use subject: DemoSetupSpec
+  step verify: subject.demo_local_mode
+  expect result1 "При отключении любого из двух флагов команда завершается с подсказкой про compose.demo.yaml."
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+scenario dev_demo_initial_password "Первый запуск без подходящего пароля" {
+  priority normal
+  given "В пустой установке вводят короткий пароль, затем несовпадающее подтверждение и вызывают проверку без установки."
+  use subject: DemoSetupSpec
+  step verify: subject.demo_initial_password
+  expect result1 "После отказов и запуска с --check в базе по-прежнему нет пользователей и проектов."
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+scenario dev_demo_repeat_setup "Повторная проверка изменённого демо" {
+  priority normal
+  given "После установки пяти проектов пользователь меняет права на поддержку и выдаёт новый ключ публикации тестов для market-ci."
+  use subject: DemoSetupSpec
+  step verify: subject.demo_repeat_setup
+  expect result1 "После проверки и повторного запуска у поддержки остаются права чтения, у market-ci сохраняются пользовательский ключ и две публикации."
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+scenario dev_demo_add_samples "Добавление магазина и самого Atlas" {
+  priority normal
+  given "В старой установке отсутствуют storefront и atlas. После добавления пользователь ограничивает доступ к магазину и повторяет команду."
+  use subject: DemoSetupSpec
+  step verify: subject.demo_add_samples
+  expect result1 "Магазин остаётся доступен только для чтения. У каждого теста Atlas есть ссылка на исходник, а учебные версии различаются добавлением report_by_sha."
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+scenario dev_demo_resume_publish "Продолжение установки после обрыва связи" {
+  priority normal
+  given "Связь прерывается после отправки кода, но до отзыва ключа. Для тестов ключ выдан до отправки слоя."
+  use subject: DemoSetupSpec
+  step verify: subject.demo_resume_publish
+  expect result1 "После входа с верным паролем и возобновления установки в базе две публикации и ни одного ключа слоёв."
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+input CheckSampleModelsReadmeQuickstart "Загрузка минимального проекта"
+input CheckSampleModelsHelpdeskLinks "Связи в примере поддержки"
+
+module SampleModelsSpec "Проверить примеры из инструкции и проекта поддержки" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition readme_quickstart Ready -> Checked on CheckSampleModelsReadmeQuickstart path checkSelf
+  transition helpdesk_links Ready -> Checked on CheckSampleModelsHelpdeskLinks path checkSelf
+}
+
+requirement sample_models "Проверить примеры из инструкции и проекта поддержки" {
+  priority normal
+  text "Пример из README загружается как отдельная модель. В примере поддержки требования охватывают все переходы и сценарии, а каждый тест перечисляет ожидания своего сценария."
+  transitions SampleModelsSpec.readme_quickstart, SampleModelsSpec.helpdesk_links
+  scenarios dev_readme_quickstart, dev_helpdesk_links
+  group "Разработка / Технические требования"
+}
+
+scenario dev_readme_quickstart "Загрузка минимального проекта" {
+  priority normal
+  given "Пользователь переносит пример из README в один файл .atlas."
+  use subject: SampleModelsSpec
+  step verify: subject.readme_quickstart
+  expect result1 "В загруженной модели у теста cancellation указано одно проверяемое ожидание no_charge."
+  group "Разработка / Проверить примеры из инструкции и проекта поддержки"
+}
+
+scenario dev_helpdesk_links "Связи в примере поддержки" {
+  priority normal
+  given "Загружена модель из каталога examples/helpdesk/atlas."
+  use subject: SampleModelsSpec
+  step verify: subject.helpdesk_links
+  expect result1 "Все сценарии и переходы указаны в требованиях, каждому переходу назначена реализация, у каждого теста список covers совпадает с ожиданиями его сценария."
+  group "Разработка / Проверить примеры из инструкции и проекта поддержки"
+}
+
+input CheckSampleMapsMarketplaceMarkdown "Повторное построение документа"
+input CheckSampleMapsMarketplaceRoutes "Связи модулей по шагам сценариев"
+
+module SampleMapsSpec "Воспроизвести карту маркетплейса по его сценариям" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition marketplace_markdown Ready -> Checked on CheckSampleMapsMarketplaceMarkdown path checkSelf
+  transition marketplace_routes Ready -> Checked on CheckSampleMapsMarketplaceRoutes path checkSelf
+}
+
+requirement sample_maps "Воспроизвести карту маркетплейса по его сценариям" {
+  priority normal
+  text "Выгрузка в Markdown совпадает с картой примера. На схему попадают связи по описанным маршрутам, а пропущенные проверки остаются видимыми."
+  transitions SampleMapsSpec.marketplace_markdown, SampleMapsSpec.marketplace_routes
+  scenarios dev_marketplace_markdown, dev_marketplace_routes
+  group "Разработка / Технические требования"
+}
+
+scenario dev_marketplace_markdown "Повторное построение документа" {
+  priority normal
+  given "Пользователь строит Markdown по текущей модели маркетплейса."
+  use subject: SampleMapsSpec
+  step verify: subject.marketplace_markdown
+  expect result1 "Сформированный текст целиком совпадает с examples/marketplace/map.md."
+  group "Разработка / Воспроизвести карту маркетплейса по его сценариям"
+}
+
+scenario dev_marketplace_routes "Связи модулей по шагам сценариев" {
+  priority normal
+  given "По модели маркетплейса строятся межмодульные связи и определяется множество использованных переходов."
+  use subject: SampleMapsSpec
+  step verify: subject.marketplace_routes
+  expect result1 "В полных маршрутах встречаются все переходы. Из Refund в Order ведут два события RefundSettled и RefundRejected. В модели остаются четыре ожидания без теста."
+  expect result2 "Если оставить только cancel_unpaid, остаётся один переход Order.cancel, а межмодульные связи исчезают."
+  group "Разработка / Воспроизвести карту маркетплейса по его сценариям"
+}
+
+input CheckPytestReportPytestCommitReport "Запуск примера поддержки из Git"
+input CheckPytestReportPytestShortRevision "Проверка переданной ревизии без Git"
+input CheckPytestReportPytestPartialTrace "Завершение запуска с неполной трассой"
+input CheckPytestReportPytestTraceEvidence "Сохранение пройденных шагов при ошибке"
+input CheckPytestReportPytestPhaseResults "Итог по всем фазам теста"
+
+module PytestReportSpec "Сформировать отчёт по выполненным проверкам pytest" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition pytest_commit_report Ready -> Checked on CheckPytestReportPytestCommitReport path checkSelf
+  transition pytest_short_revision Ready -> Checked on CheckPytestReportPytestShortRevision path checkSelf
+  transition pytest_partial_trace Ready -> Checked on CheckPytestReportPytestPartialTrace path checkSelf
+  transition pytest_trace_evidence Ready -> Checked on CheckPytestReportPytestTraceEvidence path checkSelf
+  transition pytest_phase_results Ready -> Checked on CheckPytestReportPytestPhaseResults path checkSelf
+}
+
+requirement pytest_report "Сформировать отчёт по выполненным проверкам pytest" {
+  priority normal
+  text "Дополнительный плагин записывает версию, фактические шаги и подтверждённые ожидания. Неполная трасса, пропуск или ошибка на любой фазе исключают статус успешного прогона."
+  transitions PytestReportSpec.pytest_commit_report, PytestReportSpec.pytest_short_revision, PytestReportSpec.pytest_partial_trace, PytestReportSpec.pytest_trace_evidence, PytestReportSpec.pytest_phase_results
+  scenarios dev_pytest_commit_report, dev_pytest_short_revision, dev_pytest_partial_trace, dev_pytest_trace_evidence, dev_pytest_phase_results
+  group "Разработка / Технические требования"
+}
+
+scenario dev_pytest_commit_report "Запуск примера поддержки из Git" {
+  priority normal
+  given "Для чистого репозитория поддержки запускают pytest с выгрузкой отчёта. Затем подставляют другой SHA и меняют рабочую копию."
+  use subject: PytestReportSpec
+  step verify: subject.pytest_commit_report
+  expect result1 "В принятом отчёте указаны текущий HEAD, все шаги и проверки каждого теста. Чужой SHA или изменённая рабочая копия блокируют выгрузку."
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+scenario dev_pytest_short_revision "Проверка переданной ревизии без Git" {
+  priority normal
+  given "Для выгрузки из копии проекта явно передана ревизия 1234."
+  use subject: PytestReportSpec
+  step verify: subject.pytest_short_revision
+  expect result1 "Процесс завершается с кодом 4, файл отчёта отсутствует."
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+scenario dev_pytest_partial_trace "Завершение запуска с неполной трассой" {
+  priority normal
+  given "Для трёх привязанных тестов пропущены шаги или проверки. Ещё один тест не связан с моделью."
+  use subject: PytestReportSpec
+  step verify: subject.pytest_partial_trace
+  expect result1 "Три привязанных теста получили incomplete, посторонний тест отсутствует в отчёте, итоговый код процесса равен 1."
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+scenario dev_pytest_trace_evidence "Сохранение пройденных шагов при ошибке" {
+  priority normal
+  given "В примере поддержки нарушено условие эскалации либо в трассу переданы неверные шаги и проверки."
+  use subject: PytestReportSpec
+  step verify: subject.pytest_trace_evidence
+  expect result1 "При запоздалой эскалации у timeout статус failed, в отчёте четыре шага до waiting включительно и только проверка before."
+  expect result2 "Неверный порядок, чужая причина шага, провал и чужое ожидание дают четыре результата failed. В отчёте сохранены только принятые шаги и проверки, пропущенный тест получил skipped."
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+scenario dev_pytest_phase_results "Итог по всем фазам теста" {
+  priority normal
+  given "Плагин получает из pytest результаты подготовки, вызова и завершения теста, включая ожидаемое падение и неожиданный успех."
+  use subject: PytestReportSpec
+  step verify: subject.pytest_phase_results
+  expect result1 "Ошибка при завершении меняет результат на failed, сохраняя оба пройденных шага и обе подтверждённые проверки."
+  expect result2 "И ожидаемое падение, и неожиданный успех в нестрогом режиме xfail помечены как skipped."
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+input CheckSamplePermalinkPublicSources "Проверка публичных исходников демо"
+
+module SamplePermalinkSpec "Открыть точные строки теста на GitHub" {
+  initial Ready "Подготовлены исходные данные"
+  final Checked "Результат доступен для проверки"
+  transition public_sources Ready -> Checked on CheckSamplePermalinkPublicSources path checkSelf
+}
+
+requirement sample_permalink "Открыть точные строки теста на GitHub" {
+  priority normal
+  text "У учебного проекта нет собственного веб-интерфейса Git. Ссылка на публичный исходник допустима только при полном совпадении файла с зафиксированной версией."
+  transitions SamplePermalinkSpec.public_sources
+  scenarios dev_public_sources
+  group "Разработка / Технические требования"
+}
+
+scenario dev_public_sources "Проверка публичных исходников демо" {
+  priority normal
+  given "У нескольких методов общий файл. Агент меняет его в рабочей ветке, сохраняя остальные файлы."
+  use subject: SamplePermalinkSpec
+  step verify: subject.public_sources
+  expect result1 "Atlas сверяет общие файлы одной выборкой и строит отдельную ссылку с нужными строками для каждого метода."
+  expect result2 "При изменении или удалении файла исчезают ссылки всех его методов. Ссылки на неизменённые файлы сохраняются."
+  group "Разработка / Открыть точные строки теста на GitHub"
+}

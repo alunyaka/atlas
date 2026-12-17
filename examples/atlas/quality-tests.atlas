@@ -1,30 +1,40 @@
 atlas "0.1"
 
 test missing_rule for inventory_loss {
+  runner "unittest"
+  level integration
   target "tests/test_inventory.py::InventoryTests::test_removed_requirement_identified - 19:25"
   covers detected
   group "Инструменты / Проверка модели"
 }
 
 test shifted_lines for marker_shift {
+  runner "unittest"
+  level integration
   target "tests/test_inventory.py::InventoryTests::test_marker_moves_within_file - 27:36"
   covers staleRange
   group "Инструменты / Проверка модели"
 }
 
 test unknown_id for review_unknown {
+  runner "unittest"
+  level unit
   target "tests/test_inventory.py::InventoryTests::test_unknown_id_in_pull_request - 38:41"
   covers refused
   group "Инструменты / Проверка модели"
 }
 
 test script_handlers for review_feature {
+  runner "unittest"
+  level integration
   target "tests/test_javascript_links.py::JavaScriptLinkTests::test_real_modules - 45:57"
   covers named
   group "Инструменты / Проверка модели"
 }
 
 test changed_rule for review_feature {
+  runner "unittest"
+  level unit
   target "tests/test_inventory.py::InventoryTests::test_change_needs_related_model_evidence - 43:52"
   covers traced
   group "Инструменты / Проверка модели"

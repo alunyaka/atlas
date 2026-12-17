@@ -1,0 +1,823 @@
+atlas "0.1"
+
+implement DslProjectSpec.dsl_files {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+implement DslProjectSpec.dsl_encoding {
+  status done
+  handler "lex"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "lex"
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+implement DslProjectSpec.dsl_declarations {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+implement DslProjectSpec.dsl_local_checks {
+  status done
+  handler "validate"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "validate"
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+implement DslProjectSpec.dsl_missing_step {
+  status done
+  handler "check_scenario"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "check_scenario"
+  group "Разработка / Собрать согласованную модель из файлов"
+}
+
+implement DslManifestSpec.dsl_manifest_schema {
+  status done
+  handler "read_manifest"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "read_manifest"
+  group "Разработка / Проверить состав и слои проекта"
+}
+
+implement DslManifestSpec.dsl_manifest_files {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Проверить состав и слои проекта"
+}
+
+implement DslManifestSpec.dsl_layer_ownership {
+  status done
+  handler "Parser.parse"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.parse"
+  group "Разработка / Проверить состав и слои проекта"
+}
+
+implement DslEventFlowSpec.dsl_parcel_instances {
+  status done
+  handler "check_scenario"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "check_scenario"
+  group "Разработка / Проверить порядок состояний и происхождение событий"
+}
+
+implement DslEventFlowSpec.dsl_event_cause {
+  status done
+  handler "check_scenario"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "check_scenario"
+  group "Разработка / Проверить порядок состояний и происхождение событий"
+}
+
+implement DslEventFlowSpec.dsl_event_list {
+  status done
+  handler "validate"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "validate"
+  group "Разработка / Проверить порядок состояний и происхождение событий"
+}
+
+implement DslArchitectureSpec.dsl_shop_route {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Согласовать схему магазина с кодом и тестами"
+}
+
+implement DslArchitectureSpec.dsl_shop_layers {
+  status done
+  handler "redact"
+  source "tools/service.py"
+  at Api
+  call callProject "redact"
+  group "Разработка / Согласовать схему магазина с кодом и тестами"
+}
+
+implement DslLayoutSpec.dsl_layout_numbers {
+  status done
+  handler "Parser.placement"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.placement"
+  group "Разработка / Сохранить раскладку и протоколы при смене версии"
+}
+
+implement DslLayoutSpec.dsl_layout_layer {
+  status done
+  handler "parse_files"
+  source "tools/service.py"
+  at Api
+  call callProject "parse_files"
+  group "Разработка / Сохранить раскладку и протоколы при смене версии"
+}
+
+implement DslLayoutSpec.dsl_layout_diff {
+  status done
+  handler "compare"
+  source "tools/service.py"
+  at Api
+  call callProject "compare"
+  group "Разработка / Сохранить раскладку и протоколы при смене версии"
+}
+
+implement DslNotesSpec.dsl_note_fields {
+  status done
+  handler "Parser.metadata"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.metadata"
+  group "Разработка / Проверить аннотации и ссылки в файлах модели"
+}
+
+implement DslNotesSpec.dsl_note_urls {
+  status done
+  handler "annotation_url"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "annotation_url"
+  group "Разработка / Проверить аннотации и ссылки в файлах модели"
+}
+
+implement DslNotesSpec.dsl_note_publication {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Проверить аннотации и ссылки в файлах модели"
+}
+
+implement DslTestLevelSpec.dsl_level_syntax {
+  status done
+  handler "Parser.test"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.test"
+  group "Разработка / Указать уровень проверки в объявлении теста"
+}
+
+implement DslTestLevelSpec.dsl_level_visibility {
+  status done
+  handler "compare"
+  source "tools/service.py"
+  at Api
+  call callProject "compare"
+  group "Разработка / Указать уровень проверки в объявлении теста"
+}
+
+implement ProjectConnectionsSpec.catalog_scope {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "App.api"
+  group "Разработка / Управлять источниками проекта"
+}
+
+implement ProjectConnectionsSpec.migrate_layout {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call callProject "prepare"
+  group "Разработка / Управлять источниками проекта"
+}
+
+implement ProjectConnectionsSpec.validate_layer_config {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call callProject "prepare"
+  group "Разработка / Управлять источниками проекта"
+}
+
+implement ApiRequestRulesSpec.request_format {
+  status done
+  handler "App.__call__"
+  source "tools/company.py"
+  at Api
+  call callProject "App.__call__"
+  group "Разработка / Проверять запросы и полномочия отправителя"
+}
+
+implement ApiRequestRulesSpec.confirm_session_write {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "App.api"
+  group "Разработка / Проверять запросы и полномочия отправителя"
+}
+
+implement ApiRequestRulesSpec.ci_report_scope {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "App.api"
+  group "Разработка / Проверять запросы и полномочия отправителя"
+}
+
+implement SeparateLayerWritesSpec.commit_one_repository {
+  status done
+  handler "LayerRepo.commit"
+  source "tools/layers.py"
+  at GitAdapter
+  call checkRepo "LayerRepo.commit"
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+implement SeparateLayerWritesSpec.shared_branch_layers {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call callProject "Project._action"
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+implement SeparateLayerWritesSpec.reduced_access {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call callProject "Project._action"
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+implement SeparateLayerWritesSpec.trusted_manifest {
+  status done
+  handler "Project.snapshot"
+  source "tools/service.py"
+  at Api
+  call callProject "Project.snapshot"
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+implement SeparateLayerWritesSpec.private_diagnostics {
+  status done
+  handler "Project.snapshot"
+  source "tools/service.py"
+  at Api
+  call callProject "Project.snapshot"
+  group "Разработка / Изолировать правки слоёв в рабочей ветке"
+}
+
+implement SnapshotSourcesSpec.artifact_visibility {
+  status done
+  handler "Project.source_paths"
+  source "tools/service.py"
+  at Api
+  call callProject "Project.source_paths"
+  group "Разработка / Сравнивать доступные части снимков"
+}
+
+implement SnapshotSourcesSpec.partial_model_diff {
+  status done
+  handler "read_side"
+  source "tools/comparison.py"
+  at Api
+  call callProject "read_side"
+  group "Разработка / Сравнивать доступные части снимков"
+}
+
+implement SnapshotSourcesSpec.compare_publications {
+  status done
+  handler "comparison"
+  source "tools/comparison.py"
+  at Api
+  call callProject "comparison"
+  group "Разработка / Сравнивать доступные части снимков"
+}
+
+implement LayerCompositionSpec.mixed_sources {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call callProject "Project.workspace"
+  group "Разработка / Собирать проект из Git и публикаций API"
+}
+
+implement LayerCompositionSpec.api_only_restart {
+  status done
+  handler "publish"
+  source "tools/pipeline.py"
+  at Api
+  call callProject "publish"
+  group "Разработка / Собирать проект из Git и публикаций API"
+}
+
+implement LayerCompositionSpec.switch_one_source {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call callProject "prepare"
+  group "Разработка / Собирать проект из Git и публикаций API"
+}
+
+implement ValidatedLayerUploadSpec.layer_token_scope {
+  status done
+  handler "authorize"
+  source "tools/pipeline.py"
+  at Api
+  call callProject "authorize"
+  group "Разработка / Принимать только разрешённую публикацию слоя"
+}
+
+implement ValidatedLayerUploadSpec.reject_bad_publication {
+  status done
+  handler "publish"
+  source "tools/pipeline.py"
+  at Api
+  call callProject "publish"
+  group "Разработка / Принимать только разрешённую публикацию слоя"
+}
+
+implement ValidatedLayerUploadSpec.publisher_input {
+  status done
+  handler "main"
+  source "tools/publish.py"
+  at Publisher
+  call runPublisher "main"
+  group "Разработка / Принимать только разрешённую публикацию слоя"
+}
+
+implement LocalPreviewSpec.preview_read {
+  status done
+  handler "Handler.do_GET"
+  source "tools/web.py"
+  at LocalViewer
+  call readLocal "Handler.do_GET"
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+implement LocalPreviewSpec.preview_resources {
+  status done
+  handler "Handler.respond"
+  source "tools/web.py"
+  at LocalViewer
+  call readLocal "Handler.respond"
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+implement LocalPreviewSpec.preview_file_scope {
+  status done
+  handler "static_file"
+  source "tools/web.py"
+  at LocalViewer
+  call readLocal "static_file"
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+implement LocalPreviewSpec.preview_read_only {
+  status done
+  handler "Handler.do_POST"
+  source "tools/web.py"
+  at LocalViewer
+  call readLocal "Handler.do_POST"
+  group "Разработка / Просматривать локальный проект без записи"
+}
+
+implement SelfReviewScopeSpec.self_inventory_errors {
+  status done
+  handler "check_inventory"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "check_inventory"
+  group "Разработка / Проверка состава изменений"
+}
+
+implement SelfReviewScopeSpec.self_review_reason {
+  status done
+  handler "check_change"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "check_change"
+  group "Разработка / Проверка состава изменений"
+}
+
+implement SelfReviewScopeSpec.self_review_revision {
+  status done
+  handler "check_pull_request"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "check_pull_request"
+  group "Разработка / Проверка состава изменений"
+}
+
+implement SelfBindingSourcesSpec.self_js_declarations {
+  status done
+  handler "_js_symbols"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "_js_symbols"
+  group "Разработка / Проверка обработчиков и границ функций"
+}
+
+implement SelfBindingSourcesSpec.self_js_file_check {
+  status done
+  handler "check_links"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "check_links"
+  group "Разработка / Проверка обработчиков и границ функций"
+}
+
+implement SelfBindingSourcesSpec.self_python_ranges {
+  status done
+  handler "check_python_markers"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "check_python_markers"
+  group "Разработка / Проверка обработчиков и границ функций"
+}
+
+implement PortableTestMarkersSpec.legacy_marker_examples {
+  status done
+  handler "Parser.test"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.test"
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+implement PortableTestMarkersSpec.test_marker_address {
+  status done
+  handler "permalink"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "permalink"
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+implement PortableTestMarkersSpec.test_marker_rejection {
+  status done
+  handler "marker"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "marker"
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+implement PortableTestMarkersSpec.test_marker_file {
+  status done
+  handler "check_links"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "check_links"
+  group "Разработка / Ссылки на тесты в разных репозиториях"
+}
+
+implement SelfDemoContractSpec.self_demo_paths {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Связность учебных версий Atlas"
+}
+
+implement SelfDemoContractSpec.self_demo_report_difference {
+  status done
+  handler "compare"
+  source "tools/service.py"
+  at Api
+  call callProject "compare"
+  group "Разработка / Связность учебных версий Atlas"
+}
+
+implement DeveloperTestInventorySpec.read_test_declarations {
+  status done
+  handler "unittest_methods"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "unittest_methods"
+  group "Разработка / Полнота каталога тестов Atlas"
+}
+
+implement DeveloperTestInventorySpec.compare_test_declarations {
+  status done
+  handler "check_test_catalog"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "check_test_catalog"
+  group "Разработка / Полнота каталога тестов Atlas"
+}
+
+implement DeveloperTestInventorySpec.discover_test_methods {
+  status done
+  handler "check_test_catalog"
+  source "tools/check_self.py"
+  at Validator
+  call checkSelf "check_test_catalog"
+  group "Разработка / Полнота каталога тестов Atlas"
+}
+
+implement GitWorkingBranchSpec.git_snapshot_history {
+  status done
+  handler "Repo.history"
+  source "tools/repo.py"
+  at GitAdapter
+  call checkRepo "Repo.history"
+  group "Разработка / Сохранять историю правок рабочей ветки"
+}
+
+implement GitWorkingBranchSpec.git_publish_on_expected_head {
+  status done
+  handler "Repo._push"
+  source "tools/repo.py"
+  at GitAdapter
+  call checkRepo "Repo._push"
+  group "Разработка / Сохранять историю правок рабочей ветки"
+}
+
+implement GitWorkingBranchSpec.git_reject_writes {
+  status done
+  handler "Repo.commit"
+  source "tools/repo.py"
+  at GitAdapter
+  call checkRepo "Repo.commit"
+  group "Разработка / Сохранять историю правок рабочей ветки"
+}
+
+implement GitRepositoryBoundariesSpec.git_connection_options {
+  status done
+  handler "Repo.__init__"
+  source "tools/repo.py"
+  at GitAdapter
+  call checkRepo "Repo.__init__"
+  group "Разработка / Проверять подключение к Git и содержимое снимка"
+}
+
+implement GitRepositoryBoundariesSpec.git_process_isolation {
+  status done
+  handler "Repo._run"
+  source "tools/repo.py"
+  at GitAdapter
+  call checkRepo "Repo._run"
+  group "Разработка / Проверять подключение к Git и содержимое снимка"
+}
+
+implement GitRepositoryBoundariesSpec.git_read_snapshot {
+  status done
+  handler "Repo.source"
+  source "tools/repo.py"
+  at GitAdapter
+  call checkRepo "Repo.source"
+  group "Разработка / Проверять подключение к Git и содержимое снимка"
+}
+
+implement RequirementReferencesSpec.marketplace_rule_paths {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+implement RequirementReferencesSpec.rule_reference_lists {
+  status done
+  handler "Parser.requirement"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.requirement"
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+implement RequirementReferencesSpec.rule_diagnostics {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+implement RequirementReferencesSpec.rule_legacy_names {
+  status done
+  handler "Parser.parse"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.parse"
+  group "Разработка / Связывать требования со сценариями и переходами"
+}
+
+implement RepositoryCodeLinksSpec.check_binding_paths {
+  status done
+  handler "Parser.implementation"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "Parser.implementation"
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+implement RepositoryCodeLinksSpec.check_python_link_symbols {
+  status done
+  handler "check_links"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "check_links"
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+implement RepositoryCodeLinksSpec.reject_invalid_code_links {
+  status done
+  handler "check_links"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "check_links"
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+implement RepositoryCodeLinksSpec.report_code_link_errors {
+  status done
+  handler "main"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "main"
+  group "Разработка / Сверять привязки с исходниками без запуска кода проекта"
+}
+
+implement DemoSetupSpec.demo_local_mode {
+  status done
+  handler "main"
+  source "tools/local_demo.py"
+  at Validator
+  call checkSelf "main"
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+implement DemoSetupSpec.demo_initial_password {
+  status done
+  handler "run"
+  source "tools/local_demo.py"
+  at Validator
+  call checkSelf "run"
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+implement DemoSetupSpec.demo_repeat_setup {
+  status done
+  handler "run"
+  source "tools/local_demo.py"
+  at Validator
+  call checkSelf "run"
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+implement DemoSetupSpec.demo_add_samples {
+  status done
+  handler "run"
+  source "tools/local_demo.py"
+  at Validator
+  call checkSelf "run"
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+implement DemoSetupSpec.demo_resume_publish {
+  status done
+  handler "mixed_project"
+  source "tools/local_demo.py"
+  at Validator
+  call checkSelf "mixed_project"
+  group "Разработка / Подготовить и обновить локальные демопроекты"
+}
+
+implement SampleModelsSpec.readme_quickstart {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Проверить примеры из инструкции и проекта поддержки"
+}
+
+implement SampleModelsSpec.helpdesk_links {
+  status done
+  handler "load"
+  source "tools/atlas.py"
+  at Validator
+  call checkSelf "load"
+  group "Разработка / Проверить примеры из инструкции и проекта поддержки"
+}
+
+implement SampleMapsSpec.marketplace_markdown {
+  status done
+  handler "render"
+  source "tools/map.py"
+  at Validator
+  call checkSelf "render"
+  group "Разработка / Воспроизвести карту маркетплейса по его сценариям"
+}
+
+implement SampleMapsSpec.marketplace_routes {
+  status done
+  handler "project"
+  source "tools/map.py"
+  at Validator
+  call checkSelf "project"
+  group "Разработка / Воспроизвести карту маркетплейса по его сценариям"
+}
+
+implement PytestReportSpec.pytest_commit_report {
+  status done
+  handler "Run.pytest_sessionfinish"
+  source "tools/pytest_atlas.py"
+  at Validator
+  call checkSelf "Run.pytest_sessionfinish"
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+implement PytestReportSpec.pytest_short_revision {
+  status done
+  handler "revision"
+  source "tools/pytest_atlas.py"
+  at Validator
+  call checkSelf "revision"
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+implement PytestReportSpec.pytest_partial_trace {
+  status done
+  handler "Run.pytest_sessionfinish"
+  source "tools/pytest_atlas.py"
+  at Validator
+  call checkSelf "Run.pytest_sessionfinish"
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+implement PytestReportSpec.pytest_trace_evidence {
+  status done
+  handler "Trace.result"
+  source "tools/pytest_atlas.py"
+  at Validator
+  call checkSelf "Trace.result"
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+implement PytestReportSpec.pytest_phase_results {
+  status done
+  handler "Run.pytest_runtest_makereport"
+  source "tools/pytest_atlas.py"
+  at Validator
+  call checkSelf "Run.pytest_runtest_makereport"
+  group "Разработка / Сформировать отчёт по выполненным проверкам pytest"
+}
+
+implement SamplePermalinkSpec.public_sources {
+  status done
+  handler "sample_links"
+  source "tools/seed.py"
+  at Validator
+  call checkSelf "sample_links"
+  group "Разработка / Открыть точные строки теста на GitHub"
+}
+
+artifact BuildConfig {
+  technology "Compose"
+  file "compose.internal.yaml"
+}
+
+artifact GitAdapter {
+  technology "Python"
+  file "tools/layers.py"
+  file "tools/repo.py"
+}
+
+artifact LocalViewer {
+  technology "Python"
+  file "tools/web.py"
+}
+
+artifact Publisher {
+  technology "Python"
+  file "tools/publish.py"
+}

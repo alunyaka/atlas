@@ -1,0 +1,96 @@
+atlas "0.1"
+
+implement TestCatalog.summary {
+  status done
+  handler "renderTestSummary"
+  source "web/test-catalog.js"
+  at Workspace
+  call visit "Посчитать тесты по инструментам запуска и уровням"
+  group "Карта / Каталог тестов"
+  annotation "В обеих сводках один тест учитывается один раз. Сведения о запуске берутся из отдельного отчёта."
+}
+implement TestCatalog.files {
+  status done
+  handler "testTree"
+  source "web/test-catalog.js"
+  at Workspace
+  call visit "Сгруппировать тесты по файлам и классам"
+  group "Карта / Каталог тестов"
+  annotation "Путь к файлу и имя класса задают ветви дерева. При смене группировки ссылка на тест сохраняет его идентификатор."
+}
+implement TestCatalog.filter {
+  status done
+  handler "renderTestCatalog"
+  source "web/test-catalog.js"
+  at Workspace
+  call visit "Отобрать проверки выбранного уровня"
+  group "Карта / Каталог тестов"
+  annotation "Счётчики уровней учитывают текущий поисковый запрос. Отдельно можно выбрать тесты без указанного уровня."
+}
+implement TestCatalog.search {
+  status done
+  handler "renderTestCatalog"
+  source "web/test-catalog.js"
+  at Workspace
+  call visit "Найти метод и раскрыть путь к нему"
+  group "Карта / Каталог тестов"
+  annotation "Имя класса и метода можно разделить точкой или двойным двоеточием. При поиске подходящие ветви раскрываются."
+}
+implement TestCatalog.select {
+  status done
+  handler "codeMap"
+  source "web/projections.js"
+  at Workspace
+  call visit "Перейти от обработчика к тестам текущего сценария"
+  group "Карта / Каталог тестов"
+  annotation "При включённом слое тестов можно перейти к проверкам всего сценария. В представлении тестов функция testsMap отмечает только связанные с выбранным тестом ожидания."
+}
+implement TestCatalog.read {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Карта / Каталог тестов"
+  annotation "Обработчик openFile запрашивает файл выбранной версии и выделяет строки от начала до конца маркера включительно."
+}
+implement TestCatalog.restricted {
+  status done
+  handler "navigation"
+  source "web/app.js"
+  at Workspace
+  call visit "Скрыть каталог и исключить недоступные тесты из поиска"
+  group "Карта / Видимость слоёв"
+  annotation "Сервер исключает привязки тестов на шаге Access.guest. Интерфейс проверяет право чтения перед построением каталога."
+}
+
+implement TestLevel.legacy {
+  status done
+  handler "testIdentity"
+  source "web/test-catalog.js"
+  at Workspace
+  call visit "Показать уровень прежней привязки"
+  group "Карта / Каталог тестов"
+  annotation "Если level отсутствует, карточка сообщает, что уровень не указан. Инструмент запуска не определяет уровень."
+}
+implement TestLevel.form {
+  status done
+  handler "buildFields"
+  source "web/editor.js"
+  at Editor
+  call edit "Выбрать уровень существующего теста в форме"
+  call validate "POST /api/validate"
+  group "Редактор / Каталог тестов"
+  annotation "Поле level находится после необязательного runner. Если уровень не задан, исходное значение остаётся пустым."
+}
+implement TestLevel.canvas {
+  status done
+  handler "bindTest"
+  source "web/canvas-source.js"
+  at Editor
+  call edit "Сохранить уровень в объявлении теста"
+  call validate "POST /api/validate"
+  group "Редактор / Каталог тестов"
+  annotation "Форма testDialog в web/canvas-bindings.js передаёт выбранное значение в bindTest. Изменение уровня не запускает тест."
+}

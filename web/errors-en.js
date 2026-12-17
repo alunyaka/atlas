@@ -353,7 +353,7 @@ function translate(text) {
   if (Object.hasOwn(messages, text)) return messages[text]
   // The parser builds the list of expected keywords. The unexpected token
   // may be a quoted string containing the same delimiters in any language.
-  const expected = /^ожидалось (значение|[a-z]+(?: или [a-z]+)*|->|[{},.:]), получено (.+)$/.exec(text)
+  const expected = /^ожидалось (значение|[a-z][a-z0-9]*(?: или [a-z][a-z0-9]*)*|->|[{},.:]), получено (.+)$/.exec(text)
   if (expected) {
     const choices = expected[1] === 'значение' ? 'a value' : expected[1].replaceAll(' или ', ' or ')
     const actual = expected[2] === 'конец файла' ? 'end of file' : expected[2]

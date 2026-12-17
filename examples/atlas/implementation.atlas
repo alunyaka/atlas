@@ -2,6 +2,11 @@ atlas "0.1"
 
 artifact Workspace {
   technology "JS"
+  file "web/test-catalog.js"
+  file "web/test-catalog.css"
+  file "web/summary.js"
+  file "web/app.js"
+  file "web/trace.js"
   file "web/workspace.js"
   file "web/workspace.css"
   file "web/comparison.js"
@@ -10,6 +15,7 @@ artifact Workspace {
   file "web/annotations.js"
   file "web/i18n.js"
   file "web/architecture.js"
+  file "web/architecture.css"
   file "web/architecture-model.js"
   file "web/scenario-paths.js"
   file "web/architecture-details.js"
@@ -23,6 +29,7 @@ artifact Workspace {
 }
 artifact Editor {
   technology "JS"
+  file "web/test-levels.js"
   file "web/editor.js"
   file "web/editor.css"
   file "web/editor-canvas.js"
@@ -42,6 +49,8 @@ artifact Api {
   file "tools/comparison.py"
   file "tools/atlas.py"
   file "tools/repo.py"
+  file "tools/catalog.py"
+  file "tools/pipeline.py"
 }
 artifact Storage { technology "SQLite" }
 artifact Origin { technology "Git" }

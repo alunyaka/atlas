@@ -1,10 +1,12 @@
 """Audit Atlas's own example and, optionally, the scope declared by a pull request."""
 
 import argparse
+import ast
 import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 from .atlas import AtlasError, load
@@ -18,6 +20,91 @@ INVENTORY = ROOT / "docs/atlas-inventory.json"
 
 def text(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def unittest_methods(root=ROOT):
+    """Read the demo's test declarations without importing its test suite."""
+    root = Path(root)
+    folder = root / "tests"
+    if root.is_symlink() or folder.is_symlink() or not folder.is_dir():
+        raise ValueError("Нужен каталог tests без символьных ссылок.")
+    classes = {}
+    for path in sorted(folder.glob("test_*.py")):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"{path} — нужен обычный файл тестов без символьных ссылок.")
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        except (ValueError, SyntaxError, RecursionError) as exc:
+            raise ValueError(f"{path} — не удалось разобрать файл тестов.") from exc
+        imports = {}
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    name = alias.name.split(".")[0]
+                    imports[alias.asname or name] = alias.name if alias.asname else name
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                for alias in node.names:
+                    imports[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+            elif isinstance(node, ast.ClassDef):
+                name = f"{path.stem}.{node.name}"
+                if name in classes:
+                    raise ValueError(f"{path} — повторное объявление класса {node.name}.")
+                bases = set()
+                for base in node.bases:
+                    first, dot, rest = ast.unparse(base).partition(".")
+                    bases.add(imports.get(first, f"{path.stem}.{first}") + dot + rest)
+                classes[name] = (bases, node)
+
+    # Several modules derive from test_company.CompanyCase. Resolve these
+    # independently of file order. CI also checks actual unittest discovery.
+    cases = {"unittest.TestCase", "unittest.case.TestCase", "unittest.IsolatedAsyncioTestCase"}
+    while children := {name for name, (bases, _) in classes.items() if bases & cases} - cases:
+        cases.update(children)
+    methods = Counter()
+    for name, (_, node) in classes.items():
+        if name not in cases:
+            continue
+        module, cls = name.rsplit(".", 1)
+        for method in node.body:
+            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name.startswith("test"):
+                key = f"tests/{module}.py::{cls}::{method.name}"
+                methods[key] += 1
+                if methods[key] > 1:
+                    raise ValueError(f"{key} — повторное объявление метода.")
+    if not methods:
+        raise ValueError("В tests/test_*.py не найдено ни одного метода unittest.")
+    return methods
+
+
+def check_test_catalog(model, root=ROOT):
+    """Require one binding per unittest method only in the current self-demo."""
+    try:
+        expected = unittest_methods(root)
+    except (OSError, ValueError) as exc:
+        return [str(exc)]
+    errors = []
+    linked = Counter()
+    for ref, test in model["tests"].items():
+        if test.get("level") not in ("unit", "integration", "e2e"):
+            errors.append(f"{ref} — укажите уровень проверки unit, integration или e2e.")
+        marker = test.get("marker")
+        if not marker:
+            errors.append(f"{ref} — нет маркера с диапазоном строк.")
+            continue
+        path, symbol = marker["path"], marker["symbol"]
+        if test.get("runner") == "unittest":
+            linked[f"{path}::{symbol}"] += 1
+        elif not (test.get("runner") == "playwright" and re.fullmatch(r"tests/browser_\w+\.py", path)
+                  and symbol.isidentifier()):
+            errors.append(f"{ref} — проверьте runner и маркер {path}::{symbol}.")
+    for key in sorted(expected - linked):
+        errors.append(f"{key} — у метода unittest нет привязки в модели.")
+    for key in sorted(linked - expected):
+        if key in expected:
+            errors.append(f"{key} — повторная привязка метода unittest.")
+        else:
+            errors.append(f"{key} — такого метода в наборе unittest нет.")
+    return errors
 
 
 def check_inventory(inventory, model, root=ROOT):
@@ -138,6 +225,7 @@ def main():
         model = load(ROOT / DEMO)
         inventory = json.loads(INVENTORY.read_text(encoding="utf-8"))
         errors = check_inventory(inventory, model) + check_links(model, ROOT) + check_python_markers(model, ROOT)
+        errors.extend(check_test_catalog(model))
         if args.event:
             errors.extend(check_pull_request(json.loads(args.event.read_text(encoding="utf-8")), model))
     except (OSError, ValueError, KeyError, AtlasError, Problem, subprocess.SubprocessError) as exc:
@@ -148,6 +236,9 @@ def main():
     entries = inventory["features"]
     print(inventory["scope"], inventory["revision"])
     print(f'Связаны с требованиями {sum(bool(e.get("requirements")) for e in entries)} из {len(entries)} функций перечня.')
+    counts = Counter(test["runner"] for test in model["tests"].values())
+    print(f'Сверены привязки {counts["unittest"]} методов unittest и {counts["playwright"]} браузерных проверок. '
+          "Тесты не запускались.")
     for entry in entries:
         if args.list or entry.get("gap"):
             result = entry.get("gap") or ", ".join(entry["requirements"])

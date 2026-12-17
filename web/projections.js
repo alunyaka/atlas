@@ -1,6 +1,7 @@
 import { uiText } from './i18n.js'
 import { esc, icon } from './model.js'
 import { runSummary, statusPill, visible } from './trace.js'
+import { testIdentity } from './test-catalog.js'
 
 function append(map, key, value) {
   if (!map.has(key)) map.set(key, [])
@@ -208,14 +209,20 @@ function codeMap(ctx) {
     .filter((item) => item.scenario === current.scenario && item.step !== step) : []
   const others = neighbors.length ? title('workflow', uiText('Другие шаги в этом файле')) +
     branch(neighbors.map((item) => stepButton(ctx, item.step))) : ''
+  const tests = show.tests && current.tests.length
+    ? `<button type="button" class="ap-link" data-tc-scenario-tests data-p-view="tests">
+      ${label('flask-conical', uiText('Тесты сценария') + ' · ' + current.tests.length)}${icon('arrow-up-right', 14)}</button>`
+    : ''
   return columns(title('code-xml', uiText('Реализация')) +
-    `<div class="ap-chain">${location}${fileCard}${code}</div>${others}`,
+    `<div class="ap-chain">${location}${fileCard}${code}</div>${tests}${others}`,
     title('waypoints', uiText('Вызовы')) + callChain(ctx), uiText('К вызовам'))
 }
 
 function testsMap({ route, model, state }) {
   const active = route.tests.find((test) => test.id === state.test?.id)
-  const reported = active && model.source?.report?.results.some((r) => r.test === active.id)
+  const report = model.source?.report
+  const reported = active && report?.revision && report.revision === model.source.revision &&
+    report.results.some((r) => r.test === active.id)
   const suite = route.tests.map((test) => {
     const marker = test.marker
     const name = marker ? `${marker.path} · ${marker.start}–${marker.end}` : test.target
@@ -224,7 +231,7 @@ function testsMap({ route, model, state }) {
     const result = active !== test ? '' : reported ? runSummary(model, test)
       : `<div class="ap-no-run">${label('clock-3', uiText('Нет данных о запуске'))}</div>`
     return `<div class="ap-card ap-suite${active === test ? ' ap-current' : ''}">
-      ${group(test.group, 'layers')}${button}${file}${result}</div>`
+      ${group(test.group, 'layers')}${button}${testIdentity(test)}${file}${result}</div>`
   })
   const checks = route.scenario.checks
   const hits = new Set(checks.filter((c) => active ? c.bound.includes(active) : c.bound.length))
@@ -233,13 +240,21 @@ function testsMap({ route, model, state }) {
     const status = hit ? 'hit' : c.bound.length ? 'other' : 'missing'
     const hint = hit ? active ? uiText('Этот тест') : uiText('Есть тест')
       : c.bound.length ? uiText('Другой тест') : uiText('Без теста')
-    const glyph = hit ? 'link-2' : c.bound.length ? 'split' : 'circle-dashed'
+    const mark = status === 'other'
+      ? c.bound.map((test) => choose('test', test.id,
+        label('split', hint) + `<span>${esc(test.id)}</span>`, 'tc-other-test')).join('')
+      : label(hit ? 'link-2' : 'circle-dashed', hint)
     return `<div class="ap-card ap-check" data-p-check="${esc(c.id)}" data-p-status="${status}">
-        <span class="ap-mark">${label(glyph, hint)}<code>${esc(c.id)}</code></span>
+        <span class="ap-mark">${mark}<code>${esc(c.id)}</code></span>
         <span class="ap-copy">${esc(c.title)}</span></div>`
   })
-  const summary = `<div class="ap-summary">${active ? uiText('Проверки теста') : uiText('Проверки с тестами')}
-    <strong><span>${uiText('По модели')} · </span>${hits.size} ${uiText('из')} ${checks.length}</strong></div>`
+  const covered = checks.filter((c) => c.bound.length).length
+  const scenarioTotal = active && covered > hits.size
+    ? `<div data-tc-scenario-total>${uiText('Сценарий')} <b>${covered} ${uiText('из')} ${checks.length}</b></div>`
+    : ''
+  const summary = `<div class="ap-summary">${active ? uiText('Выбранный тест') : uiText('Проверки с тестами')}
+    <strong><span>${uiText('По модели')} · </span>${hits.size} ${uiText('из')} ${checks.length}</strong>
+    ${scenarioTotal}</div>`
   return columns(title('flask-conical', uiText('Автотесты')) +
     (suite.join('') || gap('tests', uiText('Нет связанных тестов'))) + (active ? '' : summary),
     (active ? summary : title('list', uiText('Ожидаемые результаты'))) + branch(outcomes), uiText('К проверкам'))

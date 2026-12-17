@@ -14,7 +14,9 @@
       "quality-analysis.atlas",
       "route-analysis.atlas",
       "explore-analysis.atlas",
-      "canvas-analysis.atlas"
+      "canvas-analysis.atlas",
+      "catalog-analysis.atlas",
+      "engineering-analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -25,7 +27,9 @@
       "quality-code.atlas",
       "route-code.atlas",
       "explore-code.atlas",
-      "canvas-code.atlas"
+      "canvas-code.atlas",
+      "engineering-code.atlas",
+      "catalog-code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -36,7 +40,9 @@
       "quality-tests.atlas",
       "route-tests.atlas",
       "explore-tests.atlas",
-      "canvas-tests.atlas"
+      "canvas-tests.atlas",
+      "engineering-tests.atlas",
+      "catalog-tests.atlas"
     ]
   }
 }

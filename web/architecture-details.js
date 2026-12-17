@@ -2,6 +2,7 @@ import { uiText } from './i18n.js'
 import { esc, icon } from './model.js'
 import { annotationButton, withAnnotation } from './annotations.js'
 import { markerLink, runSummary, statusPill } from './trace.js'
+import { testIdentity } from './test-catalog.js'
 
 export const layers = {
   scenarios: [uiText('Сценарии'), 'route'],
@@ -42,7 +43,7 @@ function checks(scenario, test) {
 function tests(model, scenario, test) {
   const buttons = scenario.tests.map((t) => testButton(t, test)).join('')
   const source = test
-    ? markerLink(test, model.source.references?.[test.id]) + runSummary(model, test)
+    ? testIdentity(test) + markerLink(test, model.source.references?.[test.id]) + runSummary(model, test)
     : scenario.tests.length === 1
       ? runSummary(model, scenario.tests[0])
       : ''
@@ -100,7 +101,7 @@ export function details(model, index, state, level) {
         .map((r) => link('requirement/' + r.id, r.title))
         .join('')}</section>`)
   }
-  if (test) parts.push(tests(model, scenario, test))
+  if (show.tests && test) parts.push(tests(model, scenario, test))
   if (show.scenarios || test) {
     const steps = route
       .map(({ step: item, path }) => {
@@ -118,6 +119,8 @@ export function details(model, index, state, level) {
             content += `<div class="am-result">${edge.when ? esc(edge.when) + '<br>' : ''}
             ${esc(mod.states[edge.source].title)} ${icon('arrow-right', 12)}
             ${esc(mod.states[edge.target].title)}${selected ? link('scenario/' + scenario.id + '/' + item.id, uiText('К шагу')) : ''}</div>`
+            if (selected && test && show.code)
+              content += `<code class="tc-transition">${esc(item.ref)}</code>`
           }
         }
         if (!path.length) content += `<span class="am-warning">${uiText('Путь не задан')}</span>`

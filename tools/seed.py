@@ -24,48 +24,71 @@ SAMPLE_LINKS = {
     "atlas": {
         "tests/browser_architecture.py": "8c04a751fc9e3d28067c91ec8e4845683409c3e1",
         "tests/browser_canvas.py": "417782302b2abd0b393e51e9b47aa89a5bc8d257",
-        "tests/browser_explore.py": "cb776c8724386d5a7f26c83aefc2195d8f77b7af",
+        "tests/browser_catalog.py": None,
+        "tests/browser_explore.py": None,
         "tests/browser_journeys.py": "9d5029831c1cb23e4ec67ee78beb6a5079efd509",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
+        "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
+        "tests/test_example.py": "0b0ebf6555c2859f4588a2343e74621fa5ea59eb",
+        "tests/test_internal_build.py": "96203ec16526e79ab87f8840c42bb84bdf34276d",
         "tests/test_inventory.py": "feb0b67f593330c51cdfb8fbbeb897067eeeb378",
         "tests/test_javascript_links.py": "9dbbc1bc2b2a3089ae4d0647ba379c12d07129d5",
+        "tests/test_levels.py": None,
+        "tests/test_local_demo.py": "2f684118cb6ffe8e76fad22947c29a7d349f00d2",
+        "tests/test_manifest.py": "29601a75d6e1d35de9c5a2a27639aab8b843f989",
+        "tests/test_markers.py": "63ab6299f6694769a09b8a16e25f3dac1aa9b6da",
+        "tests/test_pipeline.py": "c4bbb8cfbd98e3213d4786845213225c18e076f3",
         "tests/test_placements.py": "65c68d4260aef1ca7cca8635dbda4647101b7265",
+        "tests/test_repo.py": "3039f6e9b90aede4eec53530720a6af26bfa933e",
+        "tests/test_requirements.py": "a2837cb79e993aa0bdf94c698a27ed5d2dae876c",
+        "tests/test_results.py": "3ce3d47ec13d60404f08c6d2be9b3f8a98e00be0",
+        "tests/test_sample_links.py": None,
+        "tests/test_self_demo.py": None,
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
+        "tests/test_test_catalog.py": None,
+        "tests/test_traces.py": "62ef65566e84bd73cf083e78d0dd2f6a2f168bb9",
+        "tests/test_validation.py": "a2acc675eb01bcf5107480dfc42d4c35f2fd3552",
+        "tests/test_web.py": "5f6cba4611b4fc1dd1fe93f86c5f97bf5185b06a",
     },
 }
 
 
-def sample_link(repo, sha, location, name):
+def sample_links(repo, sha, tests, name):
+    """Only offer demo permalinks for exact, pinned blobs. Check each file once."""
     from .links import permalink
     from .repo import RepoError
 
-    path = location["path"]
     if name == "atlas":
-        expected = SAMPLE_LINKS[name].get(path)
-        if not expected:
-            return None
-        origin = "db72df7234d8a53234bc78266ef22ca0ffc3e10c"
-        remote_path = path
+        known = SAMPLE_LINKS[name]
+        origin = "3381380df1c13990337197aed1e3bfd0e1744c39"
+        prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
-        if path != filename:
-            return None
-        remote_path = f"examples/{name}/" + path
+        known = {filename: expected}
+        prefix = f"examples/{name}/"
+    locations = {key: test["marker"] for key, test in tests.items() if test.get("marker")}
+    paths = {loc["path"] for loc in locations.values()} & known.keys()
+    if not paths:
+        return {}
     try:
-        blob = next(repo._tree(sha, path, recursive=False), None)
+        blobs = repo.regular_sources(sha, paths)
     except RepoError:
-        return None
-    if not blob or blob[1][1] != expected.encode("ascii"):
-        return None
-    url = permalink(
-        "https://github.com/alunyaka/atlas",
-        "github",
-        origin,
-        {**location, "path": remote_path},
-    )
-    return {"url": url, "sha": origin, "provider": "github", "sample": True}
+        return {}
+    result = {}
+    for key, loc in locations.items():
+        path = loc["path"]
+        if not known.get(path) or blobs.get(path) != known[path].encode("ascii"):
+            continue
+        url = permalink(
+            "https://github.com/alunyaka/atlas",
+            "github",
+            origin,
+            {**loc, "path": prefix + path},
+        )
+        result[key] = {"url": url, "sha": origin, "provider": "github", "sample": True}
+    return result
 
 
 def sample(state, name, title):
@@ -93,18 +116,30 @@ def sample(state, name, title):
             # Only include the public files used by the self-demo, never a user's
             # repository, build credentials, data directory or Git configuration.
             for path in (
+                "compose.internal.yaml",
                 "tools/admin.py",
                 "tools/atlas.py",
+                "tools/catalog.py",
                 "tools/check_self.py",
                 "tools/company.py",
                 "tools/comparison.py",
+                "tools/layers.py",
                 "tools/links.py",
+                "tools/local_demo.py",
+                "tools/map.py",
+                "tools/pipeline.py",
+                "tools/publish.py",
+                "tools/pytest_atlas.py",
                 "tools/repo.py",
+                "tools/seed.py",
                 "tools/service.py",
+                "tools/web.py",
                 "web/annotations.js",
+                "web/app.js",
                 "web/architecture-details.js",
                 "web/architecture-model.js",
                 "web/architecture-navigation.js",
+                "web/architecture.css",
                 "web/architecture.js",
                 "web/canvas-architecture.css",
                 "web/canvas-architecture.js",
@@ -127,6 +162,11 @@ def sample(state, name, title):
                 "web/projections.css",
                 "web/projections.js",
                 "web/scenario-paths.js",
+                "web/summary.js",
+                "web/test-catalog.css",
+                "web/test-catalog.js",
+                "web/test-levels.js",
+                "web/trace.js",
                 "web/workspace.css",
                 "web/workspace.js",
                 *SAMPLE_LINKS["atlas"],

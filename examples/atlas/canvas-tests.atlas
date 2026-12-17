@@ -1,62 +1,84 @@
 atlas "0.1"
 
 test canvas_architecture for draw_architecture {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_architecture - 230:287"
   covers nodes, links, dependencies
   group "Браузер / Холст / Архитектура"
   annotation "Тест создаёт три компонента в пустой модели и запрещает удаление связанного сервиса. После коммита он сверяет концы обеих связей, подписи и протоколы."
 }
 test canvas_move for move_service {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_layout - 497:562"
   covers layout, geometry, title
   group "Браузер / Холст / Архитектура"
   annotation "Тест проверяет разницу в Git и сравнение моделей, меняет подпись Api отдельным коммитом и заново открывает компонент в редакторе."
 }
 test layout_comparison for move_service {
+  runner "unittest"
+  level integration
   target "tests/test_placements.py::PlacementTests::test_layout_diff - 32:48"
   covers geometry
   group "DSL / Размещение"
 }
 test layout_validation for invalid_placement {
+  runner "unittest"
+  level integration
   target "tests/test_placements.py::PlacementTests::test_placement_validation - 50:62"
   covers range, duplicate, missing
   group "DSL / Размещение"
 }
 test canvas_outcomes for build_flow {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_scenarios - 290:338"
   covers first, branch, retry, extra
   group "Браузер / Холст / Сценарии"
   annotation "Тест сверяет видимость развилки, состав обоих сценариев после коммита и путь через две связи."
 }
 test published_branch for build_flow {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_published_branch - 599:617"
   covers published
   group "Браузер / Холст / Сценарии"
 }
 test canvas_coverage for bind_flow {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_bindings - 381:419"
   covers code, marker, gap
   group "Браузер / Холст / Привязки"
   annotation "Разработчик и тестировщик работают в одной ветке. Два ожидания связаны с тестом. Для третьего, audit, в проекции тестов виден пробел."
 }
 test canvas_qa_rights for qa_canvas {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_permissions - 352:378"
   covers rights, allowed
   group "Браузер / Холст / Роли"
   annotation "Тест проверяет отсутствие команд правки аналитики и кода, запрет запросов к этим слоям и публикацию привязки теста."
 }
 test canvas_api_rights for api_canvas {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_api - 422:437"
   covers source
   group "Браузер / Холст / Роли"
 }
 test canvas_single_change for update_condition {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_condition - 450:494"
   covers undo, redo, preview, diff, references
   group "Браузер / Холст / История"
   annotation "Сверяются текст исходного файла после отмены, состояние формы и холста после повтора, разница перед коммитом и точное содержимое domain.atlas в Git."
 }
 test canvas_concurrent_edit for canvas_conflict {
+  runner "playwright"
+  level e2e
   target "tests/browser_canvas.py::verify_conflict - 565:596"
   covers preserved, draft
   group "Браузер / Холст / История"

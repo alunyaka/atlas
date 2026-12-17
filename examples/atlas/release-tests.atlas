@@ -1,6 +1,8 @@
 atlas "0.1"
 
 test report_by_sha for report_revision {
+  runner "unittest"
+  level integration
   target "tests/test_service.py::ServiceTests::test_run_requires_complete_trace_and_exact_revision - 246:261"
   covers invalid, accepted, fresh, previous
   group "Интеграция / Отчёты CI"

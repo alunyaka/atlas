@@ -423,10 +423,16 @@ function bindTest(writer, files, data, op) {
   const item = writer.locate('test', id)
   if (!op.edit) ensureNew(data.tests, id)
   if (!op.covers.length) throw Error(uiText('Выберите хотя бы одно ожидание.'))
-  const covers = list(op.covers)
+  // Editing metadata must not reorder checks originally declared in the DSL.
+  const chosen = new Set(op.covers)
+  const kept = (data.tests[id]?.covers || []).filter((key) => chosen.delete(key))
+  const covers = list([...kept, ...chosen])
+  const level = op.level ? 'level ' + identifier(op.level) + '\n  ' : ''
   if (!item) return writer.append('tests',
-    `test ${id} for ${scenario} {\n  target ${quote(op.target)}\n  covers ${covers}\n}`)
+    `test ${id} for ${scenario} {\n  ${level}target ${quote(op.target)}\n  covers ${covers}\n}`)
   editTokens(files, item, (t, set, clause) => {
+    const cursor = t[5].raw === 'runner' ? 7 : 5
+    clause(cursor, 'level', op.level, 'id')
     const target = t.findIndex((v) => v.raw === 'target') + 1
     set(t[target], op.target)
     clause(target + 1, 'covers', covers, 'list')

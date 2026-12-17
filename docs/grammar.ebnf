@@ -45,7 +45,8 @@ implementation = "implement", reference, "{",
                  [ "at", ID ], { "call", ID, STRING }, [ group ], [ annotation ],
                  "}" ;
 test           = "test", ID, "for", ID, "{",
-                 [ "runner", STRING ], "target", STRING, "covers", ids, [ group ], [ annotation ],
+                 [ "runner", STRING ], [ "level", ("unit" | "integration" | "e2e") ],
+                 "target", STRING, "covers", ids, [ group ], [ annotation ],
                  "}" ;
 
 ids            = ID, { ",", ID } ;

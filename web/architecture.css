@@ -1182,3 +1182,26 @@
   right: 0;
   top: -6px;
 }
+
+/* Keep the columns of a test route legible as unrelated services are added. */
+@media (min-width: 761px) {
+  .am-tracing .am-children:has(> .am-component:nth-of-type(5)) {
+    --off-route-gap: 11px;
+    gap: 42px;
+  }
+  .am-tracing .am-children:has(> .am-component:nth-of-type(5)) > .am-component:not(:has(.am-items, .am-tables)) {
+    min-height: 42px;
+    padding-block: 6px;
+  }
+  .am-tracing .am-children:has(> .am-component:nth-of-type(5)) > .am-component + .am-component:not(:has(.am-items, .am-tables)) {
+    margin-block-start: calc(var(--off-route-gap) - 42px);
+  }
+  .am-tracing .am-children:has(> .am-component:nth-of-type(5)) > .am-component:not(:has(.am-items, .am-tables)) .am-badges {
+    display: none;
+  }
+  @container (max-width:570px) {
+    .am-tracing .am-children:has(> .am-component:nth-of-type(5)) > .am-component:not(:has(.am-items, .am-tables)) .am-title svg {
+      display: none;
+    }
+  }
+}

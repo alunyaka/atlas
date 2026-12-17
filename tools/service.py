@@ -222,25 +222,22 @@ class Project:
         sha = self.repo.resolve(revision)[rid] if self.spec else revision
         web = config["web"]
         links = {}
-        from .seed import SAMPLE_LINKS, sample_link
+        from .seed import SAMPLE_LINKS, sample_links
 
         sample = next((name for name in SAMPLE_LINKS
                        if config.get("remote") == str(self.state.home / "samples" / (name + ".git"))), None)
-        for tid, t in model["tests"].items():
-            if not (loc := t.get("marker")):
-                continue
-            if web:
+        if sample and not web:
+            repo = self.repo.repos[rid] if self.spec else self.repo
+            return sample_links(repo, sha, model["tests"], sample)
+        if web:
+            for tid, t in model["tests"].items():
+                if not (loc := t.get("marker")):
+                    continue
                 links[tid] = {
                     "url": permalink(web, config["provider"], sha, loc),
                     "provider": config["provider"],
                     "sha": sha,
                 }
-            elif sample:
-                # Seeded bare repositories have no web UI. Only point to the public
-                # example if its file is byte-identical to the pinned source.
-                repo = self.repo.repos[rid] if self.spec else self.repo
-                if link := sample_link(repo, sha, loc, sample):
-                    links[tid] = link
         return links
 
     def source_paths(self, model, revision, fingerprints=None):

@@ -2,6 +2,7 @@ import { uiText, languageControl } from './i18n.js'
 import { mountComparison } from './comparison.js'
 import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { overviewLink, summaryView } from './summary.js'
+import { renderTestCatalog } from './test-catalog.js'
 import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
 import { mountGraph } from './graph.js'
 import { mountEditor } from './editor.js'
@@ -17,6 +18,8 @@ const main = $('main'),
   modal = $('#modal')
 const narrow = matchMedia('(max-width: 930px)')
 const expanded = new Set(['modules'])
+const catalog = { view: 'groups', level: 'all' }
+let catalogDestination
 let mapSelection
 let model, source, release, toastTimer
 const hash = () => location.hash.split('?')[0] || '#/'
@@ -76,7 +79,11 @@ function highlightRoute(selection) {
   mapSelection = selection
   for (const el of side.querySelectorAll('[data-map-entry]')) {
     const active = selection?.[el.dataset.mapEntry] === el.dataset.id
-    if (active) el.setAttribute('aria-current', 'true')
+    if (active) {
+      el.setAttribute('aria-current', 'true')
+      for (let folder = el.closest('.tc-folder'); folder; folder = folder.parentElement.closest('.tc-folder'))
+        folder.open = true
+    }
     else el.removeAttribute('aria-current')
   }
 }
@@ -91,7 +98,14 @@ function navigation() {
   if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + uiText('Связи модулей'))
   if (!q && source.user) html += link('compare', icon('split', 18) + uiText('Сравнить версии'))
   for (const [key, [title, symbol, section]] of Object.entries(groups)) {
-    const entries = model[key].filter(
+    if (key === 'tests' && source.access.tests === 'none') continue
+    const catalogView = key === 'tests' && renderTestCatalog(model.tests, {
+      ...catalog, query: q, link,
+      active: mapSelection?.test || (active.startsWith('test/') ? active.slice(5) : null),
+      mapped: (test) => hasArchitecture() && model.data.scenarios[test.scenario].steps.some((s) => s.edge.path),
+    })
+    if (key === 'tests' && !catalogView) continue
+    const entries = catalogView ? model.tests : model[key].filter(
       (m) =>
         !q ||
         has(
@@ -99,17 +113,22 @@ function navigation() {
           ...(m.group || []),
           m.title || '',
           m.text || '',
-          m.target || '',
-          m.scenario || '',
           m.given || '',
           ...Object.values(m.expects || {}),
         ),
     )
     if (!entries.length) continue
     const open = q || expanded.has(key)
+    const total = q && catalogView
+      ? `${catalogView.count} ${uiText('из')} ${entries.length}`
+      : entries.length
     html += `<button class="group" data-group="${key}" aria-expanded="${!!open}" ${q ? 'disabled' : ''}>
-      ${icon(symbol, 18)}${title}<span>${entries.length}</span>${!q ? icon('chevron-right', 15) : ''}
-    </button><div class="subnav" ${open ? '' : 'hidden'}>`
+      ${icon(symbol, 18)}${title}<span>${total}</span>${!q ? icon('chevron-right', 15) : ''}
+    </button><div class="subnav${catalogView ? ' tc-subnav' : ''}" ${open ? '' : 'hidden'}>`
+    if (catalogView) {
+      html += catalogView.html + '</div>'
+      continue
+    }
     function branches(items, depth = 0) {
       const folders = new Map()
       let leaves = ''
@@ -127,17 +146,12 @@ function navigation() {
         const body =
           key === 'modules'
             ? `${tile(entry.id, 16)}<span>${esc(entry.title)}</span>`
-            : key === 'tests'
-              ? `${icon('flask-conical', 15)}<span>${entry.id}</span>`
-              : `<i class="case-dot"></i><span>${esc(entry.title)}${missing ? '<small class="nav-risk">' + missing + ` ${uiText('без теста')}</small>` : ''}</span>`
+            : `<i class="case-dot"></i><span>${esc(entry.title)}${missing ? '<small class="nav-risk">' + missing + ` ${uiText('без теста')}</small>` : ''}</span>`
         let dest = key === 'handlers' ? 'module/' + entry.id.replace('.', '/') : section + '/' + entry.id
-        if (hasArchitecture() && (key === 'tests' || key === 'scenarios')) {
-          const scenario = key === 'tests' ? model.data.scenarios[entry.scenario] : entry
-          if (scenario.steps.some((s) => s.edge.path)) {
-            dest = 'architecture?' + section + '=' + entry.id + '&amp;zoom=3'
-            leaves += link(dest, body, key, `data-map-entry="${section}" data-id="${esc(entry.id)}"`)
-            continue
-          }
+        if (hasArchitecture() && key === 'scenarios' && entry.steps.some((s) => s.edge.path)) {
+          dest = 'architecture?' + section + '=' + entry.id + '&amp;zoom=3'
+          leaves += link(dest, body, key, `data-map-entry="${section}" data-id="${esc(entry.id)}"`)
+          continue
         }
         leaves += link(dest, body, key)
       }
@@ -196,11 +210,16 @@ function render() {
     expanded.clear()
     expanded.add('modules')
   }
-  $('#query').value = ''
+  // A test link may open a new route (summary → map) or be handled on the
+  // current map. Preserve the same search and selection in either case.
+  const fromCatalog = catalogDestination === location.hash
+  catalogDestination = null
+  if (!fromCatalog) $('#query').value = ''
   navigation()
-  $('nav [aria-current]')?.scrollIntoView({ block: 'nearest' })
+  if (!fromCatalog) $('nav [aria-current]')?.scrollIntoView({ block: 'nearest' })
   main.className = ''
-  const picked = group && model[group].find((item) => item.id === id)
+  const picked = group && (group !== 'tests' || source.access.tests !== 'none') &&
+    model[group].find((item) => item.id === id)
   const available =
     [...model.links.keys()].every((k) =>
       [
@@ -286,6 +305,7 @@ function render() {
     main.innerHTML = `<div class="page"><h1>${title}</h1><a class="tag-link" href="#/">${uiText('Карта продукта')}</a></div>`
   }
   main.scrollTop = 0
+  if (fromCatalog) $('nav [data-tc-test][aria-current]')?.scrollIntoView({ block: 'nearest' })
   if (type === 'runs') $('#runs')?.scrollIntoView()
   if (type === 'module' && sub) document.getElementById('edge-' + sub)?.scrollIntoView({ block: 'center' })
   if (type === 'scenario' && sub === 'check' && check) {
@@ -387,10 +407,23 @@ function events() {
     const el = e.target.closest('button,a')
     if (!el) return
     const { action, group, wire, via } = el.dataset
+    if (el.dataset.tcView || el.dataset.tcLevel) {
+      const { tcView, tcLevel } = el.dataset
+      if (tcView) catalog.view = tcView
+      if (tcLevel) catalog.level = tcLevel
+      navigation()
+      $(tcView ? '[data-tc-view][aria-pressed=true]' : '[data-tc-level][aria-pressed=true]')?.focus()
+      return
+    }
+    if (el.dataset.tcTest) {
+      expanded.add('tests')
+      if (!e.defaultPrevented && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && location.hash !== el.hash)
+        catalogDestination = el.hash
+    }
     if (el.tagName === 'A' && (el.hash === hash() || el.dataset.mapEntry)) {
       modal.close()
       menu(false)
-      if ($('#query').value) {
+      if ($('#query').value && !el.dataset.tcTest) {
         $('#query').value = ''
         navigation()
       }
@@ -403,7 +436,7 @@ function events() {
       el.nextElementSibling.hidden = wasOpen
       const current = $('[data-group=' + group + ']')
       current.focus({ preventScroll: true })
-      if (expanded.has(group)) current.scrollIntoView({ block: 'nearest' })
+      if (expanded.has(group)) current.scrollIntoView({ block: group === 'tests' ? 'start' : 'nearest' })
     }
     if (wire) show(wireView(model, wire))
     if (via) reveal(via)

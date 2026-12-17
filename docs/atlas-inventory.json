@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес.",
   "features": [
     {
       "id": "session",
@@ -42,7 +42,7 @@
       "id": "project_layout",
       "title": "Загрузить, проверить и сохранить источники и пути трёх слоёв проекта (GET /api/paths, POST /api/check-project, POST /api/save-project)",
       "sources": ["web/settings.js::settings", "web/pipeline.js::sourceForm", "tools/company.py::App.api", "tools/catalog.py::prepare"],
-      "gap": "Нет правила выбора Git или API для каждого слоя, проверки путей до сохранения и изменения существующей конфигурации."
+      "requirements": ["project_connections"]
     },
     {
       "id": "register_project",
@@ -60,13 +60,13 @@
       "id": "layer_publish",
       "title": "Получить скрипт и отправить файлы слоя из пайплайна (GET /api/publisher, tools.publish, POST /api/publish)",
       "sources": ["web/pipeline.js::publications", "tools/company.py::App.api", "tools/publish.py::main", "tools/pipeline.py::publish"],
-      "gap": "Нет сценария приёма полного набора .atlas, отклонения несовместимой публикации и сохранения предыдущей версии."
+      "requirements": ["validated_layer_upload"]
     },
     {
       "id": "layer_snapshot",
       "title": "Проверить готовность слоёв и открыть совместный снимок Git и API (GET /api/layer-status, GET /api/workspace)",
       "sources": ["web/pipeline.js::publications", "tools/service.py::Project._action", "tools/pipeline.py::inspect", "tools/layers.py::LayerRepo.read_layers"],
-      "gap": "Не описаны ожидание первой публикации, объединение ревизий источников и запрет ручных правок API-слоя."
+      "requirements": ["layer_composition"]
     },
     {
       "id": "qa_worktree",
@@ -78,7 +78,7 @@
       "id": "distributed_branches",
       "title": "Работать с веткой проекта из нескольких Git-репозиториев",
       "sources": ["tools/layers.py::LayerRepo.create", "tools/layers.py::LayerRepo.commit", "tools/service.py::Project._action"],
-      "gap": "Сценарий QA использует один репозиторий. Нет правила раздельной отправки изменений разных репозиториев."
+      "requirements": ["separate_layer_writes", "git_working_branch"]
     },
     {
       "id": "edit_model",
@@ -150,7 +150,7 @@
       "id": "compare_versions",
       "title": "Сравнить две выбранные версии проекта с учётом доступных слоёв (GET /api/compare)",
       "sources": ["web/comparison.js::mountComparison", "web/comparison-model.js::projectChanges", "tools/comparison.py::comparison", "tools/comparison.py::read_side"],
-      "requirements": ["compare_versions"]
+      "requirements": ["compare_versions", "snapshot_sources"]
     },
     {
       "id": "search",
@@ -210,7 +210,7 @@
       "id": "repository_links",
       "title": "Скопировать маркер теста и перейти к строкам в GitHub или GitLab",
       "sources": ["web/trace.js::markerLink", "web/app.js::copy", "tools/links.py::permalink", "tools/service.py::Project.references"],
-      "gap": "Не описаны выбор репозитория и SHA нужного слоя, формат ссылки и поведение без адреса репозитория."
+      "requirements": ["portable_test_markers", "sample_permalink"]
     },
     {
       "id": "quality_summary",
@@ -234,37 +234,37 @@
       "id": "pytest_report",
       "title": "Собрать отчёт по шагам и ожиданиям через дополнительный плагин pytest (tools.pytest_atlas)",
       "sources": ["tools/pytest_atlas.py::Trace.step", "tools/pytest_atlas.py::Trace.check", "tools/pytest_atlas.py::Run.pytest_sessionfinish"],
-      "gap": "Приём отчёта описан отдельно. Не задано поведение сборщика при пропуске шага, падении или незавершённой проверке."
+      "requirements": ["pytest_report"]
     },
     {
       "id": "validate_model",
       "title": "Загрузить проект и проверить DSL, связи и последовательность шагов из командной строки (tools.atlas)",
       "sources": ["tools/atlas.py::main", "tools/atlas.py::load", "tools/atlas.py::validate", "tools/atlas.py::check_scenario"],
-      "gap": "Проверка черновика охватывает одну ошибку. Не описан самостоятельный запуск CLI для файла или каталога и диагностика структуры проекта."
+      "requirements": ["dsl_project", "dsl_manifest", "dsl_event_flow", "dsl_architecture", "dsl_layout", "dsl_notes", "dsl_test_level", "requirement_references", "repository_code_links"]
     },
     {
       "id": "model_integrity",
       "title": "Сверить перечень с требованиями, проверить ID в PR и статические ссылки на код и тесты (tools.check_self, tools.atlas --check-links)",
       "sources": ["tools/check_self.py", "tools/links.py::check_links", "tools/atlas.py::main"],
-      "requirements": ["model_integrity"]
+      "requirements": ["model_integrity", "self_review_scope", "self_binding_sources", "self_demo_contract"]
     },
     {
       "id": "export_map",
       "title": "Построить документ Markdown со схемами Mermaid по модели (tools.map)",
       "sources": ["tools/map.py::main", "tools/map.py::render"],
-      "gap": "Нет требования к содержимому выгрузки, порядку шагов и отображению покрытия."
+      "requirements": ["sample_maps"]
     },
     {
       "id": "local_viewer",
       "title": "Открыть локальную карту только для чтения (tools.web, GET /api/session, GET /api/model, GET /api/source)",
       "sources": ["tools/web.py::main", "tools/web.py::Handler.do_GET", "tools/web.py::Handler.do_POST", "web/workspace.js::start"],
-      "gap": "Отсутствует сценарий просмотра локальных файлов без авторизации и отклонения записи."
+      "requirements": ["local_preview"]
     },
     {
       "id": "demo",
       "title": "Установить, дополнить и проверить демонстрационные проекты (tools.seed, tools.local_demo)",
       "sources": ["tools/seed.py::sample", "tools/seed.py::main", "tools/local_demo.py::run", "tools/local_demo.py::verify"],
-      "gap": "Не описаны начальная установка и добавление недостающих демопроектов с сохранением пользовательских веток."
+      "requirements": ["demo_setup"]
     },
     {
       "id": "audit",
@@ -283,6 +283,48 @@
       "title": "Проверить готовность сервера и доступность SQLite (GET или HEAD /healthz)",
       "sources": ["tools/company.py::App.__call__"],
       "gap": "Не определены границы проверки готовности. Доступность Git проверяется отдельно."
+    },
+    {
+      "id": "private_sources",
+      "title": "Собрать Atlas с внутренними источниками",
+      "sources": ["compose.internal.yaml", "Dockerfile"],
+      "requirements": ["private_sources"]
+    },
+    {
+      "id": "api_request_rules",
+      "title": "Проверять запросы и полномочия отправителя",
+      "sources": ["tools/company.py::App.api"],
+      "requirements": ["api_request_rules"]
+    },
+    {
+      "id": "developer_test_inventory",
+      "title": "Полнота каталога тестов Atlas",
+      "sources": ["tools/check_self.py::check_test_catalog", "tools/check_self.py::unittest_methods"],
+      "requirements": ["developer_test_inventory"]
+    },
+    {
+      "id": "git_repository_boundaries",
+      "title": "Проверять подключение к Git и содержимое снимка",
+      "sources": ["tools/repo.py::Repo.regular_sources", "tools/repo.py::Repo.source"],
+      "requirements": ["git_repository_boundaries"]
+    },
+    {
+      "id": "sample_models",
+      "title": "Проверить примеры из инструкции и проекта поддержки",
+      "sources": ["tools/atlas.py::load"],
+      "requirements": ["sample_models"]
+    },
+    {
+      "id": "test_catalog",
+      "title": "Найти проверку по модулю, классу и методу",
+      "sources": ["web/test-catalog.js", "web/app.js::navigation", "web/summary.js::summaryView", "web/projections.js::renderProjection"],
+      "requirements": ["test_catalog"]
+    },
+    {
+      "id": "test_levels",
+      "title": "Указать уровень проверки в слое тестов",
+      "sources": ["web/test-levels.js::levelSelect", "web/editor.js::buildFields", "web/canvas-source.js::bindTest", "tools/atlas.py::Parser.test"],
+      "requirements": ["test_levels"]
     }
   ]
 }

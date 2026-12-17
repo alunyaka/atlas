@@ -316,3 +316,27 @@
   color: #a63435;
 }
 .ec-condition-change ins { color: #046749; }
+
+.editor .ec-count {
+  margin-right: auto;
+  align-self: center;
+  color: var(--secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.editor .ed-expects {
+  display: grid;
+  gap: 5px 9px;
+  grid-template-columns: fit-content(33%) minmax(0, 1fr);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.editor .ed-expects dt { color: var(--blue); }
+.editor .ed-expects dd { margin: 0; }
+@media (max-width: 480px) {
+  .editor .ec-count { font-size: 11px; }
+}

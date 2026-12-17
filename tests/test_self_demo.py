@@ -1,9 +1,11 @@
 """Контракт примера «Сам Atlas» с исходниками и двумя версиями демо."""
 
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from tools.atlas import load
+from tools.check_self import check_test_catalog
 from tools.links import check_links, check_python_markers
 from tools.service import compare, parse_files
 
@@ -30,7 +32,13 @@ class SelfDemoTests(unittest.TestCase):
         for module, data in self.model["modules"].items():
             for name, edge in data["transitions"].items():
                 with self.subTest(module=module, transition=name):
-                    code = self.model["implements"][f"{module}.{name}"]
+                    ref = f"{module}.{name}"
+                    if ref == "BuildFiles.inspect":
+                        self.assertNotIn(ref, self.model["implements"])
+                        self.assertIn("compose.internal.yaml", artifacts["BuildConfig"]["files"])
+                        self.assertEqual(edge["path"], ["checkBuild"])
+                        continue
+                    code = self.model["implements"][ref]
                     self.assertIn(code["source"], artifacts[code["at"]]["files"])
                     self.assertTrue(edge["path"])
                     self.assertTrue(code["calls"])
@@ -83,3 +91,24 @@ class SelfDemoTests(unittest.TestCase):
             },
             added,
         )
+
+    def test_unittest_discovery_matches_catalog(self):
+        """Use unittest's own loader as a second source, without running a nested suite."""
+        loader = unittest.TestLoader()
+        suite = loader.discover(str(ROOT / "tests"), pattern="test_*.py")
+        self.assertEqual(loader.errors, [])
+
+        def methods(group):
+            for test in group:
+                if isinstance(test, unittest.TestSuite):
+                    yield from methods(test)
+                else:
+                    module, cls, method = test.id().rsplit(".", 2)
+                    yield f"tests/{module}.py::{cls}::{method}"
+
+        linked = Counter(
+            test["marker"]["path"] + "::" + test["marker"]["symbol"]
+            for test in self.model["tests"].values() if test.get("runner") == "unittest"
+        )
+        self.assertEqual(Counter(methods(suite)), linked)
+        self.assertEqual(check_test_catalog(self.model, ROOT), [])

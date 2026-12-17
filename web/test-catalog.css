@@ -1,0 +1,309 @@
+/* The test catalog occupies the existing sidebar. Long IDs stay available in
+   titles and accessible names without widening the sidebar or the map. */
+.tc-subnav {
+  padding-left: 0;
+}
+.tc-subnav::before {
+  display: none;
+}
+.group[data-group=tests]:disabled > span {
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+.tc-method {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+  overflow-wrap: anywhere;
+}
+.tc-catalog {
+  min-width: 0;
+  padding: 1px 2px 6px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.tc-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  background: #f0f3f9;
+  border-radius: 8px;
+}
+.tc-modes button {
+  padding: 6px 2px;
+  font-weight: 570;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+.tc-modes button:hover {
+  color: var(--blue);
+}
+.tc-modes [aria-pressed=true] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 3px #2640671a;
+}
+.tc-levels {
+  display: grid;
+  gap: 1px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.tc-levels button,
+.tc-folder summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 29px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  line-height: 1.4;
+  text-align: left;
+}
+.tc-levels b,
+.tc-folder small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+  color: #64728a;
+}
+.tc-levels button:hover,
+.tc-folder summary:hover {
+  background: var(--hover);
+}
+.tc-levels button[aria-pressed=true],
+.tc-levels button[aria-pressed=true] b {
+  color: #1b59d2;
+  background: var(--soft);
+  font-weight: 610;
+}
+.tc-folder summary {
+  padding-left: 2px;
+  user-select: none;
+  list-style: none;
+  font-weight: 550;
+}
+.tc-folder summary::-webkit-details-marker {
+  display: none;
+}
+.tc-folder summary span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tc-folder[open] > summary {
+  color: var(--ink);
+}
+.tc-folder[open] > summary .icon {
+  transform: rotate(90deg);
+}
+.tc-folder .tc-folder {
+  margin-left: 8px;
+  border-left: 1px solid var(--line);
+  padding-left: 4px;
+}
+.tc-tree .nav-link.tests {
+  margin: 0;
+  padding: 6px;
+  min-height: 31px;
+  font-size: 12px;
+  line-height: 1.45;
+  gap: 5px;
+}
+.tc-folder .nav-link.tests {
+  padding-left: 16px;
+}
+.tc-tree .nav-link > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.tc-tree .tests[aria-current] svg {
+  color: currentColor;
+}
+.tc-tree p {
+  padding: 10px 6px;
+}
+.tc-identity {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.tc-identity > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  font-size: 11.5px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.tc-badge {
+  display: inline-flex;
+  color: #13706c;
+  background: #e8f7f5;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-weight: 550;
+}
+.tc-badge[data-tc-badge=unknown] {
+  color: var(--secondary);
+  background: #edf1f7;
+}
+.tc-identity [data-tc-symbol],
+.am-inspector .tc-transition {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 100%;
+  color: var(--ink);
+  font: 12px/1.45 ui-monospace, 'Liberation Mono', monospace;
+}
+.am-inspector .tc-transition {
+  display: block;
+  color: var(--am-dev);
+  margin: 5px 0 0 30px;
+}
+.am-inspector .am-result a {
+  display: flex;
+  width: fit-content;
+  margin-top: 3px;
+}
+.am-scenarios li > .am-warning {
+  display: block;
+  margin: 4px 0 0 30px;
+}
+.ap-code [data-tc-scenario-tests] {
+  margin-top: 14px;
+  color: var(--ap-teal);
+}
+.ap-summary [data-tc-scenario-total] {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.tc-other-test {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  color: var(--ap-teal);
+}
+.tc-other-test > span:last-child {
+  font-weight: 510;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tc-other-test:hover {
+  color: var(--blue);
+}
+.panel.source .tc-identity {
+  margin: 9px 0;
+}
+.tc-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1.75fr);
+  margin-top: 15px;
+  padding: 18px 0;
+  gap: 0;
+}
+.tc-summary > div {
+  padding-inline: 20px;
+}
+.tc-summary > div + div {
+  border-left: 1px solid var(--line);
+}
+.tc-summary h3,
+.tc-summary li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.tc-summary h3 {
+  margin-bottom: 8px;
+}
+.tc-summary h3 .icon {
+  color: #13706c;
+}
+.tc-summary p,
+.tc-summary li {
+  color: var(--secondary);
+  line-height: 1.5;
+  font-size: 12px;
+}
+.tc-summary ul {
+  display: grid;
+  list-style: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px 20px;
+  padding: 0;
+  margin: 0;
+}
+.tc-summary div:last-child ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tc-summary li {
+  overflow-wrap: anywhere;
+}
+.tc-summary b {
+  margin-left: auto;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 630;
+  font-variant-numeric: tabular-nums;
+}
+.tc-summary h3 b {
+  font-size: 17px;
+  line-height: 1;
+}
+@media (max-width: 1140px) {
+  .tc-summary > div {
+    padding-inline: 13px;
+  }
+  .tc-summary ul {
+    column-gap: 10px;
+  }
+}
+@media (max-width: 850px) {
+  .tc-summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    row-gap: 16px;
+  }
+  .tc-summary > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .tc-summary > div:nth-child(2) {
+    border-left: 0;
+  }
+}
+@media (max-width: 645px) {
+  .tc-summary {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 15px;
+    row-gap: 12px;
+  }
+  .tc-summary > div {
+    padding: 0;
+  }
+  .tc-summary > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .tc-summary div:last-child ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

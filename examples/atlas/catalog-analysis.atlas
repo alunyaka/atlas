@@ -1,0 +1,109 @@
+atlas "0.1"
+
+input InspectTestCounts "Сверить состав тестов"
+input GroupByFile "Открыть дерево по файлам"
+input FilterTestLevel "Выбрать уровень проверки"
+input FindTestMethod "Найти тест по имени метода"
+input InspectTestLink "Проследить связь теста с кодом и ожиданием"
+input FollowTestLink "Открыть ссылку на тест"
+
+module TestCatalog "Каталог автотестов" {
+  initial Project "Проект открыт"
+  state Counts "Видны наборы и уровни проверок"
+  state Files "Тесты сгруппированы по файлам"
+  state Filtered "Выбран уровень"
+  state Found "Метод найден"
+  state Selected "Выбран тест на карте"
+  final Source "Открыт исходник теста"
+  final Restricted "Слой тестов скрыт"
+
+  transition summary Project -> Counts on InspectTestCounts when "Участник может читать тесты" path visit
+  transition files Counts -> Files on GroupByFile path visit
+  transition filter Files -> Filtered on FilterTestLevel path visit
+  transition search Filtered -> Found on FindTestMethod path visit
+  transition select Found -> Selected on InspectTestLink path visit
+  transition read Selected -> Source on ReadCode when "В выбранной версии доступен файл теста" path visit, openSource, loadSource
+  transition restricted Project -> Restricted on FollowTestLink when "Участник не может читать тесты" path visit
+}
+
+requirement test_catalog "Найти проверку по модулю, классу и методу" {
+  priority high
+  text "Разработчик находит один и тот же тест в группах и дереве файлов, отбирает проверки по уровню и открывает связанные переход, ожидаемый результат и исходник. Сводка показывает состав тестов отдельно по инструментам запуска и по уровням. Скрытый слой не участвует в поиске и подсчётах."
+  transitions TestCatalog.summary, TestCatalog.files, TestCatalog.filter, TestCatalog.search, TestCatalog.select, TestCatalog.read, TestCatalog.restricted
+  scenarios find_developer_test, guest_catalog
+  group "Карта / Автотесты"
+  annotation "Несколько тестов могут проверять одно ожидание. Уровень характеризует объём проверки. Для подтверждения выполнения нужен отчёт для выбранной версии."
+}
+
+scenario find_developer_test "От метода теста до сравнения раскладки" {
+  priority high
+  given "Разработчик ищет интеграционную проверку сравнения координат компонента в «Самом Atlas»."
+  use catalog: TestCatalog
+  step totals: catalog.summary
+  step files: catalog.files
+  step filter: catalog.filter
+  step method: catalog.search
+  step map: catalog.select
+  step source: catalog.read
+  expect counts "Сводка показывает число тестов по инструментам запуска отдельно от числа проверок каждого уровня."
+  expect identity "В группах и дереве файлов доступна одна и та же привязка теста."
+  expect filter "Фильтр интеграционных проверок оставляет метод выбранного уровня."
+  expect method "Поиск по имени метода находит тест внутри его файла и класса."
+  expect rule "От обработчика Canvas.geometry можно перейти к тестам сценария move_service. У выбранного теста отмечено ожидание geometry, а layout проверяет другой тест."
+  expect source "В исходнике выбранной версии выделены строки найденного метода."
+  group "Карта / Каталог тестов"
+}
+
+scenario guest_catalog "Ссылка на тест для гостя" {
+  priority critical
+  given "Гость с доступом только к аналитике пытается найти тест и открыть прямую ссылку на него."
+  use access: Access
+  use catalog: TestCatalog
+  step permissions: access.guest
+  step link: catalog.restricted
+  expect navigation "У гостя нет каталога тестов и результатов поиска по методу теста."
+  expect totals "Сводка не показывает гостю число скрытых тестов по наборам или уровням."
+  expect link "Прямая ссылка не раскрывает гостю карточку теста и маркер исходника."
+  group "Карта / Видимость слоёв"
+}
+
+input InspectTestLevel "Проверить уровень старой привязки"
+input EditLevelForm "Указать уровень в форме"
+input EditLevelCanvas "Изменить уровень на холсте"
+
+module TestLevel "Уровень автотеста" {
+  initial Project "Открыт проект с тестами"
+  state Unspecified "Уровень не указан"
+  state Classified "Уровень указан в форме"
+  final Updated "Уровень изменён на холсте"
+
+  transition legacy Project -> Unspecified on InspectTestLevel when "В тесте отсутствует level" path visit
+  transition form Unspecified -> Classified on EditLevelForm when "Разрешена запись в слой тестов" path edit, validate
+  transition canvas Classified -> Updated on EditLevelCanvas when "Разрешена запись в слой тестов" path edit, validate
+}
+
+requirement test_levels "Указать уровень проверки в слое тестов" {
+  priority high
+  text "Участник с правом записи в слой тестов указывает модульную, интеграционную или сквозную проверку в форме либо на холсте. Для прежних привязок без явного уровня Atlas показывает, что уровень не указан. Изменение уровня сохраняет способ запуска, маркер и проверяемые ожидания."
+  transitions TestLevel.legacy, TestLevel.form, TestLevel.canvas, Branch.save
+  scenarios assign_test_level
+  group "Редактор / Автотесты"
+}
+
+scenario assign_test_level "Классификация существующего теста" {
+  priority high
+  given "Тестировщик может менять только слой тестов. В магазине два теста без уровня. У одного указана цель запуска, у другого есть маркер со строками."
+  use branch: Branch
+  use level: TestLevel
+  step inspect: level.legacy
+  step create: branch.create
+  step form: level.form
+  step canvas: level.canvas
+  step save: branch.save
+  expect legacy "Оба теста видны в фильтре без уровня. В редакторе для них нет заранее выбранной классификации."
+  expect form "Модульный уровень, выбранный в форме для первого теста, виден на холсте."
+  expect canvas "После правки на холсте и коммита у первого теста сохранён интеграционный уровень, у второго сквозной."
+  expect scope "Коммит меняет только уровни тестов в файле слоя тестов. Маркер, способ запуска и порядок ожиданий сохранены."
+  expect run "Указание уровня не создаёт отчёт о запуске."
+  group "Редактор / Каталог тестов"
+}

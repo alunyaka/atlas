@@ -429,7 +429,9 @@ def run(browser, work, widths, screenshots):
             with session(browser, width, screenshots, "storefront") as (page, shot):
                 verify_gap(page, shop, shot)
             project = copytree(ROOT / "examples/atlas", work / f"large-{width}")
-            append_services(project, 1, 99)
+            present = sum(c.get("parent") == "Server" and c["kind"] == "service"
+                          for c in load(project)["components"].values())
+            append_services(project, present, 99)
             with local_server(project) as large, session(browser, width, screenshots, "large") as (page, shot):
                 verify_large(page, large, shot, project)
             print("OK", width, flush=True)

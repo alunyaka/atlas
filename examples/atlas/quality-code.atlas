@@ -4,6 +4,11 @@ artifact Validator {
   technology "Python"
   file "tools/check_self.py"
   file "tools/links.py"
+  file "tools/atlas.py"
+  file "tools/local_demo.py"
+  file "tools/map.py"
+  file "tools/pytest_atlas.py"
+  file "tools/seed.py"
 }
 
 implement Integrity.missing {

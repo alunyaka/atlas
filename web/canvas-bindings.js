@@ -1,3 +1,4 @@
+import { levelLabels, levelSelect } from './test-levels.js'
 import { uiText } from './i18n.js'
 import { esc, icon } from './model.js'
 
@@ -44,22 +45,26 @@ function implementationDialog(ctx, ref, binding) {
 
 function testDialog(ctx, scenario, test) {
   const marker = test?.marker
+  const legacy = test && !marker
   const lines = 'inputmode="numeric" required pattern="[1-9][0-9]{0,8}"'
   const body = `<div class="ec-fields">
     ${input('id', uiText('ID теста'), test?.id, test ? 'readonly' : 'required pattern="[A-Za-z_][A-Za-z_0-9]*"')}
+    ${levelSelect(test?.level)}
+    ${legacy ? input('target', uiText('Маркер теста'), test.target, 'required') : `
     ${input('path', uiText('Файл от корня репозитория'), marker?.path, 'required placeholder="tests/test_cart.py"')}
     ${input('symbol', uiText('Функция или класс'), marker?.symbol, 'required placeholder="test_add"')}
     <div class="ed-pair">${input('start', uiText('Начальная строка'), marker?.start, lines)}
       ${input('end', uiText('Конечная строка'), marker?.end, lines)}</div>
     <div><code class="ec-marker"></code>
       <small class="ec-muted">${uiText('Здесь проверяется только формат маркера. Сверьте строки с исходным кодом.')}</small></div>
+    `}
     <fieldset class="ec-checks"><legend>${uiText('Что проверяет тест')}</legend>
       ${Object.entries(scenario.expects).map(([id, label]) => `<label class="ec-row">
         <input type="checkbox" name="covers" value="${esc(id)}" ${test?.covers.includes(id) ? 'checked' : ''}>
         ${esc(label)}</label>`).join('')}
     </fieldset>
   </div>`
-  const target = (fields) =>
+  const target = (fields) => legacy ? fields.get('target').trim() :
     fields.get('path').trim() + '::' + fields.get('symbol').trim() + ' - ' + fields.get('start') + ':' + fields.get('end')
   const form = ctx.dialog({
     title: uiText('Автотест'), body, submit: uiText('Применить'),
@@ -67,11 +72,19 @@ function testDialog(ctx, scenario, test) {
       const fields = new FormData(form)
       return ctx.apply([{
         op: 'test', scenario: scenario.id, edit: !!test, id: fields.get('id').trim(),
-        target: target(fields), covers: fields.getAll('covers'),
+        level: fields.get('level'), target: target(fields), covers: fields.getAll('covers'),
       }])
     },
   })
-  const preview = () => { form.querySelector('.ec-marker').textContent = target(new FormData(form)) }
+  const selected = document.createElement('output')
+  selected.className = 'ec-count'
+  form.querySelector('footer').prepend(selected)
+  const preview = () => {
+    const fields = new FormData(form)
+    if (!legacy) form.querySelector('.ec-marker').textContent = target(fields)
+    selected.textContent = uiText('Отмечено') + ' ' + fields.getAll('covers').length +
+      ' ' + uiText('из') + ' ' + Object.keys(scenario.expects).length
+  }
   form.addEventListener('input', preview)
   preview()
 }
@@ -104,7 +117,7 @@ export function renderBindings(ctx, container, { scenario, ref }) {
       <small class="ec-muted">${ctx.source.report?.revision === ctx.revision && ctx.revision
         ? uiText('Отчёт относится к сохранённой версии. В черновике тесты не запускались.')
         : uiText('Нет отчёта о запуске для текущей версии.')}</small>
-      ${tests.map((t) => `<div><b>${esc(t.id)}</b><code>${esc(t.target)}</code>
+      ${tests.map((t) => `<div><b>${esc(t.id)}</b> · ${levelLabels[t.level || '']}<code>${esc(t.target)}</code>
         ${ctx.writable('tests') ? `<button type="button" class="ec-link" data-ec-edit-test="${esc(t.id)}">${uiText('Изменить привязку')}</button>` : ''}</div>`).join('')}
       ${outcomes}
     </section>`

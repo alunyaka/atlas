@@ -182,7 +182,15 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
         field.clientHeight / board.offsetHeight,
       )
       const minScale = (state.test ? 0.72 : 0.82) * Math.min(1, state.zoom)
-      if (ratio < 1) roots.style.zoom = Math.max(minScale, ratio)
+      // CSS zoom can wrap service names onto another line. Re-measure the
+      // actual columns before positioning the wires and the bottom toolbar.
+      let scale = Math.max(minScale, ratio)
+      for (let attempt = 0; scale < 1 && attempt < 3; attempt++) {
+        roots.style.zoom = scale
+        const fit = Math.min(field.clientWidth / board.offsetWidth, field.clientHeight / board.offsetHeight)
+        if (fit >= 1 || scale <= minScale) break
+        scale = Math.max(minScale, scale * fit * 0.985)
+      }
     }
     draw()
   }

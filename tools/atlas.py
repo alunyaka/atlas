@@ -400,6 +400,9 @@ class Parser:
         scenario = self.identifier()
         self.take("{")
         runner = self.string() if self.accept("runner") else None
+        extra = {}
+        if self.accept("level"):
+            extra["level"] = self.take("unit", "integration", "e2e")
         self.take("target")
         token = self.current
         target = self.string()
@@ -411,7 +414,7 @@ class Parser:
                 raise token.error(str(exc)) from None
         self.take("covers")
         covers = self.ids()
-        extra = self.metadata(grouped=True)
+        extra.update(self.metadata(grouped=True))
         self.take("}")
         return {"id": key, "scenario": scenario, "runner": runner,
                 "target": target, "covers": covers, **({"marker": location} if location else {}), **extra}
