@@ -23,16 +23,16 @@ SAMPLE_LINKS = {
     ),
     "atlas": {
         "tests/browser_architecture.py": "8c04a751fc9e3d28067c91ec8e4845683409c3e1",
-        "tests/browser_audit.py": None,
+        "tests/browser_audit.py": "a905fc8fa039b79c925749e4d02c45ac5d80e5e6",
         "tests/browser_canvas.py": "417782302b2abd0b393e51e9b47aa89a5bc8d257",
         "tests/browser_catalog.py": "e94dcc9b761e51995f388666f126eb17ae49bc80",
         "tests/browser_explore.py": "56d6f076cad6cc2f0c9d463e7a44cfe01121c6ef",
         "tests/browser_journeys.py": "9d5029831c1cb23e4ec67ee78beb6a5079efd509",
-        "tests/browser_playback.py": None,
+        "tests/browser_playback.py": "cb8602937f941b2239d3edefd93415ddc836db70",
         "tests/browser_review.py": "8e5a5a02f4b5ce3a59f74cad568d18fe8eda95ba",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
-        "tests/test_audit_api.py": None,
+        "tests/test_audit_api.py": "542e856f252583753bfc5a22aeae81af1263b7f7",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
         "tests/test_evidence.py": "e0e35f816e69e0d0bdd4de59e59cd2c0a58e6e37",
@@ -45,11 +45,11 @@ SAMPLE_LINKS = {
         "tests/test_local_demo.py": "2f684118cb6ffe8e76fad22947c29a7d349f00d2",
         "tests/test_manifest.py": "29601a75d6e1d35de9c5a2a27639aab8b843f989",
         "tests/test_markers.py": "63ab6299f6694769a09b8a16e25f3dac1aa9b6da",
-        "tests/test_observations.py": None,
+        "tests/test_observations.py": "eed98bfe58e2594b2ab11c92e98f2bdde724bf2e",
         "tests/test_pipeline.py": "c4bbb8cfbd98e3213d4786845213225c18e076f3",
         "tests/test_placements.py": "65c68d4260aef1ca7cca8635dbda4647101b7265",
         "tests/test_playback.py": "6843cab8e08de051a5843756b2aabba664568ee7",
-        "tests/test_reconcile.py": None,
+        "tests/test_reconcile.py": "f9ecc0ff5b30540e31510c68019f387e4ad1317b",
         "tests/test_repo.py": "3039f6e9b90aede4eec53530720a6af26bfa933e",
         "tests/test_requirements.py": "a2837cb79e993aa0bdf94c698a27ed5d2dae876c",
         "tests/test_results.py": "3ce3d47ec13d60404f08c6d2be9b3f8a98e00be0",
@@ -72,7 +72,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "4a6d0f702a6b6aa84eef2da971dba47535cf93ac"
+        origin = "cb0e06f81c5569364b44568fb6852129988054bd"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
