@@ -2,6 +2,14 @@
 
 Atlas связывает требования, модули, код и автотесты на одной карте. Выберите тест, чтобы увидеть весь его маршрут и найти проверки, которые он пропускает.
 
+Посмотрите, как меняется детализация одного и того же [магазина](examples/storefront) при приближении.
+
+| [1. Обзор](docs/images/overview.png) | [2. Сервисы](docs/images/services.png) |
+|---|---|
+| ![Пользователь, веб и бэкенд](docs/images/overview.png) | ![Сервисы и база данных](docs/images/services.png) |
+| **[3. Таблицы](docs/images/tables.png)** | **[4. Вызовы и путь теста](docs/images/test-path.png)** |
+| ![Таблицы и файлы](docs/images/tables.png) | ![Полный путь автотеста по модели](docs/images/test-path.png) |
+
 ## Демо за две команды
 
 Нужны Docker Desktop в режиме Linux-контейнеров или Docker Engine с BuildKit и Docker Compose v2 с поддержкой `--wait`. Python, Git и SQLite входят в образ. Первая сборка скачивает базовый образ и пакеты.
@@ -21,9 +29,12 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 
 | Проект | Что попробовать |
 |---|---|
+| [Интернет-магазин · карта продукта](http://127.0.0.1:3001/?project=storefront&branch=main#/) | Приближайте карту колесом от «Пользователь → Веб → Бэкенд» до таблиц и вызовов. Справа выберите [автотест добавления товара](http://127.0.0.1:3001/?project=storefront&branch=main#/architecture?test=add_to_korzina&zoom=3), затем альтернативную ветку «Последний экземпляр продан». |
 | [Маркетплейс · Git + API](http://127.0.0.1:3001/?project=market-ci&branch=main#/test/late_money) | Пройдите семь шагов `late_money`. Что проверяет тест, когда банк дважды подтверждает списание? В [публикациях](http://127.0.0.1:3001/?manage=publish&id=market-ci) посмотрите, как аналитика из Git объединяется с кодом и тестами из API. |
 | [Внутренняя поддержка](http://127.0.0.1:3001/?project=helpdesk&branch=main#/requirement/deadline) | Что меняется на 30-й минуте ожидания? Выберите «Редактировать» → «Создать ветку». Уточните текст `deadline` в `requirements.atlas` и сделайте коммит в локальный Git. |
 | [Маркетплейс](http://127.0.0.1:3001/?project=marketplace&branch=main#/) | Какие четыре проверки остались без теста? Откройте «4 без теста» или [сводку и риски](http://127.0.0.1:3001/?project=marketplace&branch=main#/summary). Все слои читаются из Git. Карта доступна для просмотра. |
+
+**Если демо уже установлено**, после обновления кода пересоберите сервис первой командой и один раз запустите `docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo --add-storefront`. Для [внутренних источников](docs/internal-build.md) используйте свой `--env-file .atlas-build/build.env` вместо `-f compose.demo.yaml`. Помощник попросит действующий пароль `demo` и добавит недостающий проект в тот же том. Старые проекты и ветки сохранятся.
 
 **Остановка** — `docker compose -f compose.demo.yaml down`. Проекты, пароль и изменения сохраняются в отдельном томе Docker. Для следующего запуска достаточно `docker compose -f compose.demo.yaml up -d --wait`. [Проверка установки и смена порта](docs/deploy.md#пробная-установка-с-docker-compose).
 
@@ -43,6 +54,8 @@ docker compose -f compose.demo.yaml exec atlas python -m tools.local_demo
 4. На карте откройте «Сводка и риски». До загрузки отчёта здесь видны реализация переходов, покрытие проверок и ссылки на код. После загрузки отчёта появятся результаты запуска. Для ревью и слияния используйте ваш Git-сервер.
 
 ## Открыть локальную карту без авторизации
+
+Для [карты интернет-магазина](docs/web.md#карта-продукта) выполните `python -m tools.web examples/storefront` из корня репозитория и откройте [обзор](http://127.0.0.1:3000/) или [полный маршрут автотеста](http://127.0.0.1:3000/#/architecture?test=add_to_korzina&zoom=3). Достаточно Python 3.11+. Это режим чтения. Редактор, история, ветки и ссылки на репозиторий доступны на сервере.
 
 Для чтения файлов достаточно Python 3.11+. Из корня репозитория запустите `python -m tools.web examples/marketplace`. Откройте [локальную карту](http://127.0.0.1:3000/) или [диаграммы Mermaid](examples/marketplace/map.md).
 
@@ -128,6 +141,9 @@ python -m unittest discover -s tests
 python tests/browser_settings.py
 python tests/browser_pipeline.py
 python tests/browser_company.py
+python tests/browser_architecture.py
 ```
+
+`browser_architecture.py` проверяет уровни карты, все сочетания слоёв, путь теста, выбор ветки сценария, права и сохранение модели из редактора. Можно добавить `--screenshots /путь/к/снимкам --width 1440 1280 1024 390`.
 
 `browser_pipeline.py` создаёт смешанный проект и проект без Git, скачивает скрипт из интерфейса и публикует файлы по HTTP. `browser_settings.py` проверяет каталог, три независимых репозитория, ссылки и коммит маркера без запуска тестов продукта. `browser_company.py` создаёт временные Git и SQLite, запускает тесты поддержки, отправляет отчёт, входит в веб-интерфейс и проверяет роли, черновик, разрешение конфликта с параллельным push агента, коммит, историю и сравнение версий. Для проверки отдельного режима чтения запустите `python -m tools.web examples/marketplace` и в другом терминале выполните `python tests/browser_smoke.py`.

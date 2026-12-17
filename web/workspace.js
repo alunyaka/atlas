@@ -161,6 +161,9 @@ const when = (date) => new Date(date).toLocaleString('ru-RU', { dateStyle: 'medi
 const types = {
   modules: 'Модуль',
   requirements: 'Требование',
+  components: 'Компонент',
+  connections: 'Связь',
+  artifacts: 'Файлы компонента',
   triggers: 'Событие',
   tests: 'Тест',
   implements: 'Код',

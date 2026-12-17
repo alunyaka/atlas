@@ -40,14 +40,17 @@ class ArchitectureTests(unittest.TestCase):
         self.assertTrue(public["connections"])
         for key in ("tests", "artifacts", "implements"):
             self.assertFalse(public[key])
-        self.assertEqual(sources({"tests": "tests", "code": "frontend,backend"}, model),
-                         {"tests:add_to_korzina": "tests/test_add_to_korzina.py"})
+        self.assertEqual(
+            sources({"tests": "tests", "code": "frontend,backend"}, model),
+            {"tests:add_to_korzina": "tests/test_add_to_korzina.py"},
+        )
         changed = deepcopy(model)
         changed["artifacts"]["Catalog"]["technology"] = "Kotlin"
         changed["components"]["Catalog"]["title"] = "Каталог"
         changed["connections"]["loadGoods"]["title"] = "GET"
-        self.assertEqual({row["kind"] for row in compare(model, changed)},
-                         {"artifacts", "components", "connections"})
+        self.assertEqual(
+            {row["kind"] for row in compare(model, changed)}, {"artifacts", "components", "connections"}
+        )
         assignments = {p.name: "analysis" for p in SHOP.glob("*.atlas")}
         assignments["tests.atlas"] = "tests"
         with self.assertRaisesRegex(AtlasError, "artifact.*analysis"):
@@ -87,7 +90,10 @@ class ArchitectureTests(unittest.TestCase):
     def test_new_words_remain_legal_identifiers(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "legacy.atlas"
-            path.write_text('atlas "0.1" product component "P" input group "G" '
-                            'module connection "C" { initial at "A" final call "B" '
-                            'transition path at -> call on group }', encoding="utf-8")
+            path.write_text(
+                'atlas "0.1" product component "P" input group "G" '
+                'module connection "C" { initial at "A" final call "B" '
+                "transition path at -> call on group }",
+                encoding="utf-8",
+            )
             self.assertEqual(load(work)["components"], {})

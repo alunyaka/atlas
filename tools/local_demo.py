@@ -1,4 +1,4 @@
-"""Prepare or check the three examples in the dedicated local Compose service."""
+"""Prepare or check the examples in the dedicated local Compose service."""
 
 import argparse
 import getpass
@@ -13,6 +13,7 @@ from .repo import MANIFEST
 
 PROJECT = "market-ci"
 SAMPLES = {
+    "storefront": ("Интернет-магазин", "owner"),
     "helpdesk": ("Внутренняя поддержка", "owner"),
     "marketplace": ("Маркетплейс", "viewer"),
 }
@@ -74,9 +75,7 @@ def mixed_project(api, origin):
 
     current = project()
     if not current:
-        api.call(
-            "/api/save-project", {"id": PROJECT, "title": "Маркетплейс · Git + API", "layers": layers}
-        )
+        api.call("/api/save-project", {"id": PROJECT, "title": "Маркетплейс · Git + API", "layers": layers})
         current = project()
     for layer in ("code", "tests"):
         # A killed process may have left a key behind before or after publication.
@@ -103,7 +102,11 @@ def mixed_project(api, origin):
 
 
 def verify(api):
+    projects = {p["id"] for p in api.call("/api/session")["projects"]}
     for name in (*SAMPLES, PROJECT):
+        if name == "storefront" and name not in projects:
+            print("Для добавления интернет-магазина запустите помощник с --add-storefront.")
+            continue
         ws = api.call("/api/workspace?project=" + name)
         require(not ws.get("pending"), f"{name} · ожидается публикация слоёв.")
         model = ws["model"]
@@ -117,7 +120,7 @@ def verify(api):
             require("late_money" in model["tests"], "На карте не найден тест late_money.")
 
 
-def run(state, api, check_only):
+def run(state, api, check_only, *, add_storefront=False):
     require(api.call("/healthz").get("ok"), "Сервер ещё не запущен.")
     pending = state.home / ".demo-pending"
     with state.db() as db:
@@ -129,9 +132,7 @@ def run(state, api, check_only):
     if create:
         password = getpass.getpass("Задайте пароль для demo (12–256 символов): ")
         require(12 <= len(password) <= 256, "Длина пароля от 12 до 256 символов. Повторите команду.")
-        require(
-            password == getpass.getpass("Повторите пароль: "), "Пароли не совпадают. Повторите команду."
-        )
+        require(password == getpass.getpass("Повторите пароль: "), "Пароли не совпадают. Повторите команду.")
         pending.touch()
         state.account("demo", password, "demo@example.org")
     else:
@@ -152,6 +153,20 @@ def run(state, api, check_only):
                 seed.sample(state, name, title)
             state.grant("demo", name, role)
 
+    if add_storefront and not installing:
+        api.login(password)
+        try:
+            require(api.call("/api/session")["administrator"], "Нужны права администратора demo.")
+        finally:
+            api.call("/api/logout", {})
+        with state.db() as db:
+            exists = db.execute("SELECT id FROM projects WHERE id='storefront'").fetchone()
+            registered = db.execute("SELECT id FROM repositories WHERE id='storefront'").fetchone()
+        if not exists:
+            require(not registered, "Имя репозитория storefront уже занято. Данные не изменены.")
+            title, role = SAMPLES["storefront"]
+            seed.sample(state, "storefront", title)
+            state.grant("demo", "storefront", role)
     api.login(password)
     try:
         if installing:
@@ -166,7 +181,9 @@ def run(state, api, check_only):
 
 def main():
     parser = argparse.ArgumentParser(description="Подготовить локальные примеры Atlas")
-    parser.add_argument("--check", action="store_true", help="Только проверить доступ к трём проектам")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Только проверить доступ к примерам")
+    mode.add_argument("--add-storefront", action="store_true", help="Добавить пример магазина к старому демо")
     args = parser.parse_args()
     require(
         os.getenv("ATLAS_LOCAL_DEMO") == os.getenv("ATLAS_HTTP_LOCAL") == "1",
@@ -182,7 +199,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit("Настройка демо уже выполняется в другом терминале.")
-        run(state, LocalAtlas(), args.check)
+        run(state, LocalAtlas(), args.check, add_storefront=args.add_storefront)
 
 
 if __name__ == "__main__":

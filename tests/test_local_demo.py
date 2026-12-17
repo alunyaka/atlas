@@ -36,11 +36,11 @@ class LocalDemoTests(unittest.TestCase):
         self.api = local_demo.LocalAtlas(server.server_port)
         self.password = secrets.token_urlsafe(20)
 
-    def setup_demo(self, check=False, answers=None):
+    def setup_demo(self, check=False, answers=None, add_storefront=False):
         output = io.StringIO()
         answers = [self.password] * 2 if answers is None else answers
         with redirect_stdout(output), patch("getpass.getpass", side_effect=answers):
-            local_demo.run(self.state, self.api, check)
+            local_demo.run(self.state, self.api, check, add_storefront=add_storefront)
         self.assertIn("OK · Atlas · demo", output.getvalue())
         self.assertNotIn(self.password, output.getvalue())
 
@@ -67,16 +67,20 @@ class LocalDemoTests(unittest.TestCase):
         session = self.api.call("/api/session")
         self.assertTrue(session["administrator"])
         self.assertEqual(
-            {p["id"] for p in session["projects"]}, {"helpdesk", "marketplace", "market-ci"}
+            {p["id"] for p in session["projects"]}, {"helpdesk", "marketplace", "market-ci", "storefront"}
         )
+        shop = self.api.call("/api/workspace?project=storefront")
+        self.assertIn("Market", shop["model"]["components"])
+        self.assertIn("tests:add_to_korzina", shop["source"]["sources"])
+        ref = shop["source"]["references"]["add_to_korzina"]
+        self.assertTrue(ref["sample"])
+        self.assertTrue(ref["url"].endswith("/examples/storefront/tests/test_add_to_korzina.py#L35-L74"))
         support = self.api.call("/api/workspace?project=helpdesk")["source"]
         market = self.api.call("/api/workspace?project=marketplace")["source"]
         mixed = self.api.call("/api/workspace?project=market-ci")
         self.assertEqual(set(support["access"].values()), {"edit"})
         self.assertEqual(set(market["access"].values()), {"read"})
-        self.assertEqual(
-            mixed["source"]["access"], {"analysis": "edit", "code": "read", "tests": "read"}
-        )
+        self.assertEqual(mixed["source"]["access"], {"analysis": "edit", "code": "read", "tests": "read"})
         self.assertEqual({v["sha"] for v in mixed["source"]["layers"].values()}, {market["revision"]})
         self.assertEqual(len(mixed["model"]["scenarios"]["late_duplicate"]["steps"]), 7)
         self.assertIsNone(mixed["source"]["report"])
@@ -98,6 +102,21 @@ class LocalDemoTests(unittest.TestCase):
         self.api.login(self.password)
         access = self.api.call("/api/workspace?project=helpdesk")["source"]["access"]
         self.assertEqual(set(access.values()), {"read"})
+
+    def test_upgrade_an_existing_demo_without_changing_other_projects(self):
+        samples = {k: v for k, v in local_demo.SAMPLES.items() if k != "storefront"}
+        with patch.object(local_demo, "SAMPLES", samples):
+            self.setup_demo()
+        self.setup_demo(check=True)
+        with self.assertRaisesRegex(SystemExit, "401"):
+            self.setup_demo(answers=["wrong password"], add_storefront=True)
+        self.assertFalse((self.state.home / "samples/storefront.git").exists())
+        self.setup_demo(add_storefront=True)
+        self.state.grant("demo", "storefront", "viewer")
+        self.setup_demo(add_storefront=True)
+        self.api.login(self.password)
+        view = self.api.call("/api/workspace?project=storefront")["source"]["access"]
+        self.assertEqual(set(view.values()), {"read"})
 
     def test_resume_handles_keys_left_before_and_after_upload(self):
         # Simulate loss of the HTTP connection right after publication, before revocation.
