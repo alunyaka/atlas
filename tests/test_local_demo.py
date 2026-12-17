@@ -127,16 +127,13 @@ class LocalDemoTests(unittest.TestCase):
         self.assertEqual(set(current), set(baseline) | {"report_by_sha"})
         self.assertNotIn("report_by_sha", baseline)
         self.assertTrue({"css_sources", "language_choice", "compare_browser", "annotation_reader"} <= current.keys())
-        local_only = ('tests/browser_architecture.py', 'tests/browser_explore.py')
-        available = {t for t, row in current.items() if row["marker"]["path"] not in local_only}
-        self.assertEqual(available, demo["source"]["references"].keys())
+        self.assertEqual(current.keys(), demo["source"]["references"].keys())
         self.assertTrue({"compare_versions", "annotations", "code_filter", "interface_language",
                          "model_integrity"} <= demo["model"]["requirements"].keys())
         for test, data in current.items():
             marker = data["marker"]
-            if test in available:
-                link = demo["source"]["references"][test]
-                self.assertTrue(link["url"].endswith("/{path}#L{start}-L{end}".format(**marker)), test)
+            link = demo["source"]["references"][test]
+            self.assertTrue(link["url"].endswith("/{path}#L{start}-L{end}".format(**marker)), test)
             self.assertIn(f"tests:{test}", demo["source"]["sources"])
         for ref in demo["model"]["implements"]:
             self.assertIn("code:" + ref, demo["source"]["sources"])

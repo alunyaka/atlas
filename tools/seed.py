@@ -22,8 +22,8 @@ SAMPLE_LINKS = {
         "e9f4f8bf1b59480f2f14735cff8037491e5beaf0",
     ),
     "atlas": {
-        "tests/browser_architecture.py": None,
-        "tests/browser_explore.py": None,
+        "tests/browser_architecture.py": "8c04a751fc9e3d28067c91ec8e4845683409c3e1",
+        "tests/browser_explore.py": "cb776c8724386d5a7f26c83aefc2195d8f77b7af",
         "tests/browser_journeys.py": "55fabfc995fc3a20ed670d2ba07170e898748b6e",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_company.py": "0aaf425ad3ceb59a87a4ceeca5c6562f648debed",
@@ -44,7 +44,7 @@ def sample_link(repo, sha, location, name):
         expected = SAMPLE_LINKS[name].get(path)
         if not expected:
             return None
-        origin = "04713be97d3e360d612503ef6c7fdd4ac2329160"
+        origin = "ed2c175978b6ec5a6735cb81f0515e4418bb07d7"
         remote_path = path
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
