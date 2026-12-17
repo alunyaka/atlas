@@ -123,7 +123,7 @@ function checksView(model, s, test) {
   const n = test ? test.covers.length : s.checks.filter((c) => c.bound.length).length
   const hasRun = tests && model.source?.report?.results.some((r) => s.tests.some((t) => t.id === r.test))
   const note = hasRun ? 'Результаты запусков — в карточках автотестов.' : 'Данных о запусках нет.'
-  return `<div class="section-title"><h2>Проверки</h2>${tests ? `<span>${test ? 'Этот тест' : 'С тестами'} · ${n} из ${s.checks.length}</span>` : ''}</div>
+  return `<div class="section-title"><h2>Проверки</h2>${tests ? `<span>Связано ${n} из ${s.checks.length}</span>` : ''}</div>
     <div class="panel checks">${s.checks
       .map((check) => {
         const hit = test ? check.bound.includes(test) : !!check.bound.length

@@ -1,5 +1,6 @@
 """Atlas multi-user WSGI app. Use one threaded process per data directory."""
 
+from contextlib import contextmanager, nullcontext
 import hmac
 import json
 import logging
@@ -10,13 +11,25 @@ from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
+from . import catalog
 from .admin import Store, digest, home, permissions
 from .repo import Conflict, RepoError
 from .service import Problem, Project, require
 from .web import static_file
 
-POST = {"login", "logout", "create", "commit", "validate", "draft", "run"}
-GET = {"session", "workspace", "head", "history", "diff", "file", "files"}
+POST = {
+    "repository",
+    "check-project",
+    "save-project",
+    "login",
+    "logout",
+    "create",
+    "commit",
+    "validate",
+    "draft",
+    "run",
+}
+GET = {"catalog", "paths", "session", "workspace", "head", "history", "diff", "file", "files"}
 LOG = logging.getLogger("atlas")
 LIMIT = 16 * 1024 * 1024
 HEADERS = [
@@ -59,6 +72,21 @@ class App:
         self.cookie = "__Host-atlas" if secure else "atlas_local"
         self.projects = {}
         self.lock = threading.Lock()
+        self.catalog_lock = threading.Lock()
+
+    @contextmanager
+    def updating(self, pid):
+        # Fetch and validate first. Keep other projects available during Git I/O.
+        with self.lock:
+            current = self.projects.get(pid)
+        with current.lock if current else nullcontext():
+            with self.lock:
+                late = self.projects.get(pid)
+                with late.lock if late and late is not current else nullcontext():
+                    yield
+                    if late:
+                        late.invalid = True
+                        self.projects.pop(pid, None)
 
     def __call__(self, env, start_response):
         headers = list(HEADERS)
@@ -174,10 +202,50 @@ class App:
                     ON grants.project=projects.id WHERE grants.user=? ORDER BY title,id""",
                     (user["id"],),
                 ).fetchall()
+                administrator = bool(
+                    db.execute("SELECT user FROM administrators WHERE user=?", (user["id"],)).fetchone()
+                )
+                if action in ("catalog", "paths", "repository", "check-project", "save-project"):
+                    require(administrator)
+                    with self.catalog_lock:
+                        if action == "catalog":
+                            return catalog.listing(self.state)
+                        if action == "paths":
+                            legacy = db.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
+                            require(legacy, "Проект не найден", 404)
+                            with self.lock:
+                                service = self.projects.setdefault(
+                                    project, self.projects.get(project) or Project(self.state, legacy)
+                                )
+                            with service.lock:
+                                if service.spec:
+                                    return {"layers": service.spec["layers"]}
+                                service.repo.refresh()
+                                return {"layers": catalog.legacy_layers(legacy, service.repo)}
+                        body = payload(env)
+                        if action == "repository":
+                            result = catalog.save_repo(self.state, body)
+                            if body.get("edit"):
+                                with self.lock:
+                                    affected = [
+                                        p
+                                        for p, service in self.projects.items()
+                                        if result["id"] in service.connections
+                                    ]
+                                for pid in affected:
+                                    with self.updating(pid):
+                                        pass
+                        elif action == "check-project":
+                            return catalog.prepare(self.state, body, user["id"], False)
+                        else:
+                            result = catalog.prepare(self.state, body, user["id"], True, self.updating)
+                        self.state.audit(user["id"], action, result["id"])
+                        return result
                 if action == "session":
                     return {
                         "user": user["id"],
                         "csrf": user["csrf"],
+                        "administrator": administrator,
                         "projects": [{k: p[k] for k in ("id", "title", "base")} for p in projects],
                     }
                 config = next((p for p in projects if p["id"] == project), None)
@@ -185,11 +253,15 @@ class App:
                 access = json.loads(config["rights"])
 
         with self.lock:
+            if project not in self.projects or ci:
+                with self.state.db() as db:
+                    latest = db.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
+                    if ci:
+                        require(latest["token"] == config["token"])
             if project not in self.projects:
-                self.projects[project] = Project(self.state, config)
-        return self.projects[project].execute(
-            action, user, access, branch, query, payload(env) if action in POST else {}
-        )
+                self.projects[project] = Project(self.state, latest)
+            service = self.projects[project]
+        return service.execute(action, user, access, branch, query, payload(env) if action in POST else {})
 
 
 def create_app():

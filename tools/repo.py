@@ -208,6 +208,19 @@ class Repo:
                 raise RepoError("Пути файлов должны быть в UTF-8.") from None
             yield name, (mode, oid, int(size))
 
+    def selected(self, sha, names):
+        """Read a fixed set of model paths without scanning unrelated directories."""
+        result = {}
+        for path in names:
+            _check_path(path)
+            if not path.endswith(".atlas"):
+                raise RepoError("Разрешены только файлы .atlas")
+            row = next(self._tree(sha, path, recursive=False), None)
+            if not row or row[0] != path:
+                raise RepoError(f"Файл {path} не найден")
+            result[path] = row[1]
+        return result
+
     def _model(self, sha):
         prefix = self.root + "/" if self.root else ""
         files = {}
@@ -274,10 +287,12 @@ class Repo:
         self._push(branch, "", sha)
 
     def commit(self, branch: str, expected: str, changes: dict[str, str], message: str,
-               author: str, email: str) -> str:
+               author: str, email: str, *, selected=None, create=False) -> str:
         self._writable(branch)
         _check_sha(expected)
-        if self.branches().get(branch) != expected:
+        heads = self.branches()
+        current = heads.get(self.base if create else branch)
+        if current != expected or (create and branch in heads):
             raise Conflict("Вершина ветки изменилась. Обновите её.")
         if (not isinstance(message, str) or not message.strip() or len(message) > 4096
                 or "\0" in message or any(not isinstance(s, str) or not s.strip()
@@ -286,7 +301,7 @@ class Repo:
             raise RepoError("Проверьте автора и сообщение коммита.")
         if not isinstance(changes, dict) or not changes or len(changes) > MAX_FILES:
             raise RepoError("Укажите изменённые файлы модели.")
-        files = self._model(expected)
+        files = self._model(expected) if selected is None else self.selected(expected, selected)
         total = sum(entry[2] for name, entry in files.items() if name not in changes)
         encoded = {}
         try:
@@ -323,5 +338,5 @@ class Repo:
         identity = {"GIT_AUTHOR_NAME": author, "GIT_AUTHOR_EMAIL": email,
                     "GIT_COMMITTER_NAME": "Atlas", "GIT_COMMITTER_EMAIL": "atlas@localhost"}
         sha = self._git("commit-tree", tree, "-p", expected, data=body, env=identity).strip().decode()
-        self._push(branch, expected, sha)
+        self._push(branch, "" if create else expected, sha)
         return sha

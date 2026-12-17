@@ -1,4 +1,4 @@
-"""Local-only account and project administration for a single Atlas installation."""
+"""Operator CLI, user accounts and persistent configuration for one Atlas installation."""
 
 import argparse
 import getpass
@@ -23,6 +23,15 @@ ROLES = {
 }
 LAYERS = ("analysis", "code", "tests")
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS repositories (
+    id TEXT PRIMARY KEY, remote TEXT NOT NULL, base TEXT NOT NULL, web TEXT NOT NULL,
+    provider TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS administrators (user TEXT PRIMARY KEY REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS layouts (
+    project TEXT PRIMARY KEY REFERENCES projects(id), spec TEXT NOT NULL, version TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS snapshots (
+    project TEXT, version TEXT, branch TEXT, ref TEXT, heads TEXT, created INTEGER,
+    PRIMARY KEY(project,version,branch,ref));
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, remote TEXT NOT NULL, root TEXT NOT NULL,
     base TEXT NOT NULL, code TEXT NOT NULL, tests TEXT NOT NULL, token TEXT);
@@ -79,6 +88,16 @@ class Store:
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            from .catalog import defaults
+
+            for row in db.execute(
+                """SELECT id,remote,base FROM projects WHERE id NOT IN
+                    (SELECT id FROM repositories) AND id NOT IN (SELECT project FROM layouts)"""
+            ).fetchall():
+                db.execute(
+                    "INSERT OR IGNORE INTO repositories VALUES(?,?,?,?,?,1)",
+                    (*row, *defaults(row["remote"])),
+                )
 
     @contextmanager
     def db(self):
@@ -151,6 +170,15 @@ class Store:
             db.execute("DELETE FROM sessions WHERE user=?", (name,))
         self.audit(name, "access:" + role, project)
 
+    def admin(self, name, enabled=True):
+        with self.db() as db:
+            if enabled:
+                db.execute("INSERT OR IGNORE INTO administrators VALUES(?)", (name,))
+            else:
+                db.execute("DELETE FROM administrators WHERE user=?", (name,))
+            db.execute("DELETE FROM sessions WHERE user=?", (name,))
+        self.audit(name, "administrator" if enabled else "remove-administrator")
+
     def register(self, project, remote, root, base, title="", code="", tests=""):
         key(project)
 
@@ -164,6 +192,11 @@ class Store:
                 directory(d)
         root = directory(root) if root not in ("", ".") else ""
         with self.db() as db:
+            from .catalog import defaults
+
+            db.execute(
+                "INSERT INTO repositories VALUES(?,?,?,?,?,1)", (project, remote, base, *defaults(remote))
+            )
             db.execute(
                 "INSERT INTO projects VALUES(?,?,?,?,?,?,?,NULL)",
                 (project, title or project, remote, root, base, code, tests),
@@ -185,6 +218,15 @@ def main():
     p.add_argument("--base", default="main")
     p.add_argument("--code", default="", help="Разрешённые каталоги исходников через запятую")
     p.add_argument("--tests", default="", help="Разрешённые каталоги тестов через запятую")
+    p = sub.add_parser("administrator", help="Управление каталогом репозиториев и проектов")
+    p.add_argument("name")
+    p.add_argument("--revoke", action="store_true")
+    p = sub.add_parser("repository", help="Разрешить репозиторий для подключения слоёв")
+    p.add_argument("id")
+    p.add_argument("remote")
+    p.add_argument("--base", default="main")
+    p.add_argument("--web", help="Адрес проекта на GitHub или GitLab")
+    p.add_argument("--provider", choices=("github", "gitlab"))
     p = sub.add_parser("grant")
     p.add_argument("user")
     p.add_argument("project")
@@ -204,6 +246,27 @@ def main():
             if password != getpass.getpass("Повторите пароль: "):
                 cli.error("Пароли не совпадают")
             state.account(a.name, password, a.email)
+        elif a.command == "administrator":
+            state.admin(a.name, not a.revoke)
+        elif a.command == "repository":
+            from .catalog import save_repo, defaults
+            from .repo import RepoError
+
+            web, provider = defaults(a.remote)
+            try:
+                save_repo(
+                    state,
+                    {
+                        "id": a.id,
+                        "base": a.base,
+                        "remote": a.remote,
+                        "web": a.web or web,
+                        "provider": a.provider or provider,
+                    },
+                    local=True,
+                )
+            except RepoError as exc:
+                cli.error(str(exc))
         elif a.command == "project":
             from .repo import Repo, RepoError
             from .service import parse_files
@@ -256,6 +319,8 @@ def main():
                     ["SELECT * FROM audit ORDER BY id DESC LIMIT 100"]
                     if a.command == "audit"
                     else [
+                        "SELECT id,base,web,provider,enabled FROM repositories",
+                        "SELECT * FROM administrators",
                         "SELECT id,title,base,root FROM projects",
                         "SELECT id,email FROM users",
                         "SELECT * FROM grants",

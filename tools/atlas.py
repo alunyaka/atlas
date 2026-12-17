@@ -7,9 +7,9 @@ import sys
 from pathlib import Path
 
 if __package__:
-    from .links import check_links, safe_path
+    from .links import check_links, safe_path, marker
 else:  # python tools/atlas.py
-    from links import check_links, safe_path
+    from links import check_links, safe_path, marker
 
 
 class AtlasError(ValueError):
@@ -280,15 +280,21 @@ class Parser:
         self.take("for")
         scenario = self.identifier()
         self.take("{")
-        self.take("runner")
-        runner = self.string()
+        runner = self.string() if self.accept("runner") else None
         self.take("target")
+        token = self.current
         target = self.string()
+        location = None
+        if not runner or " - " in target.partition("::")[2]:
+            try:
+                location = marker(target)
+            except ValueError as exc:
+                raise token.error(str(exc)) from None
         self.take("covers")
         covers = self.ids()
         self.take("}")
         return {"id": key, "scenario": scenario, "runner": runner,
-                "target": target, "covers": covers}
+                "target": target, "covers": covers, **({"marker": location} if location else {})}
 
 
 def check_scenario(model, scenario):
@@ -431,7 +437,7 @@ def main():
     parser = argparse.ArgumentParser(description="Проверка модели Atlas 0.1")
     parser.add_argument("path", help="файл или каталог проекта")
     parser.add_argument("--check-links", metavar="ROOT", type=Path,
-                        help="проверить обработчики Python и цели pytest от корня репозитория")
+                        help="проверить диапазоны маркеров и ссылки на Python от корня репозитория")
     args = parser.parse_args()
     try:
         model = load(args.path)

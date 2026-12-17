@@ -1,0 +1,302 @@
+.config {
+  grid-template-columns: 1fr;
+}
+.config #sidebar {
+  display: none;
+}
+.config main {
+  grid-column: 1;
+  grid-row: 2;
+}
+.config #top .brand {
+  width: auto;
+  padding: 0 25px;
+}
+.config .header-end {
+  font-size: 13px;
+  color: var(--secondary);
+}
+.config #leave {
+  margin: 0;
+}
+.config-content {
+  margin: 0 auto;
+  width: min(940px, 100%);
+  padding: 38px 28px 64px;
+  overflow-wrap: anywhere;
+}
+.config-heading,
+.config-row,
+.config-tabs,
+.config-tabs a,
+.config-back,
+.config-item,
+.config-layer > div,
+.config-item > span,
+.config footer,
+.config .primary,
+.config .config-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.config-heading {
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+.config-row {
+  justify-content: space-between;
+}
+.config .primary {
+  justify-content: center;
+  height: 39px;
+  font-size: 14px;
+}
+.config-tabs {
+  border-bottom: 1px solid var(--line);
+  gap: 22px;
+  margin-top: 16px;
+}
+.config-tabs a {
+  font-weight: 550;
+  color: var(--muted);
+  padding: 12px 0;
+  border-bottom: 2px solid transparent;
+}
+.config-tabs span {
+  border-radius: 6px;
+  padding: 1px 5px;
+  background: #eff2f8;
+  font-size: 12px;
+}
+.config-tabs .active {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.config-tabs .active span {
+  background: var(--soft);
+}
+.config p,
+.config small {
+  font-size: 13px;
+  color: var(--secondary);
+  margin: 14px 0 20px;
+  line-height: 1.55;
+}
+.config small {
+  display: block;
+  color: var(--muted);
+  margin: 5px 0 0;
+}
+.config-back {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 550;
+  width: fit-content;
+}
+.config-content .config-back {
+  margin-bottom: 10px;
+}
+.config-item {
+  padding: 19px 22px;
+  gap: 14px;
+}
+.config-item + .config-item {
+  border-top: 1px solid var(--line);
+}
+.config-item:hover {
+  background: #f8faff;
+  color: var(--blue);
+}
+.config-item div {
+  flex: 1;
+}
+.config-item > span:not(.tile) {
+  font-size: 13px;
+  color: var(--secondary);
+}
+.config-item > svg {
+  color: var(--muted);
+}
+.config-block {
+  margin-top: 22px;
+  padding: 23px 26px;
+}
+.config-block pre {
+  font-size: 13px;
+  white-space: pre-wrap;
+  padding: 14px;
+  background: #f4f6fb;
+  border-radius: 9px;
+}
+.config-row b,
+.config-item b,
+.config-layer b {
+  font-weight: 600;
+}
+.config label {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.config-block > label,
+.config-pair + .config-pair,
+.config-block > .config-check,
+.config-block > label + .config-pair,
+.config-block > small + .config-pair {
+  margin-top: 17px;
+}
+.config input:not([type='checkbox']),
+.config textarea,
+.config select {
+  margin-top: 7px;
+  display: block;
+  color: var(--ink);
+  border: 1px solid #d5deeb;
+  border-radius: 8px;
+  line-height: 20px;
+  background: white;
+  padding: 10px 12px;
+  width: 100%;
+  font:
+    400 14px/20px Inter,
+    sans-serif;
+  min-height: 42px;
+}
+.config input[readonly] {
+  background: #f5f7fb;
+  color: var(--secondary);
+}
+.config textarea {
+  resize: vertical;
+  font:
+    400 13px/20px ui-monospace,
+    monospace;
+}
+.config [data-status='ok'] textarea {
+  border-color: #47b392;
+  background: #fbfffd;
+}
+.config [data-status='error'] textarea {
+  border-color: #db445b;
+}
+.config textarea:focus,
+.config select:focus,
+.config input:focus {
+  border-color: var(--blue);
+  outline: 3px solid #e6efff;
+}
+.config .config-check {
+  font-weight: 450;
+}
+.config-pair,
+.config-layer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.config-section {
+  margin-top: 26px;
+  padding-top: 23px;
+  border-top: 1px solid var(--line);
+}
+.config-section p {
+  margin: 6px 0;
+}
+.config-layer {
+  grid-template-columns: 150px minmax(0, 1.1fr) minmax(0, 2fr);
+  margin: 18px 0;
+  align-items: start;
+}
+.config-layer > div {
+  margin-top: 28px;
+}
+.config-feedback:not(:empty) {
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  margin-top: 14px;
+}
+.config footer {
+  margin-top: 20px;
+  justify-content: flex-end;
+  gap: 16px;
+}
+.config-cancel {
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--secondary);
+}
+.config-check-paths {
+  font-weight: 550;
+  color: var(--blue);
+  font-size: 14px;
+}
+.config .tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.config .tile svg {
+  color: inherit;
+}
+@media (max-width: 720px) {
+  .config-content {
+    padding: 22px 15px 44px;
+  }
+  .config #top .brand {
+    padding: 0 13px;
+  }
+  .config .header-end span {
+    display: none;
+  }
+  .config .brand b {
+    display: block;
+  }
+  .config-pair,
+  .config-layer {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+  .config-layer > div {
+    margin: 0;
+  }
+  .config-layer + .config-layer {
+    padding-top: 17px;
+    border-top: 1px solid var(--line);
+  }
+  .config-block {
+    padding: 17px;
+  }
+  .config-item {
+    padding: 16px;
+    gap: 10px;
+  }
+  .config-item > span:not(.tile) {
+    display: none;
+  }
+  .config-row {
+    flex-direction: column;
+    align-items: start;
+    gap: 16px;
+  }
+  .config footer {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .config footer .primary {
+    width: 100%;
+  }
+  .config-heading {
+    margin-bottom: 14px;
+  }
+  .config input:not([type='checkbox']),
+  .config textarea,
+  .config select {
+    font-size: 16px;
+  }
+}

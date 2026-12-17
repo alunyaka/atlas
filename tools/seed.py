@@ -9,6 +9,27 @@ from tempfile import TemporaryDirectory
 from .admin import Store, home
 
 
+def sample_link(repo, sha, location):
+    from .links import permalink
+    from .repo import RepoError
+
+    try:
+        path = location["path"]
+        blob = next(repo._tree(sha, path, recursive=False), None)
+    except RepoError:
+        return None
+    if not blob or blob[1][1] != b"39fa4fc8c6899cdd53b5fdfbf3074c675ffe7536":
+        return None
+    origin = "0f96d0b7e777bf365a5b80d77e881c32c904fd71"
+    url = permalink(
+        "https://github.com/alunyaka/atlas",
+        "github",
+        origin,
+        {**location, "path": "examples/helpdesk/" + path},
+    )
+    return {"url": url, "sha": origin, "provider": "github", "sample": True}
+
+
 def sample(state, name, title):
     def git(*args):
         return subprocess.check_output(

@@ -32,7 +32,7 @@ implementation = "implement", reference, "{",
                  [ "handler", STRING ], [ "source", STRING ], [ "ticket", STRING ],
                  "}" ;
 test           = "test", ID, "for", ID, "{",
-                 "runner", STRING, "target", STRING, "covers", ids,
+                 [ "runner", STRING ], "target", STRING, "covers", ids,
                  "}" ;
 
 ids            = ID, { ",", ID } ;

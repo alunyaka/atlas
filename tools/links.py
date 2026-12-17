@@ -1,14 +1,44 @@
-"""Статическая проверка ссылок на Python в рабочем дереве без импорта проекта."""
+"""Статическая проверка диапазонов и ссылок на Python в рабочем дереве без импорта проекта."""
 
 import ast
+import re
+from urllib.parse import quote
 from functools import cache
 from pathlib import Path
 
 
 def safe_path(name):
     """Проверка исходного пути до нормализации или обращения к диску."""
-    return (isinstance(name, str) and name.isprintable() and "\\" not in name and ":" not in name
-            and all(part and not part.startswith(".") for part in name.split("/")))
+    return (
+        isinstance(name, str)
+        and name.isprintable()
+        and "\\" not in name
+        and ":" not in name
+        and all(part and not part.startswith(".") for part in name.split("/"))
+    )
+
+
+def marker(value):
+    """A marker is language independent. Lines are 1-based and inclusive."""
+    path, sep, rest = value.partition("::")
+    symbol, dash, span = rest.rpartition(" - ")
+    if not sep or not dash or not safe_path(path) or path.strip() != path:
+        raise ValueError("ожидается относительный путь::функция или класс - начало:конец")
+    if not symbol.strip() or symbol != symbol.strip() or not symbol.isprintable():
+        raise ValueError("укажите функцию или класс")
+    if not re.fullmatch(r"[1-9][0-9]{0,8}:[1-9][0-9]{0,8}", span):
+        raise ValueError("укажите две положительные строки через двоеточие")
+    start, end = map(int, span.split(":"))
+    if start > end:
+        raise ValueError("последняя строка раньше первой")
+    return {"path": path, "symbol": symbol, "start": start, "end": end}
+
+
+def permalink(web, provider, sha, location):
+    path = quote(location["path"], safe="/")
+    a, b = location["start"], location["end"]
+    prefix, second = ("/-/blob/", "-") if provider == "gitlab" else ("/blob/", "-L")
+    return f"{web}{prefix}{sha}/{path}#L{a}" + (f"{second}{b}" if a != b else "")
 
 
 def _file(root, name):
@@ -38,8 +68,7 @@ def _symbols(path):
         if isinstance(node, functions):
             names.add(node.name)
         if isinstance(node, ast.ClassDef):
-            names.update(f"{node.name}.{child.name}" for child in node.body
-                         if isinstance(child, functions))
+            names.update(f"{node.name}.{child.name}" for child in node.body if isinstance(child, functions))
     return names
 
 
@@ -65,7 +94,7 @@ def _locations(handler, source):
 
 
 def check_links(model, repo_root):
-    """Возвращает все ошибки привязок реализации и pytest за один проход."""
+    """Возвращает все ошибки привязок реализации и тестов за один проход."""
     root = Path(repo_root)
     if root.is_symlink() or not root.is_dir():
         return [f"{root} — нужен корневой каталог репозитория без символьной ссылки"]
@@ -90,14 +119,23 @@ def check_links(model, repo_root):
         raise ValueError(f"обработчик {handler!r} не найден{location}")
 
     def test(binding):
+        if loc := binding.get("marker"):
+            file = _file(root, loc["path"])
+            length = len(file.read_bytes().splitlines())
+            if loc["end"] > length:
+                raise ValueError(f"{loc['path']} содержит {length} строк, запрошена {loc['end']}")
+            return
         if binding["runner"] != "pytest":
             raise ValueError(f"поддерживается только pytest, указан {binding['runner']!r}")
         file, _, selector = binding["target"].partition("::")
         # Конкретный вариант параметризации проверяет pytest во время сбора.
         symbol, bracket, param = selector.partition("[")
         parts = symbol.split("::")
-        if (len(parts) not in (1, 2) or not all(p.isidentifier() for p in parts)
-                or (bracket and not param.endswith("]"))):
+        if (
+            len(parts) not in (1, 2)
+            or not all(p.isidentifier() for p in parts)
+            or (bracket and not param.endswith("]"))
+        ):
             raise ValueError(f"ожидался путь.py::[Класс::]функция, получено {binding['target']!r}")
         if ".".join(parts) not in symbols(file):
             raise ValueError(f"не найден тест {binding['target']!r}")

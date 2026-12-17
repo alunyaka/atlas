@@ -102,7 +102,7 @@ TRACE = pytest.StashKey[Trace]()
 @pytest.fixture
 def atlas(request):
     if TRACE not in request.node.stash:
-        pytest.fail(f"Atlas — нет привязки runner pytest для {request.node.nodeid}")
+        pytest.fail(f"Atlas — нет привязки теста для {request.node.nodeid}")
     return request.node.stash[TRACE]
 
 
@@ -117,9 +117,12 @@ class Run:
         self.targets = {}
         self.traces = {}
         for binding in model["tests"].values():
-            if binding["runner"] != "pytest":
+            # The optional adapter also understands plain source markers.
+            if binding["runner"] not in (None, "pytest"):
                 continue
             target = binding["target"]
+            if loc := binding.get("marker"):
+                target = loc["path"] + "::" + loc["symbol"]
             if target in self.targets:
                 raise pytest.UsageError(f"Atlas — несколько тестов для {target}")
             self.targets[target] = binding

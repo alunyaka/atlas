@@ -1,7 +1,9 @@
+import { settings } from './settings.js'
 import { icon, button, esc } from './model.js'
 
 const query = new URLSearchParams(location.search)
-let session,
+let layout = '',
+  session,
   current = {}
 const $ = (s) => document.querySelector(s)
 const short = (sha) => sha.slice(0, 8)
@@ -15,7 +17,7 @@ export async function request(action, payload, params = {}) {
   const options = { headers: {} }
   if (payload !== undefined) {
     options.method = 'POST'
-    options.body = JSON.stringify(payload)
+    options.body = JSON.stringify(layout ? { ...payload, layout } : payload)
     options.headers = {
       'Content-Type': 'application/json',
       'X-Atlas': '1',
@@ -44,7 +46,7 @@ async function logout() {
 }
 export function problem(err) {
   gate(`<h1>Не удалось открыть проект</h1><p>${esc(err.message)}</p>
-    <a class="primary" href="/">Вернуться в Atlas</a>${session?.user ? '<button id="leave">Выйти</button>' : ''}`)
+    <a class="primary" href="/">Вернуться в Atlas</a>${session?.administrator ? '<p><a class="config-back" href="?manage=projects">Управление проектами</a></p>' : ''}${session?.user ? '<button id="leave">Выйти</button>' : ''}`)
   if ($('#leave')) $('#leave').onclick = logout
 }
 
@@ -85,6 +87,8 @@ export async function start() {
     const [model, source] = await Promise.all([request('model'), request('source')])
     return { model, source: { ...source, access: { analysis: 'read', code: 'read', tests: 'read' } } }
   }
+  if (session.administrator && (query.has('manage') || !session.projects.length))
+    return settings(request, session, logout)
   if (!session.projects.length)
     return problem(new Error('У вас пока нет проектов. Попросите администратора назначить роль.'))
   const project = session.projects.find((p) => p.id === (query.get('project') || session.projects[0].id))
@@ -92,11 +96,14 @@ export async function start() {
   current = { project: project.id, branch: query.get('branch') || project.base }
   if (pinned) current.revision = query.get('revision')
   const result = await request('workspace')
+  result.source.projectTitle = project.title
+  layout = result.source.layout || ''
   history.replaceState(null, '', link())
   return result
 }
 
-export function teamHeader(source, title) {
+export function teamHeader(source, productTitle) {
+  const title = source.projectTitle || productTitle
   const { branch, user, revision, access } = source
   const editing = location.hash === '#/edit'
   const edit = Object.values(access).includes('edit')
@@ -143,6 +150,17 @@ export function workspaceActions(model, dialog, copy, toast) {
   const rights = { none: 'Скрыто', read: 'Просмотр', edit: 'Редактирование' }
   const version = (sha) => link({ revision: sha }, location.hash === '#/edit' ? '#/' : location.hash)
   const wide = () => $('#modal').classList.add('wide')
+  const management = session.administrator
+    ? `<a class="picker-row" href="?manage=projects">${icon('settings-2', 18)}Управление проектами</a>`
+    : ''
+  const details = source.layers
+    ? Object.entries(source.layers)
+        .map(
+          ([k, l]) =>
+            `<p>${{ analysis: 'Аналитика', code: 'Код', tests: 'Тесты' }[k]} · ${esc(l.repository)} · <code>${short(l.sha)}</code></p>`,
+        )
+        .join('')
+    : ''
   const actions = {
     logout,
     projects: () =>
@@ -158,12 +176,15 @@ export function workspaceActions(model, dialog, copy, toast) {
               'boxes',
             ),
           )
-          .join('') + task('branches', 'Ветки проекта', 'git-branch'),
+          .join('') +
+          task('branches', 'Ветки проекта', 'git-branch') +
+          management,
       ),
     branches: () =>
       dialog(
         'Ветки проекта',
         `<p>Открыта версия <code>${short(revision)}</code></p>` +
+          details +
           source.branches
             .map((b) =>
               row(
@@ -182,11 +203,12 @@ export function workspaceActions(model, dialog, copy, toast) {
     account: () =>
       dialog(
         esc(user),
-        `<p>Доступ к проекту «${esc(model.data.product.title)}»</p>
+        `<p>Доступ к проекту «${esc(source.projectTitle || model.data.product.title)}»</p>
       <dl class="rights"><dt>Аналитика</dt><dd>${rights[access.analysis]}</dd><dt>Код</dt><dd>${rights[access.code]}</dd><dt>Тесты</dt><dd>${rights[access.tests]}</dd></dl>` +
           task('branches', 'Ветки проекта', 'git-branch') +
           task('history', 'История изменений', 'clock-3') +
           task('share', 'Поделиться ссылкой', 'share-2') +
+          management +
           task('help', 'Как пользоваться Atlas', 'circle-help') +
           task('logout', 'Выйти', 'arrow-right'),
       ),
@@ -195,7 +217,7 @@ export function workspaceActions(model, dialog, copy, toast) {
       else
         dialog(
           'Создать рабочую ветку?',
-          `<p>Atlas создаст ветку от <b>${esc(branch)}</b> · <code>${short(revision)}</code>. Передайте её имя агенту, чтобы работать вместе.</p><p>Черновик виден только вам. После коммита изменения появятся в Git.</p><button class="primary confirm" data-action="create">${icon('git-branch', 16)}Создать ветку</button>`,
+          `<p>Atlas создаст ветку от <b>${esc(branch)}</b> · <code>${short(revision)}</code>. Передайте её имя агенту, чтобы работать вместе.</p><p>Черновик виден только вам. После коммита изменения появятся в Git.</p>${source.multiple ? `<p>Ветка появится в первом доступном для записи репозитории. В остальных она создаётся с первым коммитом. Фиксируйте изменения каждого репозитория отдельно.</p>${details}` : ''}<button class="primary confirm" data-action="create">${icon('git-branch', 16)}Создать ветку</button>`,
         )
     },
     create: async () => {
@@ -208,7 +230,7 @@ export function workspaceActions(model, dialog, copy, toast) {
       const { commits } = await request('history')
       dialog(
         'История изменений',
-        `<p>Ветка <b>${esc(branch)}</b> · до 60 последних коммитов</p>` +
+        `<p>Ветка <b>${esc(branch)}</b> · до 60 последних ${source.multiple ? 'снимков Atlas' : 'коммитов'}</p>` +
           (branch !== base ? task('diff', 'Сравнить с ' + esc(base), 'split') : '') +
           commits
             .map(
@@ -236,21 +258,24 @@ export function workspaceActions(model, dialog, copy, toast) {
     openFile: async (ref) => {
       const file = await request('file', undefined, { ref, revision })
       const [layer, id] = ref.split(':')
+      const marker = layer === 'tests' ? model.data.tests[id].marker : null
       const target =
         layer === 'code'
           ? model.data.implements[id].handler?.split('.').pop()
           : model.data.tests[id].target.split('::').pop()?.split('[')[0]
       const lines = file.text.split('\n')
-      const match = lines.findIndex((line) => target && line.includes('def ' + target + '('))
+      const match = marker
+        ? marker.start - 1
+        : lines.findIndex((line) => target && line.includes('def ' + target + '('))
       const label =
         layer === 'code'
           ? model.data.implements[id].handler
-          : model.data.tests[id].target.split('::').slice(1).join('::')
+          : marker?.symbol || model.data.tests[id].target.split('::').slice(1).join('::')
       const title = esc(id) + (label ? ' → ' + esc(label) : '')
       dialog(
         title,
-        `<p><code>${esc(file.path)}</code>${match >= 0 ? ' · строка ' + (match + 1) : ''} · ${short(revision)}</p>
-       <pre class="source-code">${lines.map((l, i) => `<span ${i === match ? 'class="highlight"' : ''}><i>${i + 1}</i>${esc(l)}</span>`).join('\n')}</pre>`,
+        `<p><code>${esc(file.path)}</code>${marker ? ' · строки ' + marker.start + '–' + marker.end : match >= 0 ? ' · строка ' + (match + 1) : ''} · ${short(source.layers?.[layer]?.sha || revision)}</p>
+       ${marker && marker.end > lines.length - Number(!lines.at(-1)) ? '<p class="critical">Указанный диапазон выходит за пределы файла</p>' : ''}<pre class="source-code">${lines.map((l, i) => `<span ${(marker ? i >= match && i < marker.end : i === match) ? 'class="highlight"' : ''}><i>${i + 1}</i>${esc(l)}</span>`).join('\n')}</pre>`,
       )
       wide()
       const code = $('.source-code')
@@ -272,7 +297,7 @@ export function workspaceActions(model, dialog, copy, toast) {
         if (
           location.hash !== '#/edit' &&
           !$('dialog[open]') &&
-          (head.revision !== revision || head.run !== source.run)
+          (head.revision !== revision || head.run !== source.run || head.layout !== source.layout)
         )
           location.reload()
       } catch (e) {

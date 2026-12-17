@@ -101,7 +101,7 @@ function requirementRuns(model, scenarios) {
     `<p class="requirement-runs ${tone}">${icon(symbol, 16)}<span>${label}</span></p>`
   if (!tests.size) return summary('Нет связанных автотестов')
   const title = 'Запуски на этой версии · '
-  if (!rows.length) return summary(title + 'нет данных')
+  if (!rows.length) return ''
   if (!revision || !report.revision) return summary('Версия запуска не подтверждена', '', 'circle-alert')
   if (report.revision !== revision) return summary('Запуск для другой версии', '', 'circle-alert')
   const count = (status) => rows.filter((r) => r.status === status).length
@@ -148,8 +148,7 @@ export function requirementBody(model, req) {
 function runSummary(model, test) {
   const { report, revision } = model.source || {}
   const result = report?.results.find((r) => r.test === test.id)
-  if (!result)
-    return `<div class="muted">${icon('info', 15)}${report ? 'В отчёте нет результата этого теста' : 'Нет данных о запусках'}</div>`
+  if (!result) return '<div class="marker-hint">Для этой версии нет данных о запуске</div>'
   const [tone, label] = outcomes[result.status]
   const verified = report.revision && revision
   const current = verified && report.revision === revision
@@ -180,11 +179,23 @@ function runSummary(model, test) {
   </div>`
 }
 
+export function markerLink(test, ref) {
+  if (!test.marker) return ''
+  const { start, end } = test.marker
+  const lines = start === end ? 'строку ' + start : 'строки ' + start + '–' + end
+  if (!ref) return ''
+  return `<a class="marker-link" target="_blank" rel="noopener noreferrer" href="${esc(ref.url)}" title="${esc(ref.url)}">Открыть ${lines} в ${ref.provider === 'gitlab' ? 'GitLab' : 'GitHub'} ${icon('external-link', 15)}</a>`
+}
+
 export function testSource(model, test) {
   if (!visible(model, 'tests')) return ''
+  const ref = model.source?.references?.[test.id]
   return `<div class="panel source">
-    <div class="section-title"><h3>${icon('file-code-2', 16)}${esc(test.runner)}</h3>${openSource(model, 'tests', test.id)}${button('copy-target', 'copy', 'Скопировать путь', 16)}</div>
+    <div class="section-title"><h3>${icon('file-code-2', 16)}Исходный код</h3>${openSource(model, 'tests', test.id)}${button('copy-target', 'copy', 'Скопировать привязку', 16)}</div>
     <code id="target">${esc(test.target)}</code>
+    ${markerLink(test, ref)}
+    ${ref?.sample ? '<div class="marker-hint">Образец на GitHub · файл совпадает с демо</div>' : test.marker && !ref ? '<div class="marker-hint">Сайт репозитория не настроен</div>' : ''}
+    ${model.source?.multiple && ref && !ref.sample ? `<div class="marker-hint">Репозиторий ${esc(model.source.layers.tests.repository)} · ${esc(ref.sha.slice(0, 8))}</div>` : ''}
     ${runSummary(model, test)}
   </div>`
 }

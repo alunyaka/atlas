@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .links import permalink
+from .layers import LayerReadError, LayerRepo
 from .atlas import AtlasError, load, safe_path
 from .repo import Conflict, MANIFEST, MAX_FILE, MAX_PROJECT, Repo
 
@@ -26,9 +28,11 @@ def require(condition, message="Действие недоступно", status=4
         raise Problem(status, message)
 
 
-def parse_files(files):
+def parse_files(files, unassigned=False):
     """Materialize only validated DSL paths. No checkout or execution of project code."""
-    if MANIFEST not in files or sum(len(s.encode()) for s in files.values()) > MAX_PROJECT:
+    if (not unassigned and MANIFEST not in files) or sum(
+        len(s.encode()) for s in files.values()
+    ) > MAX_PROJECT:
         raise Problem(422, "Нет манифеста или проект больше 4 МиБ")
     with TemporaryDirectory() as temp:
         for name, text in files.items():
@@ -46,7 +50,7 @@ def parse_files(files):
             model = load(temp)
         except AtlasError as exc:
             raise Problem(422, str(exc).replace(temp + "/", "")) from None
-    return model, json.loads(files[MANIFEST])
+    return model, None if unassigned else json.loads(files[MANIFEST])
 
 
 def redact(model, access):
@@ -143,7 +147,18 @@ class Project:
         self.config = config
         self.id = config["id"]
         self.lock = threading.Lock()
-        self.repo = Repo(state.home / "cache" / self.id, config["remote"], config["root"], config["base"])
+        from .catalog import connections
+
+        with state.db() as db:
+            self.spec, self.connections, self.version = connections(db, self.id)
+        self.scope = self.id + ":" + self.version if self.version else self.id
+        if self.spec:
+            self.repo = LayerRepo(state, self.id, self.spec, self.connections, self.version)
+        else:
+            self.repo = Repo(
+                state.home / "cache" / self.id, config["remote"], config["root"], config["base"]
+            )
+        self.invalid = False
         self.updated = 0
 
     def snapshot(self, revision, trusted, access, files=None):
@@ -185,24 +200,60 @@ class Project:
                 for k, obj in saved.items()
             }
 
+    def references(self, model, revision):
+        rid = self.spec["layers"]["tests"]["repository"] if self.spec else self.id
+        config = self.connections[rid]
+        sha = self.repo.resolve(revision)[rid] if self.spec else revision
+        web = config["web"]
+        links = {}
+        for tid, t in model["tests"].items():
+            if not (loc := t.get("marker")):
+                continue
+            if web:
+                links[tid] = {
+                    "url": permalink(web, config["provider"], sha, loc),
+                    "provider": config["provider"],
+                    "sha": sha,
+                }
+            elif (
+                config["remote"] == str(self.state.home / "samples/helpdesk.git")
+                and loc["path"] == "tests/test_flow.py"
+            ):
+                # Seeded bare repositories have no web UI. Only point to the public
+                # example if its file is byte-identical to the pinned source.
+                from .seed import sample_link
+
+                repo = self.repo.repos[rid] if self.spec else self.repo
+                if link := sample_link(repo, sha, loc):
+                    links[tid] = link
+        return links
+
     def report(self, revision):
         with self.state.db() as db:
             row = db.execute(
                 "SELECT payload FROM runs WHERE project=? AND revision=? ORDER BY id DESC LIMIT 1",
-                (self.id, revision),
+                (self.scope, revision),
             ).fetchone()
         return json.loads(row[0]) if row else None
 
     def execute(self, action, actor, access, branch, query, payload):
         with self.lock:
-            if (
-                time.monotonic() - self.updated >= 5
-                or action in ("commit", "create", "run")
-                or not self.updated
-            ):
-                self.repo.refresh()
-                self.updated = time.monotonic()
-            return self._action(action, actor, access, branch, query, payload)
+            require(not self.invalid, "Настройки изменились. Обновите проект.", 409)
+            try:
+                if (
+                    time.monotonic() - self.updated >= 5
+                    or action in ("commit", "create", "run")
+                    or not self.updated
+                ):
+                    self.repo.refresh()
+                    self.updated = time.monotonic()
+                return self._action(action, actor, access, branch, query, payload)
+            except LayerReadError:
+                if "none" in access.values():
+                    raise Problem(
+                        422, "Не удалось прочитать модель. Попросите владельца проверить пути."
+                    ) from None
+                raise
 
     def _action(self, action, actor, access, branch, query, body):
         repo, user = self.repo, actor["id"]
@@ -213,9 +264,17 @@ class Project:
         require(
             branch in branches and (branch == base or branch.startswith("atlas/")), "Ветка недоступна", 404
         )
+        if self.spec:
+            repo.observe(base)
+            if branch != base:
+                repo.observe(branch)
         head = branches[branch]
         if action == "head":
-            return {"revision": head, "run": self.run_id(head) if access["tests"] != "none" else 0}
+            return {
+                "revision": head,
+                "layout": self.version,
+                "run": self.run_id(head) if access["tests"] != "none" else 0,
+            }
         revision = query.get("revision") or head
         if action == "run":
             revision = body.get("revision")
@@ -247,6 +306,10 @@ class Project:
             and bool(layers)
         )
 
+        if action in ("draft", "validate", "commit", "create"):
+            require(
+                body.get("layout", "") == self.version, "Изменились настройки слоёв. Обновите проект.", 409
+            )
         if action in ("files", "draft", "validate", "commit"):
             require(writable)
             require(files.get(MANIFEST) == trusted_files[MANIFEST], "Манифест рабочей ветки изменён", 409)
@@ -267,6 +330,12 @@ class Project:
                 "Недопустимое изменение файла",
                 403,
             )
+            if self.spec and repo.multi:
+                require(
+                    len({repo.locations[p][0] for p in changes}) <= 1,
+                    "Сохраните изменения разных репозиториев по отдельности.",
+                    422,
+                )
             if action == "draft":
                 original = body.get("base", {})
                 require(
@@ -286,7 +355,7 @@ class Project:
                 raise Conflict("Ветка изменилась. Сопоставьте новую версию с черновиком.")
             next_model = self.snapshot(None, trusted, access, files | changes)
             if action == "validate":
-                return {"model": next_model}
+                return {"model": next_model, "references": self.references(next_model, revision)}
             sha = repo.commit(branch, head, changes, body.get("message"), user, actor["email"])
             self.draft(user, branch, layers, {"changes": {}})
             self.state.audit(user, action, self.id, branch, sha)
@@ -297,7 +366,8 @@ class Project:
             payload = json.dumps(check_run(body, model), ensure_ascii=False)
             with self.state.db() as db:
                 db.execute(
-                    "INSERT INTO runs(project,revision,payload) VALUES(?,?,?)", (self.id, revision, payload)
+                    "INSERT INTO runs(project,revision,payload) VALUES(?,?,?)",
+                    (self.scope, revision, payload),
                 )
             self.state.audit("CI", "report", self.id, branch, revision)
             return {"revision": revision}
@@ -306,7 +376,10 @@ class Project:
             if body.get("revision") != head:
                 raise Conflict("Обновите страницу. Ветка уже изменилась.")
             work = "atlas/" + user + "/" + secrets.token_hex(5)
-            repo.create(work, revision)
+            if self.spec:
+                repo.create(work, revision, access)
+            else:
+                repo.create(work, revision)
             self.state.audit(user, action, self.id, work, revision)
             return {"branch": work, "revision": revision}
         if action == "diff":
@@ -321,7 +394,9 @@ class Project:
         if action == "file":
             path = paths.get(query.get("ref"))
             require(path)
-            return {"path": path, "text": repo.source(revision, path)}
+            layer = query["ref"].split(":")[0]
+            text = repo.source(revision, path, layer) if self.spec else repo.source(revision, path)
+            return {"path": path, "text": text}
         require(action == "workspace", "Неизвестный запрос", 404)
         runs = access["tests"] != "none"
         info = {
@@ -334,14 +409,24 @@ class Project:
             "access": access,
             "writable": writable,
             "sources": paths,
+            "layout": self.version,
+            "references": self.references(model, revision),
+            "multiple": bool(self.spec and repo.multi),
             "run": self.run_id(revision) if runs else 0,
             "report": self.report(revision) if runs else None,
             "branches": [base] + [k for k in branches if k != base and k.startswith("atlas/")],
         }
+        if self.spec:
+            heads = repo.resolve(revision)
+            info["layers"] = {
+                layer: {"repository": part["repository"], "sha": heads[part["repository"]]}
+                for layer, part in self.spec["layers"].items()
+                if access[layer] != "none"
+            }
         return {"source": info, "model": model}
 
     def run_id(self, sha):
         with self.state.db() as db:
             return db.execute(
-                "SELECT coalesce(max(id),0) FROM runs WHERE project=? AND revision=?", (self.id, sha)
+                "SELECT coalesce(max(id),0) FROM runs WHERE project=? AND revision=?", (self.scope, sha)
             ).fetchone()[0]

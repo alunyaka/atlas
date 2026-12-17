@@ -32,14 +32,28 @@ class CompanyTests(unittest.TestCase):
         work = home / "work"
         work.mkdir()
         shutil.copytree(ROOT / "examples/helpdesk/atlas", work / "support")
-        shutil.copytree(ROOT / "examples/marketplace", work / "market",
-                        ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
+        shutil.copytree(
+            ROOT / "examples/marketplace",
+            work / "market",
+            ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"),
+        )
 
         def git(*args):
             return subprocess.check_output(
-                ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Tester",
-                 "-c", "user.email=qa@example.org", *args], cwd=work, text=True,
-                env={"PATH": os.environ["PATH"], "HOME": str(home)}, stderr=subprocess.PIPE,
+                [
+                    "git",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "user.name=Tester",
+                    "-c",
+                    "user.email=qa@example.org",
+                    *args,
+                ],
+                cwd=work,
+                text=True,
+                env={"PATH": os.environ["PATH"], "HOME": str(home)},
+                stderr=subprocess.PIPE,
             ).strip()
 
         git("init", "--initial-branch=main", "-q")
@@ -63,17 +77,24 @@ class CompanyTests(unittest.TestCase):
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
         env = {
             "REQUEST_METHOD": "GET" if body is None else "POST",
-            "PATH_INFO": "/api/" + action, "QUERY_STRING": urlencode(query),
-            "HTTP_COOKIE": self.cookie, "wsgi.url_scheme": "https",
+            "PATH_INFO": "/api/" + action,
+            "QUERY_STRING": urlencode(query),
+            "HTTP_COOKIE": self.cookie,
+            "wsgi.url_scheme": "https",
         }
         if body is not None:
-            env.update({"CONTENT_TYPE": "application/json", "CONTENT_LENGTH": str(len(raw)),
-                        "wsgi.input": BytesIO(raw)})
+            env.update(
+                {
+                    "CONTENT_TYPE": "application/json",
+                    "CONTENT_LENGTH": str(len(raw)),
+                    "wsgi.input": BytesIO(raw),
+                }
+            )
         env.update(headers or {})
         setup_testing_defaults(env)
         responses = []
         output = b"".join(self.app(env, lambda code, fields: responses.append((code, dict(fields)))))
-        (code, self.headers), = responses
+        ((code, self.headers),) = responses
         self.assertEqual(int(code.split()[0]), status, output.decode()[:500])
         self.assertEqual(self.headers["Content-Length"], str(len(output)))
         self.assertIn("no-store", self.headers["Cache-Control"])
@@ -100,9 +121,179 @@ class CompanyTests(unittest.TestCase):
 
     def ci_token(self, *args):
         return subprocess.check_output(
-            [sys.executable, "-m", "tools.admin", "ci-token", "desk", *args], cwd=ROOT, text=True,
+            [sys.executable, "-m", "tools.admin", "ci-token", "desk", *args],
+            cwd=ROOT,
+            text=True,
             env=dict(os.environ, ATLAS_HOME=str(self.state.home)),
         ).strip()
+
+    def test_catalog_authorization_and_restricted_remotes(self):
+        self.login()
+        self.request("catalog", status=403)
+        self.request("paths", project="desk", status=403)
+        for action in ("repository", "check-project", "save-project"):
+            self.authenticated(action, {}, status=403)
+        self.state.admin("member")
+        _, session = self.login()
+        self.assertTrue(session["administrator"])
+        self.assertEqual(len(self.request("catalog")["repositories"]), 3)
+        self.request("save-project", {}, headers=APP_HEADER, status=403)
+        self.authenticated("repository", {"id": "local", "remote": str(self.state.home)}, status=403)
+        self.authenticated(
+            "repository", {"id": "desk", "edit": True, "web": "javascript:alert(1)"}, status=422
+        )
+        layout = self.request("paths", project="desk")["layers"]
+        self.assertEqual(layout["tests"]["paths"], ["support/tests.atlas"])
+        body = {"id": "project", "title": "One", "layers": layout}
+        for path in ("../file.atlas", "/file.atlas", "foo.py", ".hidden.atlas"):
+            layout["tests"]["paths"] = [path]
+            self.authenticated("check-project", body, status=422)
+        layout["tests"]["paths"] = ["support/tests.atlas"]
+        self.authenticated("repository", {"id": "desk", "edit": True, "enabled": False})
+        self.authenticated("save-project", body, status=422)
+
+    def test_transition_from_a_manifest_keeps_grants_and_protects_drafts(self):
+        self.state.admin("member")
+        self.login()
+        layers = self.request("paths", project="desk")["layers"]
+        self.assertEqual(layers["tests"]["paths"], ["support/tests.atlas"])
+        config = {"id": "desk", "title": "Migrated", "edit": True, "version": None, "layers": layers}
+        project = {"project": "desk"}
+        start = {"revision": self.sha}
+        branch = self.authenticated("create", start, **project)["branch"]
+        paths = self.request("files", branch=branch, **project)["files"]
+        file = "tests.atlas"
+        self.authenticated(
+            "draft",
+            start | {"changes": {file: paths[file] + "\n"}, "base": paths},
+            branch=branch,
+            **project
+        )
+        self.authenticated("save-project", config, status=409)
+        self.authenticated("draft", start | {"changes": {}}, branch=branch, **project)
+        self.authenticated("save-project", config)
+        snapshot = self.request("workspace", branch=branch, **project)["source"]
+        self.assertEqual(snapshot["access"], {"analysis": "read", "tests": "edit", "code": "read"})
+        self.assertTrue(snapshot["layout"])
+        self.assertEqual(
+            list(self.request("files", branch=branch, **project)["files"]), ["support/tests.atlas"]
+        )
+        self.authenticated("commit", start | {"changes": {}}, branch=branch, status=409, **project)
+        self.authenticated("save-project", config, status=409)
+        self.authenticated("save-project", config | {"version": snapshot["layout"], "title": "Renamed"})
+        self.assertEqual(self.request("workspace", **project)["source"]["layout"], snapshot["layout"])
+
+    def test_three_repositories_and_commit_isolation(self):
+        from tools.catalog import save_repo
+
+        self.state.admin("member")
+        self.login()
+        root = self.state.home.parent
+        source = ROOT / "examples/helpdesk/atlas"
+        manifest = json.loads((source / "atlas.project.json").read_text())
+        config = {"id": "split", "title": "Pilot", "layers": {}}
+        heads = {}
+        origins = {}
+        for layer, names in manifest["layers"].items():
+            rid = "team-" + layer
+            work = root / rid
+            folder = work / "atlas"
+            folder.mkdir(parents=True)
+            for name in names:
+                shutil.copyfile(source / name, folder / name)
+            if layer == "tests":
+                shutil.copytree(
+                    source.parent / "tests", work / "tests", ignore=shutil.ignore_patterns("__pycache__")
+                )
+            (work / "unused.atlas").write_text("deliberately invalid")
+
+            def git(*args):
+                return subprocess.check_output(
+                    [
+                        "git",
+                        "-c",
+                        "core.hooksPath=/dev/null",
+                        "-c",
+                        "user.name=t",
+                        "-c",
+                        "user.email=t@example.org",
+                        *args,
+                    ],
+                    cwd=work,
+                    text=True,
+                ).strip()
+
+            base = "develop" if layer == "tests" else "main"
+            git("init", "-q", "--initial-branch=" + base)
+            git("add", ".")
+            git("commit", "-qm", "Initial")
+            heads[layer] = git("rev-parse", "HEAD")
+            origins[layer] = str(work) + ".git"
+            git("clone", "--bare", "-q", ".", origins[layer])
+            save_repo(
+                self.state,
+                {
+                    "id": rid,
+                    "remote": origins[layer],
+                    "web": "https://github.com/acme/" + rid,
+                    "base": base,
+                },
+                local=True,
+            )
+            config["layers"][layer] = {"repository": rid, "paths": ["atlas/" + p for p in names]}
+        self.assertEqual(self.authenticated("check-project", config)["tests"], 6)
+        self.authenticated("save-project", config)
+        main = {"project": "split"}
+        initial = self.request("workspace", **main)["source"]
+        test_link = initial["references"]["timeout"]["url"]
+        self.assertEqual(
+            test_link,
+            "https://github.com/acme/team-tests/blob/" + heads["tests"] + "/tests/test_flow.py#L42-L49",
+        )
+        self.assertTrue(initial["multiple"])
+        edit = config | {"edit": True, "version": "stale"}
+        self.authenticated("save-project", edit, status=409)
+        self.authenticated("save-project", edit | {"version": initial["layout"], "title": "Updated"})
+        start = {"revision": initial["revision"], "layout": initial["layout"]}
+        self.authenticated("create", start | {"layout": "stale"}, status=409, **main)
+        branch = self.authenticated("create", start, **main)["branch"]
+        query = main | {"branch": branch}
+        files = self.request("files", **query)["files"]
+        test = "team-tests/atlas/tests.atlas"
+        code = "team-code/atlas/implementation.atlas"
+        changes = {test: files[test].replace("42:49", "42:48")}
+        payload = start | {"message": "Range", "changes": changes}
+        self.authenticated(
+            "commit", payload | {"changes": changes | {code: files[code] + "\n"}}, status=422, **query
+        )
+        self.authenticated(
+            "commit", payload | {"changes": {"team-tests/tests/test_flow.py": "edit"}}, status=403, **query
+        )
+        new = self.authenticated("commit", payload, **query)["revision"]
+        active = self.request("workspace", **query)["source"]
+        sha = active["layers"]["tests"]["sha"]
+        self.assertEqual(active["revision"], new)
+        self.assertNotEqual(sha, heads["tests"])
+        self.assertEqual(
+            active["references"]["timeout"]["url"],
+            test_link.replace(heads["tests"], sha).replace("L49", "L48"),
+        )
+        self.assertEqual(active["layers"]["code"]["sha"], heads["code"])
+        self.assertEqual(
+            git("--git-dir=" + origins["tests"], "diff", "--name-only", heads["tests"], sha),
+            "atlas/tests.atlas",
+        )
+        self.assertEqual(git("--git-dir=" + origins["code"], "branch", "--list", branch), "")
+        self.assertEqual(self.request("workspace", **main)["source"]["revision"], initial["revision"])
+        old = self.request("workspace", revision=start["revision"], **query)
+        self.assertEqual(old["source"]["references"]["timeout"]["url"], test_link)
+        self.assertEqual(len(self.request("history", **query)["commits"]), 2)
+        self.authenticated("commit", payload, status=409, **query)
+        self.state.grant("member", "split", "guest")
+        self.login()
+        guest = self.request("workspace", **query)["source"]
+        self.assertNotIn("tests", guest["layers"])
+        self.assertEqual(guest["references"], {})
 
     def test_login_logout_and_cookie_policy(self):
         self.request("session", status=401)
@@ -123,8 +314,9 @@ class CompanyTests(unittest.TestCase):
             stored = db.execute("SELECT id FROM sessions").fetchone()[0]
             self.assertEqual(stored, digest(cookie.value))
             self.assertNotEqual(stored, cookie.value)
-            self.assertNotEqual(db.execute("SELECT password FROM users").fetchone()[0],
-                                self.credentials["password"])
+            self.assertNotEqual(
+                db.execute("SELECT password FROM users").fetchone()[0], self.credentials["password"]
+            )
         self.authenticated("logout", {})
         cleared = SimpleCookie(self.headers["Set-Cookie"])[cookie.key]
         self.assertEqual(cleared["max-age"], "0")
@@ -138,10 +330,13 @@ class CompanyTests(unittest.TestCase):
 
     def test_project_list_filters_and_revocation(self):
         _, session = self.login()
-        self.assertEqual(session["projects"], [
-            {"id": "desk", "title": "Desk", "base": "main"},
-            {"id": "market", "title": "Market", "base": "main"},
-        ])
+        self.assertEqual(
+            session["projects"],
+            [
+                {"id": "desk", "title": "Desk", "base": "main"},
+                {"id": "market", "title": "Market", "base": "main"},
+            ],
+        )
         self.request("workspace", project="internal", status=403)
         self.request("workspace", project="missing", status=403)
         desk = self.request("workspace", project="desk")
@@ -160,12 +355,20 @@ class CompanyTests(unittest.TestCase):
 
     def test_csrf_required_for_mutations(self):
         self.request("login", self.credentials, status=403)
-        self.request("login", self.credentials, status=403,
-                     headers=APP_HEADER | {"HTTP_SEC_FETCH_SITE": "cross-site"})
+        self.request(
+            "login",
+            self.credentials,
+            status=403,
+            headers=APP_HEADER | {"HTTP_SEC_FETCH_SITE": "cross-site"},
+        )
         self.login()
         token_header = {"HTTP_X_ATLAS_CSRF": self.csrf}
-        for headers in [APP_HEADER, token_header, APP_HEADER | {"HTTP_X_ATLAS_CSRF": "old"},
-                        APP_HEADER | token_header | {"HTTP_SEC_FETCH_SITE": "same-site"}]:
+        for headers in [
+            APP_HEADER,
+            token_header,
+            APP_HEADER | {"HTTP_X_ATLAS_CSRF": "old"},
+            APP_HEADER | token_header | {"HTTP_SEC_FETCH_SITE": "same-site"},
+        ]:
             with self.subTest(headers=list(headers)):
                 self.request("create", {"revision": self.sha}, headers=headers, project="desk", status=403)
         self.request("logout", {}, headers=APP_HEADER, status=403)
@@ -198,10 +401,18 @@ class CompanyTests(unittest.TestCase):
         model = self.request("workspace", project="desk")["model"]
         name, test = next(iter(model["tests"].items()))
         scenario = model["scenarios"][test["scenario"]]
-        row = {"test": name, "status": "passed", "checks": test["covers"],
-               "steps": [s["id"] for s in scenario["steps"]]}
-        payload = {"revision": self.sha, "created": "2026-01-02T03:04:05Z",
-                   "environment": "CI", "results": [row]}
+        row = {
+            "test": name,
+            "status": "passed",
+            "checks": test["covers"],
+            "steps": [s["id"] for s in scenario["steps"]],
+        }
+        payload = {
+            "revision": self.sha,
+            "created": "2026-01-02T03:04:05Z",
+            "environment": "CI",
+            "results": [row],
+        }
         self.authenticated("run", payload, project="desk", status=401)
         saved, self.cookie = self.cookie, ""
         self.request("run", payload, project="market", headers=auth, status=401)
@@ -215,8 +426,9 @@ class CompanyTests(unittest.TestCase):
         self.assertNotEqual(rotated, token)
         self.request("run", payload, headers=auth, project="desk", status=401)
         self.ci_token("--revoke")
-        self.request("run", payload, project="desk", status=401,
-                     headers={"HTTP_AUTHORIZATION": "Bearer " + rotated})
+        self.request(
+            "run", payload, project="desk", status=401, headers={"HTTP_AUTHORIZATION": "Bearer " + rotated}
+        )
 
     def test_expiry_password_change_and_attempt_limit(self):
         self.login()
@@ -228,7 +440,9 @@ class CompanyTests(unittest.TestCase):
         self.request("session", status=401)
         self.request("login", self.credentials, headers=APP_HEADER, status=401)
         with self.state.db() as db:
-            db.execute("UPDATE attempts SET count=10, started=? WHERE account='member'", (int(time.time()),))
+            db.execute(
+                "UPDATE attempts SET count=10, started=? WHERE account='member'", (int(time.time()),)
+            )
         self.request("login", self.credentials, headers=APP_HEADER, status=429)
 
     def test_payload_and_method_contract(self):
@@ -238,9 +452,12 @@ class CompanyTests(unittest.TestCase):
         for invalid in [b"{}", b"[]", b"{", b'{"a": NaN}', b'{"a":"\\ud800"}']:
             with self.subTest(invalid=invalid):
                 self.request("login", invalid, headers=APP_HEADER, status=400)
-        self.request("login", self.credentials, headers=APP_HEADER | {"CONTENT_TYPE": "text/plain"}, status=415)
-        self.request("login", self.credentials, status=413,
-                     headers=APP_HEADER | {"CONTENT_LENGTH": str(LIMIT + 1)})
+        self.request(
+            "login", self.credentials, headers=APP_HEADER | {"CONTENT_TYPE": "text/plain"}, status=415
+        )
+        self.request(
+            "login", self.credentials, status=413, headers=APP_HEADER | {"CONTENT_LENGTH": str(LIMIT + 1)}
+        )
 
 
 if __name__ == "__main__":

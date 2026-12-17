@@ -118,14 +118,23 @@ export function summaryView(model) {
       ${
         tests
           ? metric('Проверки с тестами', model.ready, model.total, 'По привязкам в модели', 'gaps', '') +
-            metric(
-              'Пройдено тестов',
-              runs.size ? passed : null,
-              model.tests.length,
-              runs.size ? 'Ошибок · ' + failed + '　Без итога · ' + unknown : status,
-              'runs',
-              failed ? 'errors' : runs.size && !unknown ? 'reported' : '',
-            )
+            (!report
+              ? metric(
+                  'Тесты с маркерами',
+                  model.tests.filter((t) => t.marker).length,
+                  model.tests.length,
+                  'С указанными строками кода',
+                  'runs',
+                  '',
+                )
+              : metric(
+                  'Пройдено тестов',
+                  runs.size ? passed : null,
+                  model.tests.length,
+                  runs.size ? 'Ошибок · ' + failed + '　Без итога · ' + unknown : status,
+                  'runs',
+                  failed ? 'errors' : runs.size && !unknown ? 'reported' : '',
+                ))
           : ''
       }
     </div>
@@ -142,8 +151,8 @@ export function summaryView(model) {
     }</div>
     ${
       tests
-        ? `<section id="runs"><h2>Результаты автотестов</h2><p class="intro">${status} · Без результата ${missing} из ${model.tests.length}</p>
-      <div class="panel summary-list">${results.map((t) => `<a href="#/test/${t.id}"><div><b>${esc(model.data.scenarios[t.scenario].title)}</b><small>${esc(t.id)}</small></div><span class="pill ${colors[byStatus(t)]}">${labels[byStatus(t)]}</span>${icon('chevron-right', 17)}</a>`).join('') || '<p class="empty">Автотесты пока не описаны.</p>'}</div></section>`
+        ? `<section id="runs"><h2>${report ? 'Результаты автотестов' : 'Автотесты'}</h2><p class="intro">${report ? status + ' · Без результата ' + missing + ' из ' + model.tests.length : 'Маркеры указывают на исходный код. Данных о запусках нет.'}</p>
+      <div class="panel summary-list">${results.map((t) => `<a href="#/test/${t.id}"><div><b>${esc(model.data.scenarios[t.scenario].title)}</b><small>${esc(t.id)}</small></div>${report ? `<span class="pill ${colors[byStatus(t)]}">${labels[byStatus(t)]}</span>` : `<span class="pill none">${t.marker ? 'Строки ' + t.marker.start + '–' + t.marker.end : 'Без диапазона'}</span>`}${icon('chevron-right', 17)}</a>`).join('') || '<p class="empty">Автотесты пока не описаны.</p>'}</div></section>`
         : ''
     }
   </div>`

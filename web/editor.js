@@ -1,3 +1,4 @@
+import { markerLink } from './trace.js'
 import { icon, esc, count, tile, statesLabel, edgesLabel, stepsLabel } from './model.js'
 
 const layerNames = { analysis: 'Аналитика', code: 'Код', tests: 'Тесты' }
@@ -86,6 +87,28 @@ function choice(name, label, values, selected) {
   return `<label>${label}<select name="${name}" required>${options(values, selected)}</select></label>`
 }
 
+function markerFields(value, index) {
+  const match = value.match(/^(.+?)::(.+) - (\d+):(\d+)$/)
+  const input = (key, title, i, hint) =>
+    `<label>${title}<input data-part="${key}" name="marker-${key}" required placeholder="${hint}" ${i > 2 ? 'inputmode="numeric" pattern="[1-9][0-9]{0,8}"' : ''} value="${esc(match?.[i] || '')}"></label>`
+  return `<div class="marker-fields" data-marker="${index}">
+ ${input('file', 'Файл от корня репозитория', 1, 'tests/orders.py')}
+ ${input('symbol', 'Функция или класс', 2, 'TestOrders')}
+ <div class="ed-pair">${input('first', 'Начальная строка', 3, '42')}${input('last', 'Конечная строка', 4, '68')}</div>
+ <code>${esc(value || 'путь::функция - начало:конец')}</code></div>`
+}
+function asMarker(f) {
+  return (
+    f['marker-file'].trim() +
+    '::' +
+    f['marker-symbol'].trim() +
+    ' - ' +
+    f['marker-first'].trim() +
+    ':' +
+    f['marker-last'].trim()
+  )
+}
+
 function buildFields(item, data, fields) {
   const { tokens: t, id, type, title } = item
   function field(label, token, { select, multi, after, key, list, hint = '' } = {}) {
@@ -151,8 +174,15 @@ function buildFields(item, data, fields) {
   }
   if (type === 'test') {
     out += field('Сценарий', t[3], { select: named(scenarios(data)) })
-    out += field('Система запуска', t[6]) + field('Путь к тесту', t[8])
-    out += clauses(9)('covers', 'Проверки', { list: true, hint: 'Идентификаторы через запятую' })
+    const pos = t.findIndex((a) => a.raw === 'target') + 1
+    if (pos === 6 || t[pos].value.match(/^(.+?)::(.+) - (\d+):(\d+)$/)) {
+      const index = fields.push({ token: t[pos], value: t[pos].value }) - 1
+      out += markerFields(t[pos].value, index)
+    } else {
+      out += field('Маркер теста', t[pos], { hint: 'tests/orders.py::TestOrders - 42:68' })
+      out += '<p class="muted">Для ссылки на строки добавьте к имени « - начало:конец».</p>'
+    }
+    out += clauses(pos + 1)('covers', 'Проверки', { list: true, hint: 'Идентификаторы через запятую' })
   }
   if (type === 'module') {
     const mod = data.modules?.[id]
@@ -206,7 +236,7 @@ function patchFields(original, fields) {
   return result + original.slice(offset)
 }
 
-function preview(data, item) {
+function preview(data, item, references) {
   if (!item || !data)
     return '<p class="muted">Выберите объект модели в форме или поставьте курсор на его объявление.</p>'
   const { id, type } = item
@@ -261,8 +291,9 @@ function preview(data, item) {
     if (!test) return ''
     const s = data.scenarios?.[test.scenario]
     return (
-      heading(test.runner) +
+      heading('Исходный код') +
       paragraph(test.target) +
+      markerLink(test, references?.[test.id]) +
       paragraph(s?.title || test.scenario) +
       list(test.covers.map((k) => esc(s?.expects[k] || k)))
     )
@@ -297,8 +328,10 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   main.innerHTML = '<section class="editor"><div class="loading">Загрузка файлов…</div></section>'
   const root = main.querySelector('.editor')
   const $ = (selector) => root.querySelector(selector)
-  const key = 'atlas.pending.' + JSON.stringify([source.user, source.project, source.branch])
+  const key =
+    'atlas.pending.' + JSON.stringify([source.user, source.project, source.branch, source.layout || ''])
   let revision, base, layers, files, path, remote, pendingWrite
+  let references = source.references
   let data = model?.data,
     mode = 'form',
     active,
@@ -424,14 +457,14 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     const jump = target
       ? `<button class="ed-link" data-ed="jump" data-path="${esc(target)}" data-line="${Number(match[2])}">${esc(target)} · Строка ${Number(match[2])} ${icon('arrow-up-right', 14)}</button>`
       : ''
-    panel.innerHTML = `<div class="ed-row"><h3>Диагностика</h3>${btn('validate', 'Проверить', 'refresh-ccw', 'ed-link')}</div>
+    panel.innerHTML = `<div class="ed-row"><h3>Диагностика</h3>${btn('validate', 'Проверить модель', 'refresh-ccw', 'ed-link')}</div>
       ${
         error
           ? `<div class="ed-invalid">${jump}<p>${esc(target ? match[3] : error)}</p></div>`
           : checking
             ? '<p class="muted">Проверяем модель…</p>'
             : valid
-              ? `<p class="ed-valid">${icon('circle-check', 17)}В модели нет ошибок</p>`
+              ? `<p class="ed-valid">${icon('circle-check', 17)}В модели нет ошибок</p>${active?.type === 'test' && data.tests[active.id]?.marker ? '<p class="muted">Проверен формат маркера. Содержимое строк нужно сверить в исходном коде.</p>' : ''}`
               : '<p class="muted">Сравните версии для проверки.</p>'
       }`
     $('.ed-tabs [data-ed="review"]').classList.toggle('ed-error', !!error)
@@ -441,7 +474,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   }
   function drawPreview() {
     $('.ed-preview').innerHTML = valid
-      ? preview(data, active)
+      ? preview(data, active, references)
       : `<p class="muted">${checking ? 'Обновляем предпросмотр…' : 'Предпросмотр появится после успешной проверки.'}</p>`
   }
   function checkSoon(delay = 340) {
@@ -457,6 +490,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           const result = await request('validate', { revision, changes: changes() })
           if (epoch !== version || stopped) return
           data = result.model
+          references = result.references
           valid = true
         } catch (e) {
           if (epoch !== version || stopped) return
@@ -495,7 +529,10 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           )
         })
         .join('') +
-      '<p class="muted ed-total"></p>'
+      '<p class="muted ed-total"></p>' +
+      (source.multiple
+        ? '<p class="muted">Один коммит может менять файлы только одного репозитория.</p>'
+        : '')
     status()
   }
   function chooseItem(text, key, position) {
@@ -507,6 +544,15 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     active =
       position !== undefined ? items.findLast((i) => i.start <= position) : items.find((i) => i.key === key)
     active ??= items.find((i) => i.type === 'module') || items[0]
+  }
+  function canOpen(p) {
+    if (!source.multiple) return true
+    const dirtyFile = Object.keys(changes())[0]
+    if (!dirtyFile || source.layers[layers[dirtyFile]].repository === source.layers[layers[p]].repository)
+      return true
+    notice = `Сначала сохраните коммит или отмените правки в репозитории «${source.layers[layers[dirtyFile]].repository}».`
+    status()
+    return false
   }
   function openFile(p, { key, position, edge } = {}) {
     path = p
@@ -636,10 +682,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         }
       html += choice('first', 'Первый шаг', starts)
     }
-    if (type === 'test')
-      html +=
-        choice('scenario', 'Сценарий', named(scenarios(data))) +
-        '<label>Путь к тесту<input required name="target"></label>'
+    if (type === 'test') html += choice('scenario', 'Сценарий', named(scenarios(data))) + markerFields('', -1)
     if (type === 'module')
       html += '<p>В модуле появится начальное состояние Start. Его название можно изменить в форме.</p>'
     const issue =
@@ -691,8 +734,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
             id +
             ' for ' +
             f.scenario +
-            ' {\n  runner "pytest"\n  target ' +
-            q(f.target) +
+            ' {\n  target ' +
+            q(asMarker(f)) +
             '\n  covers ' +
             Object.keys(data.scenarios[f.scenario].expects)[0] +
             '\n}'
@@ -832,7 +875,11 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     files = { ...base, ...local }
     layers = head.layers
     remote = null
-    openFile(Object.hasOwn(files, path) ? path : Object.keys(files)[0], { key: active?.key })
+    openFile(
+      (source.multiple && Object.keys(changes())[0]) ||
+        (Object.hasOwn(files, path) ? path : Object.keys(files)[0]),
+      { key: active?.key },
+    )
     checkSoon(0)
   }
   async function refresh(pollOnly = false) {
@@ -861,8 +908,9 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     checkSoon(0)
   }
   function jumpTo(button) {
-    mode = 'dsl'
     const p = button.dataset.path
+    if (!canOpen(p)) return
+    mode = 'dsl'
     const start = files[p]
       .split('\n')
       .slice(0, Number(button.dataset.line) - 1)
@@ -877,6 +925,18 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   }
   function input(e) {
     const el = e.target
+    if (el.matches('[data-part]') && !locked) {
+      const group = el.closest('[data-marker]')
+      const text = asMarker(
+        Object.fromEntries([...group.querySelectorAll('input')].map((n) => [n.name, n.value])),
+      )
+      group.querySelector('code').textContent = text
+      if (el.closest('dialog')) return
+      fields[Number(group.dataset.marker)].value = text
+      files[path] = patchFields(original, fields)
+      changed()
+      return
+    }
     if (el.closest('dialog') || locked) return
     if (el.matches('[data-field]')) {
       const field = fields[Number(el.dataset.field)]
@@ -904,7 +964,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     if (!b || locked || b.disabled) return
     const action = b.dataset.ed
     if (b.dataset.file) {
-      openFile(b.dataset.file)
+      if (canOpen(b.dataset.file)) openFile(b.dataset.file)
       return
     }
     if (['files', 'write', 'review'].includes(action)) {

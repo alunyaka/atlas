@@ -26,6 +26,7 @@ export ATLAS_PORT=3001 ATLAS_HTTP_LOCAL=1
 docker compose build atlas
 docker compose run --rm atlas python -m tools.seed
 docker compose run --rm atlas python -m tools.admin user demo --email demo@example.org
+docker compose run --rm atlas python -m tools.admin administrator demo
 docker compose run --rm atlas python -m tools.admin grant demo helpdesk owner
 docker compose run --rm atlas python -m tools.admin grant demo marketplace viewer
 docker compose up -d --wait atlas
@@ -89,7 +90,21 @@ docker compose run --rm -T atlas git ls-remote --exit-code \
   git@atlas-git:team/shop.git refs/heads/main
 ```
 
-Последняя команда должна вывести SHA и `refs/heads/main`. Для проекта с манифестом `projects/shop/atlas.project.json` выполните регистрацию.
+Последняя команда должна вывести SHA и `refs/heads/main`. Для настройки через браузер создайте учётную запись и дайте ей доступ к [каталогу и настройкам трёх слоёв](markers.md).
+
+```sh
+docker compose run --rm atlas python -m tools.admin user anna --email anna@example.org
+docker compose run --rm atlas python -m tools.admin administrator anna
+docker compose run --rm atlas python -m tools.admin repository shop git@atlas-git:team/shop.git \
+  --web https://git.example.org/team/shop --provider gitlab
+docker compose up -d --wait --no-build atlas
+```
+
+Войдите как `anna`. В разделе **Проекты** выберите источники аналитики, кода и тестов. Для добавления подключений из браузера задайте `ATLAS_GIT_HOSTS` до запуска Compose. Оставьте список пустым, если каталог ведёт только оператор сервера.
+
+### Альтернативное подключение по манифесту
+
+Если используете каталог `projects/shop/` с готовым `atlas.project.json`, для первоначальной регистрации выполните следующий блок вместо предыдущего. Для внешних ссылок проверьте адрес сайта в настройках репозитория, особенно если используете SSH-псевдоним.
 
 ```sh
 docker compose run --rm atlas python -m tools.admin project shop \
