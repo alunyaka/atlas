@@ -1,0 +1,27 @@
+# Merge with compose.demo.yaml or compose.yaml. Only the build changes.
+services:
+  atlas:
+    # Never try to pull an application image such as atlas-local:mvp from Docker Hub.
+    pull_policy: never
+    build:
+      args:
+        ATLAS_PYTHON_IMAGE: "${ATLAS_PYTHON_IMAGE:?Set ATLAS_PYTHON_IMAGE in .atlas-build/build.env}"
+        ATLAS_BUILD_MODE: internal
+      secrets:
+        - apt_sources
+        - apt_auth
+        - pip_index
+        - pip_netrc
+        - proxy_ca
+
+secrets:
+  apt_sources:
+    file: ./.atlas-build/debian.sources
+  apt_auth:
+    file: ./.atlas-build/apt.auth.conf
+  pip_index:
+    file: ./.atlas-build/pip-index
+  pip_netrc:
+    file: ./.atlas-build/pip.netrc
+  proxy_ca:
+    file: ./.atlas-build/ca.pem

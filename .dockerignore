@@ -14,3 +14,5 @@
 **/artifacts
 **/.atlas-data
 **/.env*
+
+.atlas-build/

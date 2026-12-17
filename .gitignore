@@ -5,3 +5,7 @@ __pycache__/
 
 .atlas-data/
 .pytest_cache/
+
+# Local build settings, credentials and certificates
+/.atlas-build/
+/.env

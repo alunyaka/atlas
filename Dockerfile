@@ -1,13 +1,48 @@
-FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd -g 10001 atlas && useradd --create-home -u 10001 -g atlas atlas \
-    && install -d -m 0700 -o atlas -g atlas /data
+ARG ATLAS_PYTHON_IMAGE=python:3.12-slim-bookworm
+FROM ${ATLAS_PYTHON_IMAGE}
+ARG ATLAS_BUILD_MODE=public
+
+# Select a single sources file for both commands. Bookworm also ships debian.sources.
+RUN --mount=type=secret,id=apt_sources,target=/run/secrets/debian.sources \
+    --mount=type=secret,id=apt_auth,target=/etc/apt/auth.conf \
+    --mount=type=secret,id=proxy_ca,mode=0444 \
+    set -eu; \
+    set -- -o APT::Update::Error-Mode=any; \
+    case "$ATLAS_BUILD_MODE" in \
+      internal) \
+        test -s /run/secrets/debian.sources || { echo 'Missing internal debian.sources' >&2; exit 1; }; \
+        set -- "$@" -o Dir::Etc::sourcelist=/run/secrets/debian.sources -o Dir::Etc::sourceparts=-; \
+        if [ -s /run/secrets/proxy_ca ]; then \
+            set -- "$@" -o Acquire::https::CaInfo=/run/secrets/proxy_ca; \
+        fi ;; \
+      public) ;; \
+      *) echo 'Unknown ATLAS_BUILD_MODE' >&2; exit 1 ;; \
+    esac; \
+    apt-get "$@" update; \
+    apt-get "$@" install -y --no-install-recommends git openssh-client ca-certificates; \
+    rm -rf /var/lib/apt/lists/*; \
+    groupadd -g 10001 atlas; useradd --create-home -u 10001 -g atlas atlas; \
+    install -d -m 0700 -o atlas -g atlas /data
+
 WORKDIR /app
 COPY requirements.txt .
 RUN --mount=type=secret,id=proxy_ca \
-    if [ -f /run/secrets/proxy_ca ]; then export PIP_CERT=/run/secrets/proxy_ca; fi; \
-    pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+    --mount=type=secret,id=pip_index \
+    --mount=type=secret,id=pip_netrc,target=/root/.netrc \
+    set -eu; \
+    if [ "$ATLAS_BUILD_MODE" = internal ]; then \
+        test -s /run/secrets/pip_index || { echo 'Missing internal pip-index' >&2; exit 1; }; \
+        PIP_INDEX_URL="$(tr -d '\r' </run/secrets/pip_index)"; \
+        case "$PIP_INDEX_URL" in \
+          *@*|*'?'*|*'#'*|*[[:space:]]*) echo 'Use a single URL without credentials in pip-index' >&2; exit 1 ;; \
+          https://?*) ;; \
+          *) echo 'Expected an HTTPS URL in pip-index' >&2; exit 1 ;; \
+        esac; \
+        unset PIP_EXTRA_INDEX_URL PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_NO_INDEX PIP_NO_BINARY; \
+        export PIP_CONFIG_FILE=/dev/null PIP_INDEX_URL PIP_ONLY_BINARY=:all:; \
+    fi; \
+    if [ -s /run/secrets/proxy_ca ]; then export PIP_CERT=/run/secrets/proxy_ca; fi; \
+    python -m pip install --no-input --no-cache-dir --disable-pip-version-check -r requirements.txt
 COPY --chown=10001:10001 tools/ tools/
 COPY --chown=10001:10001 web/ web/
 COPY --chown=10001:10001 examples/ examples/

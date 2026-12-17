@@ -4,11 +4,13 @@ Atlas связывает требования, модули, код и авто�
 
 ## Демо за две команды
 
-Нужны Docker Desktop в режиме Linux-контейнеров или Docker Engine с BuildKit и Docker Compose v2 с поддержкой `--wait`. При первой сборке потребуется интернет. Python, Git и SQLite входят в образ.
+Нужны Docker Desktop в режиме Linux-контейнеров или Docker Engine с BuildKit и Docker Compose v2 с поддержкой `--wait`. Python, Git и SQLite входят в образ. Первая сборка скачивает базовый образ и пакеты.
+
+**В закрытой сети** сначала настройте [сборку через внутренние репозитории](docs/internal-build.md). Там приведены две команды для запуска с локальными настройками. Адреса и сертификаты хранятся у вас.
 
 Склонируйте репозиторий командой `git clone https://github.com/alunyaka/atlas.git` и перейдите в него через `cd atlas`. Если Git не установлен, скачайте и распакуйте [ZIP](https://github.com/alunyaka/atlas/archive/refs/heads/main.zip).
 
-В папке с `compose.demo.yaml` выполните две команды по очереди. Они одинаковы для PowerShell, Bash и zsh.
+При доступе к публичным репозиториям выполните в папке с `compose.demo.yaml` две команды по очереди. Они одинаковы для PowerShell, Bash и zsh.
 
 ```sh
 docker compose -f compose.demo.yaml up -d --build --wait
