@@ -38,6 +38,10 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 | Выберите требование | Что попробовать |
 |---|---|
+| [Схема с чистого холста](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/visual_architecture) | Сравните `draw_architecture` и `move_service`. Посмотрите, как переименование API затрагивает схему. |
+| [Исход или повтор](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/visual_scenarios) | В `build_flow` пройдите до второго шага, затем выберите тест `published_branch`. Он проверяет, что исход первой попытки не появился у повтора. |
+| [Привязки по ролям](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/visual_bindings) | Сравните `bind_flow`, `qa_canvas` и `api_canvas`. Кто может добавить тест, а кто меняет схему? |
+| [История редактора](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/editor_history) | По [инструкции](../../docs/web.md#нарисовать-схему-и-сценарий-на-холсте) повторите `update_condition`. В предпросмотре проверьте, что в `domain.atlas` меняется только условие `Branch.forbidden`. |
 | [Локальное приближение](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/local_zoom) | Пройдите `inspect_service` и посмотрите, как `explore_large` проверяет устойчивость карты при добавлении сервиса. |
 | [Пять проекций](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/projections) | Сравните `follow_step` с `guest_views` и `missing_links`. [Проверки в Chromium](../../tests/browser_explore.py) проходят интерфейс и сверяют выбранную версию. |
 | [Сравнение версий](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/compare_versions) | Найдите `compare_changes`, затем сравните пути гостя и участника, у которого в одной версии отсутствует слой. |

@@ -5,6 +5,7 @@
 !tools/*.py
 !tests/
 !tests/browser_architecture.py
+!tests/browser_canvas.py
 !tests/browser_explore.py
 !tests/browser_journeys.py
 !tests/test_annotations.py
@@ -12,6 +13,7 @@
 !tests/test_comparison.py
 !tests/test_inventory.py
 !tests/test_javascript_links.py
+!tests/test_placements.py
 !tests/test_service.py
 !web/
 !web/**

@@ -61,7 +61,7 @@ export function projectChanges(data, kind, onlyChanged) {
   }
   for (const [i, row] of changes.entries()) {
     if (row.kind === kind || row.kind === linkKind) track(row.kind + '/' + row.id, i)
-    if (isHla && row.kind === 'artifacts') track(kind + '/' + row.id, i)
+    if (isHla && (row.kind === 'artifacts' || row.kind === 'placements')) track(kind + '/' + row.id, i)
     if (row.kind === 'sourceFiles') {
       for (const [view, version] of [
         [left, row.before],

@@ -1,0 +1,226 @@
+atlas "0.1"
+
+input AddNode "Добавить компонент из палитры"
+input DrawLink "Соединить компоненты"
+input DeleteNode "Удалить компонент"
+input PlaceNode "Переместить компонент"
+input ReopenCanvas "Снова открыть холст"
+
+module Canvas "Холст архитектуры" {
+  initial Open "Холст открыт"
+  state Placed "Компонент размещён"
+  state Linked "Связи видны"
+  state Updated "Раскладка изменена"
+  final Reloaded "Схема загружена из ветки"
+  final Rejected "Раскладка отклонена"
+
+  transition add Open -> Placed on AddNode path edit, validate
+  transition connect Placed -> Linked on DrawLink path edit, validate
+  transition protect Linked -> Linked on DeleteNode when "Другие объекты ссылаются на компонент" path edit
+  transition move Open -> Updated on PlaceNode path edit, validate
+  transition geometry Updated -> Updated on CompareVersions when "ID компонента сохранён" path visit, compareQuery
+  transition reload Updated -> Reloaded on ReopenCanvas when "Агент поменял подпись в ветке" path edit, files
+  transition invalid Open -> Rejected on CheckModel when "Некорректное объявление placement" path validate
+}
+
+requirement visual_architecture "Нарисовать архитектуру и сохранить расположение" {
+  priority high
+  text "Аналитик размещает компоненты на холсте, находит их в каталоге и задаёт смысл, направление и протокол связи. Atlas предупреждает о зависимостях перед удалением. Координаты и размеры связаны с постоянным ID компонента."
+  transitions Canvas.add, Canvas.connect, Canvas.protect, Canvas.move, Canvas.geometry, Canvas.reload, Canvas.invalid
+  scenarios draw_architecture, move_service, invalid_placement
+  group "Редактор / Холст"
+}
+
+scenario draw_architecture "Покупатель, сервис корзины и хранилище" {
+  priority high
+  given "В рабочей ветке описан только продукт. Участнику разрешена правка аналитики."
+  use map: Canvas
+  step nodes: map.add
+  step links: map.connect
+  step remove: map.protect
+  expect nodes "Покупатель, сервис и хранилище появились на холсте и в каталоге проекта."
+  expect links "Связи идут от покупателя к сервису и от сервиса к хранилищу. Сохранены подписи и протоколы."
+  expect dependencies "До удаления видны зависимости. Компонент со ссылками остаётся на схеме."
+  group "Редактор / Архитектура"
+}
+
+scenario move_service "Перемещение и переименование API проекта" {
+  priority high
+  given "Участник переносит Api на холсте «Самого Atlas». После коммита агент меняет подпись сервиса в той же ветке."
+  use branch: Branch
+  use map: Canvas
+  step create: branch.create
+  step drag: map.move
+  step save: branch.save
+  step compare: map.geometry
+  step reopen: map.reload
+  expect layout "В Git перемещение меняет только размещение Api."
+  expect geometry "При сравнении моделей перемещение меняет только placements. Переименование сохраняет прежний ID и размещение."
+  expect title "При повторном открытии Api виден с новой подписью на прежнем месте."
+  group "Редактор / Архитектура"
+}
+
+scenario invalid_placement "Недопустимая раскладка в DSL" {
+  priority high
+  given "Автор проверяет варианты ручной правки placement перед коммитом."
+  use map: Canvas
+  step check: map.invalid
+  expect range "Проверка отклоняет координаты или размеры за пределами допустимых значений."
+  expect duplicate "Нельзя объявить два размещения одного компонента."
+  expect missing "Для размещения нужен существующий компонент."
+  group "Редактор / Проверка модели"
+}
+
+input CreateFlow "Описать первый шаг"
+input AddOutcome "Добавить другой исход"
+input AddAttempt "Продолжить сценарий"
+input AddExpectation "Добавить ожидаемый результат"
+input ChangeCondition "Уточнить условие перехода"
+
+module FlowCanvas "Холст сценариев" {
+  initial Open "Открыты сценарии"
+  state Described "Действие и результат описаны"
+  state Changed "Условие изменено"
+
+  transition start Open -> Described on CreateFlow path edit, validate
+  transition alternative Described -> Described on AddOutcome when "У того же действия возможен другой исход" path edit, validate
+  transition next Described -> Described on AddAttempt when "Предыдущая попытка оставляет возможность продолжить" path edit, validate
+  transition expectation Described -> Described on AddExpectation path edit, validate
+  transition condition Open -> Changed on ChangeCondition when "Аналитик выбрал переход в существующем сценарии" path edit, validate
+}
+
+requirement visual_scenarios "Описать исходы и повторные попытки" {
+  priority high
+  text "Аналитик задаёт начальное состояние, действие, условие, путь по схеме и ожидаемый результат. Другой исход того же действия ведёт в отдельный сценарий. Повтор добавляет шаг после предыдущего. При изменении общего условия видны связанные сценарии."
+  transitions FlowCanvas.start, FlowCanvas.alternative, FlowCanvas.next, FlowCanvas.expectation, FlowCanvas.condition
+  scenarios build_flow, update_condition
+  group "Редактор / Холст"
+}
+
+scenario build_flow "Добавление в корзину после отказа" {
+  priority high
+  given "На схеме уже есть покупатель, сервис и хранилище. При отказе корзина остаётся в исходном состоянии."
+  use flow: FlowCanvas
+  step first: flow.start
+  step outcome: flow.alternative
+  step retry: flow.next
+  step extra: flow.expectation
+  expect first "Описаны начальное состояние, действие, условие отказа и путь по связям архитектуры."
+  expect branch "Успех с первой попытки виден как отдельный исход только первого шага на холсте."
+  expect published "После коммита при выборе теста на карте исход первой попытки отсутствует у повтора, но виден у первого шага."
+  expect retry "Отказ и успешная следующая попытка идут двумя шагами в исходном сценарии."
+  expect extra "Дополнительное ожидание видно в выбранном сценарии."
+  group "Редактор / Сценарии"
+}
+
+input BindImplementation "Привязать реализацию к переходу"
+input BindCheck "Указать тест и проверяемые ожидания"
+input InspectRights "Проверить доступные действия"
+
+module CanvasBindings "Привязки на холсте" {
+  initial Selected "Выбран шаг"
+  state Linked "Указан обработчик"
+  final Checked "Отмечены проверки"
+  final Published "Публикация доступна для чтения"
+
+  transition code Selected -> Linked on BindImplementation when "Разрешена запись кода" path edit, validate
+  transition checks Linked -> Checked on BindCheck when "Разрешена запись тестов" path edit, validate
+  transition qa Selected -> Linked on InspectRights when "Тестировщик может менять только тесты" path edit
+  transition publication Selected -> Published on InspectRights when "Слой опубликован через API" path edit
+}
+
+requirement visual_bindings "Связать шаг с реализацией и проверками" {
+  priority high
+  text "Разработчик привязывает обработчик, файл и вызовы к переходу. Тестировщик отмечает проверяемые ожидания сценария и указывает маркер теста. Редактор учитывает права на каждый слой и показывает происхождение публикации через API."
+  transitions CanvasBindings.code, CanvasBindings.checks, CanvasBindings.qa, CanvasBindings.publication, Branch.forbidden
+  scenarios bind_flow, qa_canvas, api_canvas
+  group "Редактор / Холст"
+}
+
+scenario bind_flow "Частичное покрытие корзины" {
+  priority high
+  given "Для шага корзины доступны изменяемые слои кода и тестов. Автотест проверяет только часть ожидаемых результатов."
+  use links: CanvasBindings
+  step code: links.code
+  step checks: links.checks
+  expect code "Обработчик, файл и вызовы относятся к выбранному переходу."
+  expect marker "Маркер сохраняет путь к файлу теста, символ и диапазон строк."
+  expect gap "Отмеченные ожидания связаны с тестом. Оставшееся ожидание видно как непокрытое."
+  group "Редактор / Привязки"
+}
+
+scenario qa_canvas "Тестировщик добавляет проверку с холста" {
+  priority critical
+  given "Участник с ролью QA открыл рабочую ветку и выбрал шаг с реализацией."
+  use links: CanvasBindings
+  step rights: links.qa
+  step checks: links.checks
+  expect rights "На холсте QA не может править схему, условие перехода и реализацию."
+  expect allowed "QA может изменить привязку теста."
+  group "Редактор / Роли"
+}
+
+scenario api_canvas "Слой из пайплайна на холсте" {
+  priority high
+  given "Один из слоёв поступает через API. В другом слое разрешена запись в ветку."
+  use links: CanvasBindings
+  step source: links.publication
+  expect source "Виден источник API. Для опубликованного слоя нет ручной правки."
+  group "Редактор / Роли"
+}
+
+input UndoEdit "Отменить последнее изменение"
+input RedoEdit "Вернуть изменение"
+input ReviewEdits "Сравнить модель и файлы перед коммитом"
+
+module EditorHistory "История правок редактора" {
+  initial Changed "Черновик изменён"
+  state Restored "Исходный текст восстановлен"
+  final Reviewed "Изменения сверены"
+
+  transition undo Changed -> Restored on UndoEdit path edit
+  transition redo Restored -> Changed on RedoEdit path edit
+  transition preview Changed -> Reviewed on ReviewEdits path edit, validate
+}
+
+requirement editor_history "Контролировать изменения холста, формы и DSL" {
+  priority high
+  text "Редактор сохраняет нетронутые объявления, порядок и комментарии. Автор может отменить и вернуть правку, увидеть изменения модели и файлов до коммита и сохранить черновик при конфликте версий."
+  transitions FlowCanvas.condition, EditorHistory.undo, EditorHistory.redo, EditorHistory.preview, Draft.save, Draft.stale, Draft.preview, Branch.save
+  scenarios update_condition, canvas_conflict
+  group "Редактор / Совместная работа"
+}
+
+scenario update_condition "Точечная правка отказа в коммите QA" {
+  priority high
+  given "Аналитик открыл «Сам Atlas», выбрал шаг denied сценария save_tests и уточняет условие Branch.forbidden."
+  use branch: Branch
+  use flow: FlowCanvas
+  use history: EditorHistory
+  step create: branch.create
+  step condition: flow.condition
+  step undo: history.undo
+  step redo: history.redo
+  step preview: history.preview
+  step save: branch.save
+  expect undo "После отмены исходный текст совпадает с версией до правки."
+  expect redo "После повтора условие совпадает на холсте, в форме и DSL."
+  expect preview "Перед коммитом видны изменённый переход и разница в файле."
+  expect diff "В Git изменилось только условие Branch.forbidden в domain.atlas."
+  expect references "При повторном открытии сохранены шаги Branch.save и Branch.repeat, привязка теста qa_commit и пробел audit."
+  group "Редактор / История"
+}
+
+scenario canvas_conflict "Агент обновил ветку во время правки на холсте" {
+  priority critical
+  given "Пока аналитик менял условие, агент отправил коммит в ту же ветку."
+  use flow: FlowCanvas
+  use draft: Draft
+  step change: flow.condition
+  step store: draft.save
+  step conflict: draft.stale
+  step preview: draft.preview
+  expect preserved "Устаревший коммит отклонён. Изменения агента сохранились в ветке."
+  expect draft "Автор может восстановить собственную правку из черновика и проверить её на новой версии."
+  group "Редактор / Конфликты"
+}

@@ -1,0 +1,324 @@
+/* The ordered path is continuous. Dashed branches lead to other outcomes. */
+.cfw-flow {
+  container: flow / inline-size;
+  margin: 0 auto;
+  max-width: 840px;
+  padding: clamp(14px, 2vw, 32px);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.cfw-flow header {
+  color: var(--secondary);
+  margin-bottom: 20px;
+}
+.cfw-flow header div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cfw-flow h3 {
+  font-size: 17px;
+  letter-spacing: -.38px;
+  color: var(--ink);
+}
+.cfw-flow header p {
+  margin-top: 5px;
+}
+.cfw-flow ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cfw-flow li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
+  column-gap: 28px;
+  align-items: start;
+  padding: 0 0 20px 35px;
+}
+.cfw-flow ol:not(:has(.cfw-options)) li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cfw-flow li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 28px;
+  height: 100%;
+  border-left: 2px solid #b6c9e5;
+}
+.cfw-node, .cfw-option {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  background: white;
+  border: 1px solid #d8e0ed;
+  border-radius: 11px;
+  padding: 12px 15px;
+  box-shadow: 0 2px 5px #1b33520a;
+}
+.cfw-node strong {
+  font-size: 14px;
+  font-weight: 610;
+}
+.cfw-caption, .cfw-flow small, .cfw-inspector small, .cfw-list small {
+  color: var(--ed-muted);
+  font-size: 12px;
+}
+.cfw-order {
+  display: grid;
+  place-items: center;
+  font-weight: 620;
+  position: absolute;
+  left: 0;
+  top: 16px;
+  width: 26px;
+  height: 26px;
+  color: #365689;
+  background: white;
+  box-shadow: 0 0 0 3px #f7faff;
+  border: 1px solid #c5d4e9;
+  border-radius: 50%;
+}
+.cfw-node[aria-current=step] {
+  background: #f1f6ff;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #2264ee11;
+}
+.cfw-node[aria-current=step] .cfw-order {
+  color: white;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.cfw-when {
+  color: var(--secondary);
+}
+.cfw-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--secondary);
+  margin-top: 5px;
+  padding-top: 8px;
+  border-top: 1px solid #dce6f3;
+}
+.cfw-states span:last-child, .cfw-option strong {
+  font-weight: 570;
+  color: #224988;
+}
+.cfw-options {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.cfw-option {
+  position: relative;
+  padding: 10px 12px;
+  background: #fbfcff;
+  font-size: 12px;
+}
+.cfw-option::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 24px;
+  width: 15px;
+  border-top: 1px dashed #8da9d6;
+}
+.cfw-option:first-child::before {
+  left: -29px;
+  width: 28px;
+}
+.cfw-option:nth-child(n+2)::after {
+  content: '';
+  position: absolute;
+  border-left: 1px dashed #8da9d6;
+  left: -16px;
+  top: -10px;
+  height: 34px;
+}
+.cfw-option:not(:last-child) {
+  --cfw-rail: linear-gradient(to bottom, #8da9d6 55%, transparent 55%);
+}
+.cfw-option:not(:last-child) .cfw-branch::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  left: -16px;
+  width: 1px;
+  bottom: -1px;
+  background: var(--cfw-rail) 0 0 / 1px 5px;
+}
+.cfw-branch, .cfw-node[aria-current=step] .cfw-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #2c609f;
+  font-weight: 540;
+}
+.cfw-node:hover, button.cfw-option:hover {
+  border-color: #739ff7;
+  background: #f1f6ff;
+}
+button.cfw-option small, .cfw-inspector > div:first-child code {
+  color: #265eac;
+}
+@container flow (max-width: 470px) {
+  .cfw-flow li {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 33px;
+  }
+  .cfw-options {
+    padding: 8px 0 0 20px;
+  }
+  .cfw-option:first-child::before {
+    left: -16px;
+    width: 15px;
+  }
+  .cfw-option:first-child::after {
+    content: '';
+    position: absolute;
+    border-left: 1px dashed #8da9d6;
+    left: -16px;
+    top: -9px;
+    height: 33px;
+  }
+}
+.cfw-empty {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: 18px;
+  text-align: center;
+  color: var(--blue);
+}
+.cfw-empty > div {
+  max-width: 360px;
+  border: 1px solid var(--line);
+  padding: 28px;
+  border-radius: 14px;
+  background: white;
+  box-shadow: var(--shadow);
+}
+.cfw-empty h3 {
+  margin: 10px auto 6px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.cfw-empty p {
+  font-size: 13px;
+  color: var(--secondary);
+  margin-bottom: 18px;
+}
+.cfw-empty .ec-primary {
+  margin: auto;
+}
+.cfw-catalog .ec-heading span {
+  margin-left: auto;
+  color: var(--ed-muted);
+  font-weight: 500;
+}
+.editor .cfw-catalog input[type=search] {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.cfw-list {
+  display: grid;
+  gap: 2px;
+}
+.cfw-list button {
+  display: grid;
+  gap: 3px;
+  padding: 9px;
+  text-align: left;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.cfw-list button:hover {
+  background: var(--hover);
+}
+.cfw-list [aria-current=true] {
+  color: #1f57b8;
+  background: var(--soft);
+  font-weight: 570;
+}
+.cfw-inspector {
+  font-size: 13px;
+}
+.cfw-inspector > div:first-child h3.ec-heading {
+  margin: 4px 0;
+}
+.cfw-inspector code {
+  font-size: 12px;
+}
+.cfw-related, .cfw-path, .cfw-connections {
+  display: grid;
+  gap: 6px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.cfw-related, .cfw-context, .cfw-read {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.cfw-related > :first-child {
+  font-weight: 580;
+}
+.cfw-inspector .ec-link {
+  text-align: left;
+  justify-content: flex-start;
+  line-height: 1.4;
+}
+.cfw-actions, .cfw-more {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 3px;
+}
+.cfw-path-box, .cfw-context {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.cfw-path-box strong {
+  color: var(--secondary);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.cfw-path {
+  margin-top: 8px;
+}
+.cfw-path .ec-row {
+  min-width: 0;
+}
+.cfw-edit-path summary {
+  font-size: 12.5px;
+  color: var(--secondary);
+  font-weight: 540;
+}
+.editor .cfw-dialog label.cfw-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cfw-toggle input {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+}
+
+.cfw-edit-path summary {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+}
+.cfw-edit-path[open] summary svg {
+  transform: rotate(90deg);
+}

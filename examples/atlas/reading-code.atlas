@@ -3,7 +3,7 @@ atlas "0.1"
 implement Annotation.edit {
   status done
   handler "patchFields"
-  source "web/editor.js"
+  source "web/canvas-source.js"
   at Editor
   call edit "Изменить annotation и link в файле объекта"
   group "Редактор / Аннотации"

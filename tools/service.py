@@ -89,12 +89,13 @@ def sources(project, model):
 
 
 def compare(before, after):
-    """Small semantic diff. A changed ordered path counts as a changed scenario."""
+    """Report layout independently of components, including snapshots without placement data."""
     changes = []
     for group in ("requirements", "modules", "scenarios", "implements", "tests", "triggers",
-                  "components", "connections", "artifacts"):
-        for key in sorted(before[group].keys() | after[group].keys()):
-            a, b = before[group].get(key), after[group].get(key)
+                  "components", "connections", "placements", "artifacts"):
+        left, right = before.get(group, {}), after.get(group, {})
+        for key in sorted(left.keys() | right.keys()):
+            a, b = left.get(key), right.get(key)
             if a != b:
                 operation = "added" if a is None else "removed" if b is None else "changed"
                 changes.append({"kind": group, "id": key, "op": operation, "before": a, "after": b})

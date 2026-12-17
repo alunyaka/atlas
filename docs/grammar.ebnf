@@ -1,15 +1,17 @@
 (* Atlas DSL 0.1. Терминалы заключены в кавычки. [] означает 0..1, {} означает 0..n.
-   Лексические правила, включая ID, STRING и разделители, заданы в spec.md, раздел 2. *)
+   Лексические правила, включая ID, STRING, UINT и разделители, заданы в spec.md, раздел 2. *)
 
 file           = "atlas", STRING, { declaration }, EOF ;
 declaration    = product | trigger | module | requirement | scenario | implementation | test
-                 | component | connection | artifact ;
+                 | component | placement | connection | artifact ;
 product        = "product", ID, STRING ;
 trigger        = ("input" | "event"), ID, STRING ;
 component      = "component", ID, STRING, "{",
                  "kind", ("actor" | "system" | "service" | "database" | "table"),
                  [ "parent", ID ], [ annotation ], "}" ;
-connection     = "connection", ID, STRING, "{", "from", ID, "to", ID, [ annotation ], "}" ;
+placement      = "placement", ID, "{", "x", UINT, "y", UINT, "width", UINT, "height", UINT, "}" ;
+connection     = "connection", ID, STRING, "{", "from", ID, "to", ID,
+                 [ "protocol", STRING ], [ annotation ], "}" ;
 artifact       = "artifact", ID, "{", ( "technology", STRING, { file_path }
                  | file_path, { file_path } ), "}" ;
 file_path      = "file", STRING ;

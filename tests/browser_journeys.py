@@ -17,7 +17,7 @@ def filter_code(page, navigate, shot, model):
     assert sorted(results.all_text_contents()) == css
     expect(find(".cf-results")).not_to_contain_text(".js")
     shot("filter")
-    find('[data-code-node="Editor"]').click()
+    find(".cf-results li").filter(has_text="web/editor.css").locator('[data-code-node="Editor"]').click()
     expect(find(".am-info")).to_contain_text("web/editor.css")
     expect(find(".am-info [data-open-source]")).to_have_count(len(model["artifacts"]["Editor"]["files"]))
     expect(find('[data-code-path="web/editor.js"]')).to_have_attribute("data-code-match", "no")

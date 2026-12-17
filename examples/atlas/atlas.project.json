@@ -13,7 +13,8 @@
       "reading-analysis.atlas",
       "quality-analysis.atlas",
       "route-analysis.atlas",
-      "explore-analysis.atlas"
+      "explore-analysis.atlas",
+      "canvas-analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -23,7 +24,8 @@
       "reading-code.atlas",
       "quality-code.atlas",
       "route-code.atlas",
-      "explore-code.atlas"
+      "explore-code.atlas",
+      "canvas-code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -33,7 +35,8 @@
       "reading-tests.atlas",
       "quality-tests.atlas",
       "route-tests.atlas",
-      "explore-tests.atlas"
+      "explore-tests.atlas",
+      "canvas-tests.atlas"
     ]
   }
 }

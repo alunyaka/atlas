@@ -6,6 +6,7 @@ import { changesForMap, projectChanges } from './comparison-model.js'
 
 const labels = {
   components: uiText('Компоненты'),
+  placements: uiText('Расположение компонентов'),
   connections: uiText('Связи'),
   modules: uiText('Модули'),
   dependencies: uiText('Связи модулей'),
@@ -138,6 +139,11 @@ const fields = {
   link: uiText('Ссылка'),
   kind: uiText('Тип'),
   parent: uiText('Родитель'),
+  protocol: uiText('Протокол'),
+  x: uiText('Координата X'),
+  y: uiText('Координата Y'),
+  width: uiText('Ширина'),
+  height: uiText('Высота'),
   technology: uiText('Технология'),
   files: uiText('Файлы'),
   at: uiText('Компонент'),

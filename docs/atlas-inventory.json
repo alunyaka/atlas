@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно.",
   "features": [
     {
       "id": "session",
@@ -82,9 +82,27 @@
     },
     {
       "id": "edit_model",
-      "title": "Изменить описание в форме или исходном тексте DSL и посмотреть разницу",
-      "sources": ["web/editor.js::mountEditor", "web/editor.js::patchFields", "web/editor.js::compare"],
-      "gap": "Не определено, как переход между формой и текстом сохраняет несвязанные объявления и ручные правки."
+      "title": "Сверить одну правку на холсте, в форме и DSL, отменить или повторить её и проверить изменения перед коммитом",
+      "sources": ["web/editor.js::mountEditor", "web/canvas-source.js::patchFields", "web/editor.js::compare", "web/canvas-source.js::canvasChanges"],
+      "requirements": ["editor_history"]
+    },
+    {
+      "id": "visual_architecture",
+      "title": "Нарисовать архитектуру, указать протоколы и сохранить раскладку по ID компонентов",
+      "sources": ["web/canvas-architecture.js::renderArchitectureCanvas", "web/canvas-source.js::applyCanvasCommands", "tools/atlas.py::Parser.architecture", "tools/atlas.py::validate"],
+      "requirements": ["visual_architecture"]
+    },
+    {
+      "id": "visual_scenarios",
+      "title": "Описать действие и его исходы на схеме, добавить повторную попытку и ожидаемые результаты",
+      "sources": ["web/canvas-flow.js::renderFlowCanvas", "web/canvas-source.js::applyCanvasCommands", "tools/atlas.py::check_scenario"],
+      "requirements": ["visual_scenarios"]
+    },
+    {
+      "id": "visual_bindings",
+      "title": "Связать переход с кодом, а сценарий с тестом и его проверками в пределах доступных для записи слоёв",
+      "sources": ["web/canvas-bindings.js", "web/editor-canvas.js::mountEditorCanvas", "tools/service.py::Project._action"],
+      "requirements": ["visual_bindings"]
     },
     {
       "id": "draft",
@@ -107,7 +125,7 @@
     {
       "id": "annotations",
       "title": "Сохранить и прочитать аннотацию, проверить ссылку и свернуть пояснение",
-      "sources": ["web/editor.js::patchFields", "tools/atlas.py::Parser.metadata", "tools/atlas.py::annotation_url", "web/annotations.js::toggleAnnotation", "web/annotations.js::closeAnnotation"],
+      "sources": ["web/canvas-source.js::patchFields", "tools/atlas.py::Parser.metadata", "tools/atlas.py::annotation_url", "web/annotations.js::toggleAnnotation", "web/annotations.js::closeAnnotation"],
       "requirements": ["annotations"]
     },
     {

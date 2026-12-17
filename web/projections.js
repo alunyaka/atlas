@@ -11,7 +11,7 @@ function append(map, key, value) {
 // of a module have separate positions in the ordered route.
 export function projectionIndex(model, index) {
   const byScenario = new Map(), byTransition = new Map(), byRule = new Map()
-  const bySource = new Map(), byHandler = new Map(), branches = new Map()
+  const bySource = new Map(), byHandler = new Map()
   const scenarioRules = new Map(), edgeRules = new Map()
   for (const rule of model.requirements) {
     byRule.set(rule.id, { rule, scenarios: [], steps: [] })
@@ -29,12 +29,11 @@ export function projectionIndex(model, index) {
       append(byTransition, step.ref, item)
       if (binding?.source) append(bySource, binding.source, item)
       if (binding?.handler) append(byHandler, binding.handler, item)
-      append(branches, [step.mod.id, step.edge.source, step.edge.on].join('/'), item)
       return item
     })
     byScenario.set(scenario.id, { scenario, rules, steps, tests })
   }
-  return { byScenario, byTransition, byRule, bySource, byHandler, branches }
+  return { byScenario, byTransition, byRule, bySource, byHandler, flows: index.flows }
 }
 
 const label = (name, title) => `<span class="ap-label">${icon(name, 15)}${esc(title)}</span>`
@@ -138,11 +137,7 @@ function scenariosMap(ctx) {
   const { route, current, show, links, model } = ctx
   const { step, scenario, binding } = current
   const { edge, mod } = step
-  const entries = links.branches.get([mod.id, edge.source, edge.on].join('/'))
-  // Two occurrences of the same transition are steps, not alternative outcomes.
-  const variants = [current, ...new Map(entries
-    .filter((entry) => entry.step.ref !== step.ref)
-    .map((entry) => [entry.step.ref + '/' + entry.scenario.id, entry])).values()]
+  const variants = [current, ...links.flows.alternatives(step)]
   const outcomes = variants.map((item) => {
     const other = item.scenario !== scenario
     const condition = item.step.edge.when

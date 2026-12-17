@@ -1,3 +1,5 @@
+import { flowIndex } from './scenario-paths.js'
+
 // Components describe containment. A path belongs to a transition, so the same
 // architecture can be traversed in different orders by different scenarios.
 export function architectureIndex(model) {
@@ -56,14 +58,9 @@ export function architectureIndex(model) {
     }
   }
   const routes = new Map()
-  const branches = new Map()
+  const flows = flowIndex(model.data)
   for (const scenario of model.scenarios) {
     const route = scenario.steps.map((step) => ({ step, path: paths.get(step.ref) }))
-    for (const { step } of route) {
-      const key = [step.mod.id, step.edge.source, step.edge.on].join('/')
-      if (!branches.has(key)) branches.set(key, [])
-      branches.get(key).push({ scenario, step })
-    }
     routes.set(scenario.id, route)
     const involved = new Set(route.flatMap(({ path }) => path.flatMap((link) => [link.source, link.target])))
     for (const node of involved) {
@@ -74,15 +71,13 @@ export function architectureIndex(model) {
     }
   }
   function alternatives(step, current) {
-    const key = [step.mod.id, step.edge.source, step.edge.on].join('/')
     const results = new Map()
-    for (const item of branches.get(key) || []) {
-      if (item.step.ref !== step.ref && item.scenario !== current)
-        results.set(item.scenario, item.step.edge.when)
+    for (const item of flows.alternatives(step)) {
+      if (item.scenario !== current) results.set(item.scenario, item.edge.when)
     }
     return results
   }
-  return { nodes, roots, links, routes, alternatives }
+  return { nodes, roots, links, routes, flows, alternatives }
 }
 
 function ancestor(node, level) {

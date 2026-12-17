@@ -1,0 +1,178 @@
+atlas "0.1"
+
+implement Canvas.add {
+  status done
+  handler "editComponent"
+  source "web/canvas-architecture.js"
+  at Editor
+  call edit "Создать компонент и его размещение одной командой"
+  call validate "POST /api/validate"
+  group "Редактор / Архитектура"
+}
+implement Canvas.connect {
+  status done
+  handler "editConnection"
+  source "web/canvas-architecture.js"
+  at Editor
+  call edit "Указать концы, название и протокол связи"
+  call validate "POST /api/validate"
+  group "Редактор / Архитектура"
+  annotation "Функция architectureCommand в web/canvas-source.js формирует объявление connection. На сервере Parser.architecture читает необязательный protocol."
+}
+implement Canvas.protect {
+  status done
+  handler "deleteObject"
+  source "web/canvas-architecture.js"
+  at Editor
+  call edit "Показать зависимости до подтверждения удаления"
+  group "Редактор / Архитектура"
+}
+implement Canvas.move {
+  status done
+  handler "moveNode"
+  source "web/canvas-architecture.js"
+  at Editor
+  call edit "Обновить координаты placement по ID компонента"
+  call validate "POST /api/validate"
+  group "Редактор / Архитектура"
+}
+implement Canvas.geometry {
+  status done
+  handler "compare"
+  source "tools/service.py"
+  at Api
+  call compareQuery "GET /api/compare"
+  group "Проект / Сравнение версий"
+  annotation "Сравнение версий через tools/comparison.py вызывает compare. Размещение и семантика компонента сравниваются раздельно."
+}
+implement Canvas.reload {
+  status done
+  handler "layout"
+  source "web/canvas-architecture.js"
+  at Editor
+  call edit "Сопоставить актуальный компонент и сохранённое размещение"
+  call files "GET /api/files"
+  group "Редактор / Архитектура"
+  annotation "Редактор загружает файлы выбранной ветки. На холсте renderArchitectureCanvas передаёт в layout проверенную модель с новыми подписями и размещениями."
+}
+implement Canvas.invalid {
+  status done
+  handler "Parser.placement"
+  source "tools/atlas.py"
+  at Api
+  call validate "POST /api/validate"
+  group "Проект / Проверка модели"
+  annotation "Parser.placement проверяет координаты и размеры. Parser.parse выявляет повторные объявления через insert. Функция validate разрешает ссылки на компоненты после загрузки всех файлов."
+}
+
+implement FlowCanvas.start {
+  status done
+  handler "stepDialog"
+  source "web/canvas-flow.js"
+  at Editor
+  call edit "Создать модуль, действие, шаг и ожидание"
+  call validate "POST /api/validate"
+  group "Редактор / Сценарии"
+  annotation "На вкладке renderFlowCanvas окно нового сценария собирает команду workflow и путь из связей архитектуры. Команды применяются в web/canvas-source.js через applyCanvasCommands."
+}
+implement FlowCanvas.alternative {
+  status done
+  handler "extendScenario"
+  source "web/canvas-source.js"
+  at Editor
+  call edit "Создать сценарий с общими шагами до развилки"
+  call validate "POST /api/validate"
+  group "Редактор / Сценарии"
+  annotation "В web/scenario-paths.js функция flowIndex сопоставляет предшествующие шаги, участников и события. Редактор и опубликованная карта используют один набор альтернатив для каждой попытки."
+}
+implement FlowCanvas.next {
+  status done
+  handler "stepDialog"
+  source "web/canvas-flow.js"
+  at Editor
+  call edit "Добавить следующий шаг от достигнутого состояния"
+  call validate "POST /api/validate"
+  group "Редактор / Сценарии"
+  annotation "Для повтора внешнего действия можно оставить поле действия пустым. Функция appendStep даёт выбрать существующий переход с допустимым исходным состоянием."
+}
+implement FlowCanvas.expectation {
+  status done
+  handler "addExpectation"
+  source "web/canvas-flow.js"
+  at Editor
+  call edit "Добавить результат к выбранному сценарию"
+  call validate "POST /api/validate"
+  group "Редактор / Сценарии"
+}
+implement FlowCanvas.condition {
+  status done
+  handler "changeCondition"
+  source "web/canvas-source.js"
+  at Editor
+  call edit "Заменить условие перехода в исходном файле"
+  call validate "POST /api/validate"
+  group "Редактор / Сценарии"
+  annotation "Функция bindCondition в web/canvas-flow.js передаёт path только при изменении пути. В остальных случаях changeCondition редактирует только when."
+}
+
+implement CanvasBindings.code {
+  status done
+  handler "implementationDialog"
+  source "web/canvas-bindings.js"
+  at Editor
+  call edit "Сопоставить обработчик, файл, компонент и вызовы с переходом"
+  call validate "POST /api/validate"
+  group "Редактор / Привязки"
+}
+implement CanvasBindings.checks {
+  status done
+  handler "testDialog"
+  source "web/canvas-bindings.js"
+  at Editor
+  call edit "Связать маркер теста с выбранными ожиданиями"
+  call validate "POST /api/validate"
+  group "Редактор / Привязки"
+}
+implement CanvasBindings.qa {
+  status done
+  handler "renderBindings"
+  source "web/canvas-bindings.js"
+  at Editor
+  call edit "Показать команды для доступных слоёв"
+  group "Редактор / Права"
+  annotation "renderBindings учитывает права на код и тесты. Команды правки аналитики доступны при разрешённой записи в её файлы. Сервер дополнительно проверяет каждый изменённый файл."
+}
+implement CanvasBindings.publication {
+  status done
+  handler "mountEditorCanvas"
+  source "web/editor-canvas.js"
+  at Editor
+  call edit "Обозначить опубликованный через API слой только для чтения"
+  group "Редактор / Права"
+}
+
+implement EditorHistory.undo {
+  status done
+  handler "editHistory"
+  source "web/editor.js"
+  at Editor
+  call edit "Восстановить предыдущий снимок файлов"
+  group "Редактор / История"
+}
+implement EditorHistory.redo {
+  status done
+  handler "editHistory"
+  source "web/editor.js"
+  at Editor
+  call edit "Вернуть отменённую правку"
+  group "Редактор / История"
+}
+implement EditorHistory.preview {
+  status done
+  handler "canvasChanges"
+  source "web/canvas-source.js"
+  at Editor
+  call edit "Сопоставить исходные и изменённые объявления"
+  call validate "POST /api/validate"
+  group "Редактор / История"
+}

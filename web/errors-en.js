@@ -291,6 +291,10 @@ const templates = [
   [/^шаг (\w+) не выпускает event (\w+)$/, 'Step $1 does not emit event $2'],
   [/^недопустимый parent для (\w+)$/, 'Invalid parent for $1'],
   [
+    /^placement (x|y|width|height) требует целое число от (\d+) до (\d+)$/,
+    'placement $1 requires an integer from $2 to $3.',
+  ],
+  [
     /^разрыв path перед (\w+), ожидается связь из (\w+)$/,
     'Broken path before $1. Expected a connection from $2',
   ],

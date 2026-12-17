@@ -42,10 +42,10 @@ KEYWORDS = set("""
 """.split())
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 PUNCT = {"{", "}", ":", ".", ",", "->"}
-LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|->|[{}:.,]')
+LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|->|[{}:.,]')
 LAYERS = {
     "analysis": {"product", "input", "event", "module", "scenario", "requirement",
-                 "component", "connection"},
+                 "component", "connection", "placement"},
     "code": {"implement", "artifact"},
     "tests": {"test"},
 }
@@ -184,8 +184,8 @@ class Parser:
         if self.string() != "0.1":
             raise version.error('поддерживается только версия atlas "0.1"')
         while self.current:
-            kind = self.take("product", "input", "event", "module", "scenario",
-                             "requirement", "implement", "test", "component", "connection", "artifact")
+            kind = self.take("product", "input", "event", "module", "scenario", "requirement",
+                             "implement", "test", "component", "connection", "placement", "artifact")
             if layer is not None and kind not in LAYERS[layer]:
                 raise kind.error(f"объявление {kind} недопустимо в слое {layer}")
             key = self.identifier()
@@ -204,6 +204,8 @@ class Parser:
                 insert(model["requirements"], key, self.requirement(key), kind)
             elif kind in ("component", "connection", "artifact"):
                 insert(model[kind + "s"], key, self.architecture(kind, key), kind)
+            elif kind == "placement":
+                insert(model["placements"], key, self.placement(key), kind)
             elif kind == "implement":
                 binding = self.implementation(key)
                 name = Token(f"{key}.{binding['transition']}", key.location)
@@ -228,6 +230,22 @@ class Parser:
                 raise token.error("link требует абсолютный HTTP(S) URL с хостом без логина и пароля")
         return fields
 
+    def placement(self, key):
+        data = {"id": key}
+        self.take("{")
+        for field, low, high in (("x", 0, 100000), ("y", 0, 100000),
+                                 ("width", 120, 4096), ("height", 54, 4096)):
+            self.take(field)
+            token = self.take()
+            # Check the digit count before converting potentially very long input.
+            digits = token.lstrip("0") or "0"
+            value = int(digits) if digits.isdecimal() and len(digits) <= len(str(high)) else None
+            if value is None or not low <= value <= high:
+                raise token.error(f"placement {field} требует целое число от {low} до {high}")
+            data[field] = value
+        self.take("}")
+        return data
+
     def architecture(self, kind, key):
         data = {"id": key}
         if kind != "artifact":
@@ -243,6 +261,8 @@ class Parser:
             data["from"] = self.identifier()
             self.take("to")
             data["to"] = self.identifier()
+            if self.accept("protocol"):
+                data["protocol"] = self.string()
         else:
             if self.accept("technology"):
                 data["technology"] = self.string()
@@ -437,6 +457,8 @@ def validate(model):
     for connection in model["connections"].values():
         for endpoint in ("from", "to"):
             resolve(components, connection[endpoint], "component")
+    for ref in model["placements"]:
+        resolve(components, ref, "component")
     for ref in model["artifacts"]:
         resolve(components, ref, "component")
     for module in model["modules"].values():
@@ -556,7 +578,7 @@ def load(path: str | Path, *, assignments=None) -> dict:
     if not paths:
         raise AtlasError(f"{root}:1: не найдены файлы *.atlas")
     model = {"product": None, "triggers": {}, "modules": {}, "requirements": {},
-             "components": {}, "connections": {}, "artifacts": {},
+             "components": {}, "connections": {}, "placements": {}, "artifacts": {},
              "scenarios": {}, "implements": {}, "tests": {}}
     for file in paths:
         Parser(file).parse(model, layers.get(file))

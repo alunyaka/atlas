@@ -1,3 +1,5 @@
+import { declarations, metadataStart, patchFields, applyCanvasCommands, canvasChanges, findDeclaration } from './canvas-source.js'
+import { mountEditorCanvas } from './editor-canvas.js'
 import { uiText } from './i18n.js'
 import { markerLink } from './trace.js'
 import { icon, esc, count, tile, statesLabel, edgesLabel, stepsLabel } from './model.js'
@@ -6,6 +8,7 @@ import { annotationButton } from './annotations.js'
 const layerNames = { analysis: uiText('Аналитика'), code: uiText('Код'), tests: uiText('Тесты') }
 const kinds = {
   component: uiText('Компонент'),
+  placement: uiText('Расположение'),
   connection: uiText('Связь'),
   artifact: uiText('Технологии и файлы'),
   module: uiText('Модуль'),
@@ -51,65 +54,6 @@ const modules = (data) => Object.values(data.modules || {})
 const edges = (data) => modules(data).flatMap((m) => Object.keys(m.transitions).map((id) => m.id + '.' + id))
 const scenarios = (data) => Object.values(data.scenarios || {})
 
-// Locate the original source ranges. Only the server decides whether the model is valid.
-function declarations(text) {
-  const tokens = []
-  for (const match of text.matchAll(/#[^\n\r]*|"(?:[^"\\\n\r]|\\.)*"|[A-Za-z_]\w*|->|\S/g)) {
-    const raw = match[0]
-    if (raw.startsWith('#')) continue
-    const quoted = raw.startsWith('"')
-    const value = quoted ? JSON.parse(raw) : raw
-    tokens.push({ raw, value, quoted, start: match.index, end: match.index + raw.length })
-  }
-  const items = []
-  for (let i = 2; i < tokens.length;) {
-    const start = i
-    const type = tokens[i++].raw
-    if (
-      ![
-        'module',
-        'product',
-        'input',
-        'event',
-        'scenario',
-        'requirement',
-        'test',
-        'implement',
-        'component',
-        'connection',
-        'artifact',
-      ].includes(type)
-    )
-      throw Error()
-    let id = tokens[i++].raw
-    if (type === 'implement') {
-      i++
-      id += '.' + tokens[i++].raw
-    }
-    const title = tokens[i]?.quoted ? tokens[i++] : null
-    if (type === 'test') i += 2
-    if (!['product', 'input', 'event'].includes(type)) {
-      if (tokens[i++]?.raw !== '{') throw Error()
-      while (tokens[i]?.raw !== '}') {
-        if (!tokens[i] || tokens[i].raw === '{') throw Error()
-        i++
-      }
-      i++
-    }
-    const group = tokens.slice(start, i)
-    items.push({
-      key: type + ' ' + id,
-      type,
-      id,
-      title,
-      tokens: group,
-      start: group[0].start,
-      end: group.at(-1).end,
-    })
-  }
-  return items
-}
-
 function choice(name, label, values, selected) {
   return `<label>${label}<select name="${name}" required>${options(values, selected)}</select></label>`
 }
@@ -136,24 +80,6 @@ function asMarker(f) {
   )
 }
 
-// Group and annotation clauses finish a block. Their names are still legal IDs
-// in e.g. 'expect link "..."' and 'call annotation "..."'.
-function metadataStart(tokens) {
-  if (tokens[0].raw === 'implement') {
-    let cursor = tokens.findIndex((t) => t.raw === 'status') + 2
-    while (['handler', 'source', 'ticket', 'at'].includes(tokens[cursor]?.raw)) cursor += 2
-    while (tokens[cursor]?.raw === 'call') cursor += 3
-    return cursor
-  }
-  let end = tokens.length - 1
-  for (const key of ['link', 'annotation', 'group']) {
-    if (tokens[end - 2]?.raw !== key || !tokens[end - 1]?.quoted) continue
-    if (['expect', 'initial', 'state', 'final'].includes(tokens[end - 3]?.raw)) break
-    end -= 2
-  }
-  return end
-}
-
 function buildFields(item, data, fields) {
   const { tokens: t, id, type, title } = item
   const end = metadataStart(t)
@@ -163,7 +89,7 @@ function buildFields(item, data, fields) {
     const attrs = `data-field="${index}" placeholder="${esc(hint)}"`
     let input = `<input ${attrs} value="${esc(value)}">`
     if (multi || String(value).includes('\n'))
-      input = `<textarea ${attrs} rows="3">\n${esc(value)}</textarea>`
+      input = `<textarea ${attrs} aria-label="${label}" rows="3">\n${esc(value)}</textarea>`
     if (select)
       input = `<select data-field="${index}">${options({ ...select, ...(!Object.hasOwn(select, value) ? { [value]: value } : {}) }, value)}</select>`
     return `<label>${label}${input}</label>`
@@ -204,7 +130,12 @@ function buildFields(item, data, fields) {
   if (type === 'connection') {
     out +=
       field(uiText('Откуда'), t[5], { select: components(data) }) +
-      field(uiText('Куда'), t[7], { select: components(data) })
+      field(uiText('Куда'), t[7], { select: components(data) }) +
+      clauses(8)('protocol', uiText('Протокол'))
+  }
+  if (type === 'placement') {
+    out += field('X', t[4]) + field('Y', t[6]) +
+      field(uiText('Ширина'), t[8]) + field(uiText('Высота'), t[10])
   }
   if (type === 'artifact') {
     const next = clauses(3)
@@ -331,26 +262,6 @@ function buildFields(item, data, fields) {
   return out
 }
 
-function patchFields(original, fields) {
-  const patches = []
-  for (const field of fields) {
-    const { value, token, after, key, list } = field
-    if ((token?.value ?? '') === value) continue
-    const quoted = token?.quoted ?? !list
-    const text = quoted ? JSON.stringify(value) : value
-    if (!token) patches.push({ start: after.end, end: after.end, text: ' ' + key + ' ' + text })
-    else if (key && !value) patches.push({ start: token.keyword.start, end: token.end, text: '' })
-    else patches.push({ start: token.start, end: token.end, text })
-  }
-  let offset = 0,
-    result = ''
-  for (const patch of patches.sort((a, b) => a.start - b.start)) {
-    result += original.slice(offset, patch.start) + patch.text
-    offset = patch.end
-  }
-  return result + original.slice(offset)
-}
-
 function preview(data, item, references) {
   if (!item || !data)
     return `<p class="muted">${uiText('Выберите объект модели в форме или поставьте курсор на его объявление.')}</p>`
@@ -371,7 +282,8 @@ function preview(data, item, references) {
     const edge = data.connections?.[id]
     return edge
       ? heading(edge.title) +
-          paragraph(data.components[edge.from].title + ' → ' + data.components[edge.to].title)
+          paragraph(data.components[edge.from].title + ' → ' + data.components[edge.to].title) +
+          paragraph(edge.protocol)
       : ''
   }
   if (type === 'artifact') {
@@ -416,6 +328,10 @@ function preview(data, item, references) {
       `<h3>${uiText('Проверки')}</h3>` +
       Object.values(s.expects).map(paragraph).join('')
     )
+  }
+  if (type === 'placement') {
+    const box = data.placements?.[id]
+    return box ? heading(data.components[id].title) + paragraph([box.x, box.y, box.width, box.height].join(' · ')) : ''
   }
   if (type === 'requirement') {
     const r = data.requirements?.[id]
@@ -463,6 +379,67 @@ function compare(path, base, result) {
   return `<details open><summary>${esc(path)} ${icon('chevron-down', 16)}</summary><pre><del>${lines(a, '−')}</del><ins>${lines(b, '+')}</ins></pre></details>`
 }
 
+// Keep text snapshots inside one editor revision only. An operation touching
+// several declarations or layers is one undo entry; unchanged strings are shared.
+export function editHistory(files) {
+  let previous = { ...files }
+  const undo = [], redo = []
+  let typing = null, time = 0
+  return {
+    record(next, field) {
+      if (!Object.keys(next).some((file) => previous[file] !== next[file])) return
+      const now = performance.now()
+      if (!field || typing !== field || now - time > 750) undo.push(previous)
+      if (undo.length > 80) undo.shift()
+      typing = field
+      time = now
+      previous = { ...next }
+      redo.length = 0
+    },
+    can(action) { return (action === 'undo' ? undo : redo).length > 0 },
+    go(action) {
+      const [from, to] = action === 'undo' ? [undo, redo] : [redo, undo]
+      if (!from.length) return
+      typing = null
+      to.push(previous)
+      previous = from.pop()
+      return { ...previous }
+    },
+  }
+}
+
+function changeSummary(base, diff, data) {
+  let rows
+  try {
+    rows = canvasChanges(base, diff)
+  } catch {
+    // The server remains authoritative if a newer DSL construct is present.
+    return `<p data-model-changes>${uiText('Сверьте изменения в файлах.')}</p>`
+  }
+  function change({ op, key, condition }) {
+    const code = `<code>${op} ${esc(key)}</code>`
+    if (!condition) return code
+    const affected = []
+    for (const scenario of Object.values(data?.scenarios || {})) {
+      scenario.steps.forEach((step, i) => {
+        if (scenario.use[step.instance] + '.' + step.transition === key)
+          affected.push(esc(scenario.title) + ' · ' + uiText('Шаг') + ' ' + (i + 1))
+      })
+    }
+    const [before, after] = condition.map((v) => esc(v || uiText('Без условия')))
+    return `${code}<div class="ec-condition-change">
+      ${affected.length ? `<small>${affected.join('<br>')}</small><br>` : ''}
+      <del>${before}</del> → <ins>${after}</ins></div>`
+  }
+  const section = (title, entries) => entries.length ? `<div><strong>${title}</strong>
+    ${entries.map(change).join('')}</div>` : ''
+  return `<div data-model-changes class="ec-summary">
+    ${section(uiText('Изменения модели'), rows.filter((row) => !row.layout))}
+    ${section(uiText('Расположение компонентов'), rows.filter((row) => row.layout))}
+    ${rows.length ? '' : uiText('Изменился только текст файлов.')}
+  </div>`
+}
+
 export function mountEditor(main, { model, source, request, close, committed }) {
   main.innerHTML = `<section class="editor"><div class="loading">${uiText('Загрузка файлов…')}</div></section>`
   const root = main.querySelector('.editor')
@@ -470,6 +447,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   const key =
     'atlas.pending.' + JSON.stringify([source.user, source.project, source.branch, source.layout || ''])
   let revision, base, layers, files, path, remote, pendingWrite
+  let history, canvas
   let references = source.references
   let data = model?.data,
     mode = 'form',
@@ -518,6 +496,9 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           ? icon('circle-check', 16) + uiText('Черновик сохранён')
           : icon('check', 16) + uiText('Нет изменений')
     $('.ed-status').title = n ? `${uiText('Личный черновик ·')} ` + filesLabel(n) : ''
+    for (const action of ['undo', 'redo'])
+      $(`[data-ed="${action}"]`).disabled = locked || !!remote || !history.can(action)
+    $('[data-ed="canvas"]').disabled = locked || !valid || !!remote
     $('.ed-commit').disabled = locked || !n || !!remote || !valid || pending || !!saveError
     $('.ed-commit').title = !n
       ? uiText('Измените файл')
@@ -582,10 +563,18 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       status()
     }
   }
-  function changed() {
+  function changed(field, approved) {
+    history.record(files, field)
     dirty = true
     cache('setItem', JSON.stringify(snapshot()))
-    checkSoon()
+    if (approved) {
+      data = approved.model
+      references = approved.references
+      checking = false
+      valid = true
+      error = notice = ''
+      feedback()
+    } else checkSoon()
     save()
   }
   function feedback() {
@@ -631,6 +620,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           data = result.model
           references = result.references
           valid = true
+          canvas?.draw()
         } catch (e) {
           if (epoch !== version || stopped) return
           if (e.status === 409) {
@@ -709,6 +699,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ed === mode)))
     const body = $('.ed-body')
     if (mode === 'form') {
+      if (!edge && active?.type === 'module' && canvas?.selection?.ref?.split('.')[0] === active.id)
+        edge = canvas.selection.ref.split('.')[1]
       let html = ''
       try {
         if (active) {
@@ -729,7 +721,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         const el = [...body.querySelectorAll('[data-edge]')].find((x) => x.dataset.edge === edge)
         if (el) {
           el.open = true
-          el.scrollIntoView({ block: 'nearest' })
+          const target = el.querySelector('textarea') || el
+          target.scrollIntoView({ block: 'center' })
         }
       }
     } else {
@@ -756,6 +749,9 @@ export function mountEditor(main, { model, source, request, close, committed }) 
             }
           }
       gutter()
+      // Replacing the string moves a fresh textarea's caret to EOF. Restore
+      // the declaration by its key if undo or redo changed the offsets.
+      if (position === undefined && key && active) position = active.start
       if (position !== undefined) {
         area.focus({ preventScroll: true })
         const at = original.slice(0, position).replaceAll('\r\n', '\n').length
@@ -769,12 +765,12 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     const d = $('dialog')
     d.classList.toggle('ed-wide', wide)
     d.innerHTML = `<form><div class="dialog-head"><h2>${title}</h2>${closeButton}</div>${content}
-    <p class="ed-error" role="alert"></p><footer>${btn('dismiss', uiText('Отмена'))}<button class="primary">${submit}</button></footer></form>`
-    $('form').onsubmit = async (e) => {
+    <p class="ed-error" role="alert"></p><footer>${btn('dismiss', uiText('Отмена'))}<button class="primary" type="submit">${submit}</button></footer></form>`
+    $('dialog form').onsubmit = async (e) => {
       e.preventDefault()
       if (locked) return
       try {
-        await handler(Object.fromEntries(new FormData(e.target)))
+        await handler(Object.fromEntries(new FormData(e.target)), e.target)
       } catch (err) {
         $('dialog [role=alert]').textContent = err.message
       }
@@ -968,18 +964,19 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       uiText('Создать коммит'),
       `<p>${icon('git-branch', 15)} ${esc(source.branch)} · ${esc(expected.slice(0, 8))} · ${filesLabel(rows.length)}</p>
       <label>${uiText('Сообщение коммита')}<input name="message" required maxlength="200" placeholder="${uiText('Что изменилось и почему?')}" autofocus></label>
+      ${changeSummary(base, diff, data)}
       <div class="ed-diff">${rows.map((p) => compare(p, base[p], diff[p])).join('')}</div>`,
       uiText('Создать коммит'),
       async (f) => {
         if (!f.message.trim()) throw Error(uiText('Введите сообщение коммита.'))
         locked = true
-        $('form').inert = true
+        $('dialog form').inert = true
         try {
           await request('commit', { revision: expected, changes: diff, message: f.message.trim() })
         } catch (e) {
           locked = false
           if (stopped) return
-          $('form').inert = false
+          $('dialog form').inert = false
           if (e.status === 409) {
             $('dialog').close()
             await refresh()
@@ -1058,6 +1055,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     base = head.files
     files = { ...base, ...local }
     layers = head.layers
+    history = editHistory(files)
     remote = null
     openFile(
       (source.multiple && Object.keys(changes())[0]) ||
@@ -1118,7 +1116,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       if (el.closest('dialog')) return
       fields[Number(group.dataset.marker)].value = text
       files[path] = patchFields(original, fields)
-      changed()
+      changed(el)
       return
     }
     if (el.closest('dialog') || locked) return
@@ -1141,12 +1139,90 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       files[path] = el.value.replaceAll('\n', newline(original))
       chooseItem(files[path], null, el.selectionStart)
     } else return
+    changed(el)
+  }
+
+  function canvasTarget(value) {
+    if (!value) return
+    const key = value.ref ? 'module ' + value.ref.split('.')[0] : value.kind + ' ' + value.id
+    const target = findDeclaration(files, key)
+    if (target && canOpen(target.file)) return { ...target, edge: value.ref?.split('.')[1] }
+  }
+  function closeCanvas(target, next) {
+    canvas.close()
+    mode = next
+    if (target) openFile(target.file, {
+      key: target.key, edge: target.edge,
+      position: mode === 'dsl' ? target.start : undefined,
+    })
+    else openFile(path, { key: active?.key })
+  }
+  function openCanvas() {
+    if (!valid || remote || canvas.active) return
+    const visible = ['component', 'connection', 'scenario']
+    const initial = visible.includes(active?.type) ? { kind: active.type, id: active.id } : null
+    showPanel('write')
+    canvas.open(initial)
+    for (const button of root.querySelectorAll('.ed-switch button'))
+      button.setAttribute('aria-pressed', button.dataset.ed === 'canvas')
+  }
+  function canvasDialog({ title, body, submit, onSubmit }) {
+    modal(esc(title), body, esc(submit), async (_, form) => {
+      await onSubmit(form)
+      if (!stopped) $('dialog').close()
+    })
+    return $('dialog form')
+  }
+  async function applyCanvas(operations) {
+    if (locked || !valid || remote) throw Error(uiText('Сначала проверьте текущую версию.'))
+    const next = applyCanvasCommands(files, layers, path, data, operations)
+    const modified = Object.keys(next).filter((file) => next[file] !== files[file])
+    if (!modified.length) return
+    const diff = Object.fromEntries(Object.entries(next).filter(([p, v]) => v !== base[p]))
+    if (source.multiple && new Set(Object.keys(diff).map((file) => source.layers[layers[file]].repository)).size > 1)
+      throw Error(uiText('Один коммит может менять файлы только одного репозитория.'))
+    locked = true
+    status()
+    const epoch = ++version
+    clearTimeout(timer)
+    try {
+      const result = await request('validate', { revision, changes: diff })
+      if (stopped || epoch !== version) return
+      files = next
+      path = modified[0]
+      chooseItem(files[path], active?.key)
+      changed(null, result)
+    } catch (failure) {
+      if (failure.status !== 409 || stopped) throw failure
+      // The working branch moved after the user started editing. Preserve
+      // the proposed text against its old base before fetching the new head.
+      files = next
+      changed()
+      locked = false
+      await refresh()
+      if (!remote) throw failure
+    } finally {
+      locked = false
+      status()
+    }
+  }
+  function restore(action) {
+    if (locked || remote) return
+    const previous = history.go(action)
+    if (!previous) return
+    const changedFile = Object.keys(files).find((file) => files[file] !== previous[file])
+    files = previous
+    if (changedFile && !canvas.active && !canOpen(path)) path = changedFile
     changed()
+    if (!canvas.active) openFile(path, { key: active?.key })
+    else chooseItem(files[path], active?.key)
   }
   async function click(e) {
     const b = e.target.closest('button')
     if (!b || locked || b.disabled) return
     const action = b.dataset.ed
+    if (action === 'undo' || action === 'redo') return restore(action)
+    if (action === 'canvas') return openCanvas()
     if (b.dataset.file) {
       if (canOpen(b.dataset.file)) openFile(b.dataset.file)
       return
@@ -1156,9 +1232,12 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       return
     }
     if (action === 'dsl' || action === 'form') {
+      if (canvas.active) return closeCanvas(canvasTarget(canvas.selection), action)
       if (mode === action) return
       mode = action
-      const position = mode === 'dsl' ? active?.start : $('.ed-source textarea')?.selectionStart
+      const area = $('.ed-source textarea')
+      const position = mode === 'dsl' ? active?.start :
+        (area && area.value.slice(0, area.selectionStart).replaceAll('\n', newline(files[path])).length)
       openFile(path, { key: active?.key, position })
       return
     }
@@ -1204,23 +1283,40 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     base = { ...head.files, ...draft?.base }
     files = { ...base, ...draft?.changes }
     layers = head.layers
+    history = editHistory(files)
     if (revision !== head.revision) remote = head
     path = Object.keys(draft?.changes || {})[0] || paths.find((p) => p.endsWith('domain.atlas')) || paths[0]
     root.innerHTML = `<div class="ed-head">
       ${btn('back', uiText('К карте'), 'arrow-left', 'ed-back')}
       <h1>${uiText('Редактор')}</h1>
       <div class="ed-branch"><button type="button" class="branch-copy" data-action="copybranch" title="${uiText('Скопировать имя ветки')}" aria-label="${uiText('Скопировать имя ветки')}">${icon('copy', 15)}<span>${esc(source.branch)}</span><b>${uiText('Скопировать имя ветки')}</b></button><code class="ed-sha"></code></div>
+      <div class="ed-history">${['undo', 'redo'].map((action, i) => {
+        const title = i ? uiText('Повторить действие') : uiText('Отменить действие')
+        return `<button type="button" data-ed="${action}" aria-label="${title}" title="${title}">${icon('undo-2', 16)}</button>`
+      }).join('')}</div>
       <div class="ed-status" role="status"></div>
       ${btn('commit', uiText('Создать коммит'), 'git-pull-request', 'primary ed-commit')}</div>
       <div class="ed-banner" hidden role="alert"></div>
       <div class="ed-tabs">${btn('files', uiText('Файлы'))}${btn('write', uiText('Редактор'))}${btn('review', uiText('Проверка'))}</div>
       <div class="ed-grid"><section class="ed-files"></section>
       <section class="ed-work">
-        <div class="ed-bar"><strong class="ed-path"></strong>
-          <div class="ed-switch">${btn('form', uiText('Форма'), 'rows-3')}${btn('dsl', 'DSL', 'code-xml')}</div>
+        <div class="ed-bar"><strong class="ed-path"></strong><div class="ec-toolbar" hidden></div>
+          <div class="ed-switch">${btn('canvas', uiText('Холст'), 'network')}${btn('form', uiText('Форма'), 'rows-3')}${btn('dsl', 'DSL', 'code-xml')}</div>
           ${btn('add', uiText('Добавить'), 'plus')}</div>
-        <div class="ed-body"></div></section>
+        <div class="ed-body"></div><section class="ed-canvas" hidden></section></section>
       <section class="ed-side"><div class="ed-diagnostics"></div><h2>${icon('eye', 17)}${uiText('Предпросмотр')}</h2><div class="ed-preview"></div></section></div><dialog></dialog>`
+    canvas = mountEditorCanvas(root, {
+      source, read: () => data, dialog: canvasDialog, apply: applyCanvas,
+      writable: (layer) => Object.values(layers).includes(layer) && source.layers?.[layer]?.source !== 'api',
+      form(kind, id, edge) {
+        const target = canvasTarget({ kind, id })
+        if (target) closeCanvas({ ...target, edge }, 'form')
+      },
+      notice(message) {
+        notice = message
+        status()
+      },
+    })
     root.addEventListener('input', input)
     root.addEventListener('change', (e) => {
       if (e.target.matches('[data-picker]')) openFile(path, { key: e.target.value })
@@ -1228,6 +1324,11 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     root.addEventListener('click', click)
     root.addEventListener('keydown', (e) => {
       if (e.key === '/' || e.key === 'Escape') e.stopPropagation()
+      if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()) &&
+        !e.target.closest('input, textarea, [contenteditable=true], dialog')) {
+        e.preventDefault()
+        restore(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo')
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         retry()
@@ -1255,6 +1356,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   })
   return () => {
     stopped = true
+    canvas?.close()
     clearTimeout(timer)
     clearInterval(poll)
     window.removeEventListener('beforeunload', unload)
