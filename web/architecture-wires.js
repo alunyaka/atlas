@@ -4,6 +4,14 @@ import { esc } from './model.js'
 // the mobile layout stacks the same components vertically.
 export function drawConnections(board, elements, bundles, state, level) {
   const bounds = board.getBoundingClientRect()
+  for (const el of board.querySelectorAll('.pb-endpoint')) el.classList.remove('pb-endpoint')
+  // A call inside a collapsed container has no visible line. Keep its
+  // nearest visible endpoint marked even when both ends collapse into one.
+  if (state.playback && !level && state.step) {
+    for (const el of elements.values()) {
+      if (state.playback.roots.has(el.dataset.node)) el.classList.add('pb-endpoint')
+    }
+  }
   if (!bounds.width) return
   const boxes = new Map()
   function box(el) {
@@ -131,7 +139,8 @@ export function drawConnections(board, elements, bundles, state, level) {
       y = (a.cy + b.cy) / 2
       d = `M${a.right} ${a.cy - 10} H${x} V${b.cy + 10} H${b.right + 3}`
     }
-    const current = state.step && state.show.scenarios && links.some((link) => link.refs.has(state.step.ref))
+    const current = state.step && state.show.scenarios && links.some(link =>
+      state.playback?.wire ? link.id === state.playback.wire : link.refs.has(state.step.ref))
     const prominent = current ? ' am-current' : ''
     const wire = `<path class="am-wire am-${style}${prominent}" d="${d}" marker-end="url(#am-${style})"/>`
     if (active) routeWires += wire
@@ -190,8 +199,13 @@ export function drawConnections(board, elements, bundles, state, level) {
       y = slot
     }
     labelPositions.push({ x, y, width, height })
+    const numbers = sequence?.map(number => {
+      if (state.playback?.mode !== 'model') return number
+      const active = state.playback.number === number ? ' class="pb-now"' : ''
+      return `<span data-pb-number="${number}"${active}>${number}</span>`
+    }).join(', ')
     tags += `<button type="button" class="am-wire-label am-${style}${prominent}" data-bundle="${i}"
-      style="left:${x}px;top:${y}px;max-width:${width}px" title="${esc(names.join(' · '))}">${sequence ? '<b>' + sequence.join(', ') + '</b>' : ''}${esc(text)}</button>`
+      style="left:${x}px;top:${y}px;max-width:${width}px" title="${esc(names.join(' · '))}">${numbers ? '<b>' + numbers + '</b>' : ''}${esc(text)}</button>`
   }
   board.querySelector(':scope > svg').innerHTML = svg + routeWires
   board.querySelector('.am-wires').innerHTML = tags

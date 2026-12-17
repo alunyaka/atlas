@@ -27,6 +27,7 @@ SAMPLE_LINKS = {
         "tests/browser_catalog.py": "e94dcc9b761e51995f388666f126eb17ae49bc80",
         "tests/browser_explore.py": "56d6f076cad6cc2f0c9d463e7a44cfe01121c6ef",
         "tests/browser_journeys.py": "9d5029831c1cb23e4ec67ee78beb6a5079efd509",
+        "tests/browser_playback.py": None,
         "tests/browser_review.py": "8e5a5a02f4b5ce3a59f74cad568d18fe8eda95ba",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
@@ -44,6 +45,7 @@ SAMPLE_LINKS = {
         "tests/test_markers.py": "63ab6299f6694769a09b8a16e25f3dac1aa9b6da",
         "tests/test_pipeline.py": "c4bbb8cfbd98e3213d4786845213225c18e076f3",
         "tests/test_placements.py": "65c68d4260aef1ca7cca8635dbda4647101b7265",
+        "tests/test_playback.py": None,
         "tests/test_repo.py": "3039f6e9b90aede4eec53530720a6af26bfa933e",
         "tests/test_requirements.py": "a2837cb79e993aa0bdf94c698a27ed5d2dae876c",
         "tests/test_results.py": "3ce3d47ec13d60404f08c6d2be9b3f8a98e00be0",
@@ -66,7 +68,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "e0d03812f7569ac5bdbfda6e6e38013bfb566425"
+        origin = "d7ca182f93a6e0c906d53fe8859faca3ea2dfe31"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
@@ -166,6 +168,10 @@ def sample(state, name, title):
                 "web/impact.js",
                 "web/local-map.css",
                 "web/local-map.js",
+                "web/playback-model.js",
+                "web/playback-view.js",
+                "web/playback.css",
+                "web/playback.js",
                 "web/projection-shell.css",
                 "web/projection-shell.js",
                 "web/projections.css",

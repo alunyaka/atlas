@@ -26,6 +26,20 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 Путь на карте показывает модель взаимодействия. `CompanyTests` отправляет запросы через WSGI, а `ServiceTests` вызывает методы сервиса напрямую. Эти тесты не управляют браузером. Для подтверждения фактического запуска в Atlas нужен отдельный отчёт для той же версии.
 
+## Три обращения к одному методу
+
+Откройте [маршрут `qa_commit` на паузе](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&step=denied&zoom=3&play=1&call=1). На схеме трижды встречается `POST /api/commit`. Выберите номер вызова, чтобы понять, что меняется от шага к шагу.
+
+| Вызов | Условие | Ожидаемое поведение |
+|---|---|---|
+| [5.1](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&step=denied&zoom=3&play=1&call=1) | Тестировщик пытается править аналитику | Отказ 403. Рабочая ветка остаётся в прежнем состоянии. |
+| [6.1](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&step=save&zoom=3&play=1&call=1) и [6.2](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&step=save&zoom=3&play=1&call=2) | Правка тестов разрешена, версия актуальна | Запрос на сохранение и последующий `git push` относятся к одному шагу. Коммит появляется в рабочей ветке. |
+| [7.1](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=qa_commit&step=retry&zoom=3&play=1&call=1) | Повторный запрос использует версию до коммита | Конфликт 409. Сохранённая версия остаётся прежней. |
+
+С седьмого шага вернитесь к шестому и откройте «Проверки сценария». У `qa_commit` четыре привязки — `scope`, `denied`, `published` и `conflict`. Ожидание `save_tests.audit` остаётся без теста на каждом шаге. Для сравнения с записанным запуском см. [границы отчёта](../../docs/web.md#отличить-модель-от-отчёта).
+
+В [модели проигрывателя](playback-analysis.atlas) есть ещё одно ожидание с именем `audit`. Тест `playback_commit` проверяет `watch_commit.audit` — видит ли пользователь пробел в интерфейсе. Саму запись о коммите в журнале по-прежнему нужно проверить отдельно.
+
 ## Что проверяет тест
 
 В [сводке](http://127.0.0.1:3001/?project=atlas&branch=main#/summary) у тестов два независимых признака. По `runner` видно, какие методы входят в набор `unittest` и какие проверки выполняют отдельно через Playwright. По `level` видно, сколько в каталоге модульных, интеграционных и сквозных тестов. Например, в одном классе [LocalDemoTests](../../tests/test_local_demo.py) есть модульная проверка флагов запуска и интеграционная проверка возобновления установки.
@@ -52,6 +66,8 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 | Выберите требование | Что попробовать |
 |---|---|
+| [Проигрывание сценария](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/playback) | Повторите `watch_commit`, затем сравните [выбор исхода в магазине](../../docs/web.md#сравнить-два-исхода) из `switch_outcome` с [независимой доставкой](../../docs/web.md#проследить-независимые-события) из `independent_delivery`. |
+| [Просмотр результата](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/playback_results) | В `playback_report` найдите границу записанных шагов. В `report_limit` сравните отсутствие отчёта и результат без подтверждённых шагов. |
 | [Риски на карте](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/risk_map) | В `inspect_risks` проверьте границы расчёта по областям. Повторите [сравнение учебных версий](#сравнить-версии) из `compare_risks`. |
 | [Сводка и риски](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/quality_summary) | В `review_summary` найдите два отдельных риска. Для `BuildFiles.inspect` нет исполняемого обработчика, для `save_tests.audit` нет теста. |
 | [Данные оператора](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/risk_evidence) | Сравните `seed_evidence` и `publish_pipeline_evidence`. Попробуйте [передать измерения](../../docs/web.md#передать-измерения-в-atlas) в учебный магазин. |

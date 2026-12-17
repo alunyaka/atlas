@@ -1,0 +1,180 @@
+atlas "0.1"
+
+implement Playback.start {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Начать с выбранного шага"
+  group "Карта / Проигрывание"
+  annotation "Во время показа фоновое обновление проекта в web/workspace.js приостанавливается. Шаги читаются из открытого снимка."
+}
+implement Playback.link {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Восстановить шаг и номер вызова из адреса"
+  group "Карта / Проигрывание"
+  annotation "При повторном открытии ссылки воспроизведение остаётся на паузе. Параметр call задаёт номер вызова внутри шага."
+}
+implement Playback.move {
+  status done
+  handler "stepCursor"
+  source "web/playback.js"
+  at Workspace
+  call visit "Перейти к выбранному шагу"
+  group "Карта / Проигрывание"
+  annotation "Функция stepCursor переводит показ к следующему вызову или шагу. При ручном переходе mountPlayback восстанавливает состояния выбранного шага и ставит показ на паузу."
+}
+implement Playback.call {
+  status done
+  handler "drawConnections"
+  source "web/architecture-wires.js"
+  at Workspace
+  call visit "Выделить одно вхождение вызова на маршруте"
+  group "Карта / Проигрывание"
+  annotation "На общей связи между компонентами выделяется номер текущего вызова. Другие обращения к той же связи сохраняют свои номера."
+}
+implement Playback.control {
+  status done
+  handler "playbackDelay"
+  source "web/playback.js"
+  at Workspace
+  call visit "Управлять скоростью и паузой"
+  group "Карта / Проигрывание"
+  annotation "Функция playbackDelay задаёт темп показа. Паузой управляет mountPlayback. Длительность реального запроса из скорости показа определить нельзя."
+}
+implement Playback.checks {
+  status done
+  handler "renderChecks"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Показать ожидания сценария и их привязки"
+  group "Карта / Проигрывание"
+  annotation "Список относится ко всему сценарию. У выбранного теста выделены только ожидания из covers."
+}
+implement Playback.cause {
+  status done
+  handler "renderFrame"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Показать шаг, который вызвал событие"
+  group "Карта / Проигрывание"
+  annotation "Два обработчика одного события могут иметь общий источник. Порядок их объявления не устанавливает зависимость между ними."
+}
+implement Playback.choices {
+  status done
+  handler "renderBranches"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Показать условия и исходы развилки"
+  group "Карта / Проигрывание"
+  annotation "Варианты доступны после общего начала пути. Выбор выполняется на паузе."
+}
+implement Playback.branch {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Открыть другой исход в его сценарии"
+  group "Карта / Проигрывание"
+  annotation "Ранее выбранные тест и результат запуска не применяются к альтернативной ветви."
+}
+implement Playback.return {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Восстановить исходные сценарий, тест и позицию"
+  group "Карта / Проигрывание"
+}
+implement Playback.close {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Завершить показ и вернуть инспектор карты"
+  group "Карта / Проигрывание"
+}
+implement Playback.guest {
+  status done
+  handler "renderPlayback"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Показать участнику только доступные сведения"
+  group "Карта / Проигрывание"
+  annotation "У гостя остаются тексты ожиданий из аналитики. Скрытые привязки не отмечаются как пробелы."
+}
+implement PlaybackFrames.build {
+  status done
+  handler "playbackFrames"
+  source "web/playback-model.js"
+  at Workspace
+  call visit "Восстановить состояния экземпляров и порядок вызовов"
+  group "Карта / Расчёт состояний"
+  annotation "Для каждого вхождения шага известны состояние до и после перехода. У двух экземпляров одного модуля разные состояния."
+}
+implement PlaybackFrames.alternatives {
+  status done
+  handler "playbackFrames"
+  source "web/playback-model.js"
+  at Workspace
+  call visit "Отделить альтернативные исходы от повторов"
+  group "Карта / Расчёт состояний"
+  annotation "Маршруты сравниваются до текущего шага. Следующая попытка в том же сценарии сохраняет собственную позицию."
+}
+implement PlaybackFrames.visible {
+  status done
+  handler "createPlayback"
+  source "web/playback-model.js"
+  at Workspace
+  call visit "Отобрать доступные данные для показа"
+  group "Карта / Расчёт состояний"
+  annotation "При отсутствии архитектурного пути не подставляются названия участников и вызовов."
+}
+implement PlaybackEvidence.match {
+  status done
+  handler "playbackReport"
+  source "web/playback-model.js"
+  at Workspace
+  call visit "Сопоставить тест, ревизию, шаги и ожидания"
+  group "Карта / Результаты запусков"
+  annotation "Результат читается из уже загруженного проекта. Допускаются только шаги с начала маршрута в исходном порядке и проверки выбранного теста."
+}
+implement PlaybackEvidence.read {
+  status done
+  handler "renderEvidence"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Показать статус и подтверждённые сведения"
+  group "Карта / Результаты запусков"
+  annotation "Источник запуска отмечается отдельно. Записанные шаги сами по себе не подтверждают вызовы внутри них."
+}
+implement PlaybackEvidence.stop {
+  status done
+  handler "stepCursor"
+  source "web/playback.js"
+  at Workspace
+  call visit "Остановиться на последнем записанном шаге"
+  group "Карта / Результаты запусков"
+  annotation "Переход к не подтверждённым запуском шагам требует явного выбора модели."
+}
+implement PlaybackEvidence.resume {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Продолжить по модели после последнего известного шага"
+  group "Карта / Результаты запусков"
+  annotation "Новый источник виден в панели. Продолжение начинается на паузе."
+}
+implement PlaybackEvidence.limit {
+  status done
+  handler "playbackReport"
+  source "web/playback-model.js"
+  at Workspace
+  call visit "Установить границы подтверждённого маршрута"
+  group "Карта / Результаты запусков"
+  annotation "При пустом списке шагов доступен только итог запуска. При отсутствии результата можно просматривать модель."
+}

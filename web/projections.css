@@ -503,3 +503,7 @@ button.ap-crumb:hover,
     font-weight: 560;
   }
 }
+
+/* Sibling consumers of a single event are not a sequence of calls. */
+.ap-causal { display: grid; gap: 9px; }
+.ap-cause, .pb-route button small { display: block; color: #315ca8; margin-top: 3px; font-size: 12px; }

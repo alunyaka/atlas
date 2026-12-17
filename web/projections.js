@@ -1,3 +1,4 @@
+import { playbackStart } from './architecture-details.js'
 import { uiText } from './i18n.js'
 import { esc, icon } from './model.js'
 import { runSummary, statusPill, visible } from './trace.js'
@@ -84,7 +85,11 @@ function stepButton(ctx, step) {
   const reason = edge.when ? esc(edge.when) : stateName(step, 'source')
   const change = edge.source === edge.target ? icon('rotate-ccw', 13) + reason
     : reason + icon('arrow-right', 13) + stateName(step, 'target')
+  const multiple = Object.values(ctx.route.scenario.use).filter(id => id === step.mod.id).length > 1
+  const cause = [multiple && step.instance, step.viaStep && uiText('Из шага') + ' ' + step.viaStep.num]
+    .filter(Boolean).join(' · ')
   const content = `<span><strong>${esc(action(ctx.model, step))}</strong>
+    ${cause ? `<span class="ap-cause">${esc(cause)}</span>` : ''}
     <span class="ap-small">${change}</span></span>`
   if (ctx.state.view === 'functions' && step === ctx.current.step)
     return choose('view', 'scenarios', ordinal(step) + content + icon('arrow-up-right', 15), 'ap-card ap-step ap-current')
@@ -156,7 +161,8 @@ function scenariosMap(ctx) {
     ? label('git-branch', uiText('Событие шага') + ' ' + step.viaStep.num) : ''
   const target = show.code && binding?.handler
     ? view('code', 'code-xml', binding.handler) : view('architecture', 'network', ctx.index.nodes.size ? uiText('Архитектура') : uiText('Карта модулей'))
-  return columns(title('route', uiText('Маршрут')) + `<div class="ap-chain">${steps.join('')}</div>`,
+  const chain = route.steps.some(row => row.step.viaStep) ? 'ap-causal' : 'ap-chain'
+  return columns(title('route', uiText('Маршрут')) + playbackStart(ctx.state) + `<div class="${chain}">${steps.join('')}</div>`,
     title('git-fork', uiText('Условия и результаты')) + handoff + given + branch(outcomes) + target, uiText('К условиям'))
 }
 
@@ -167,7 +173,7 @@ function source(model, key, name) {
     : `<span class="ap-unavailable">${body}<span class="ap-small">${uiText('Файл недоступен')}</span></span>`
 }
 
-function callChain({ current }) {
+function callChain({ current, state }) {
   const { step, path, binding } = current
   if (!path.length) return gap('path', uiText('Путь не задан'))
   function component(node) {
@@ -181,8 +187,11 @@ function callChain({ current }) {
   let n = 0
   return component(path[0].source) + path.map((link) => {
     const call = link.refs.get(step.ref)
+    const number = call ? step.num + '.' + ++n : ''
+    const tag = state.playback?.mode === 'model'
+      ? ` data-pb-number="${number}" class="${state.playback.number === number ? 'pb-now' : ''}"` : ''
     return `<div class="ap-call">${call
-      ? `<b>${step.num}.${++n}</b><code>${esc(call)}</code>`
+      ? `<b${tag}>${number}</b><code>${esc(call)}</code>`
       : `<span>${esc(link.title)}</span>`}</div>${component(link.target)}`
   }).join('')
 }

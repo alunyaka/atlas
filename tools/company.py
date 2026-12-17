@@ -53,7 +53,7 @@ HEADERS = [
     ("X-Content-Type-Options", "nosniff"),
     (
         "Content-Security-Policy",
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     ),
     ("Referrer-Policy", "same-origin"),
@@ -124,6 +124,11 @@ class App:
                 resource = static_file(path)
                 require(resource, "Страница не найдена", 404)
                 kind, data = resource
+                # Hash-only navigation can revalidate the SVG sprite.
+                # Project data and every API response still use no-store.
+                if kind == "image/svg+xml":
+                    headers = [(key, value) for key, value in headers if key != "Cache-Control"]
+                    headers.append(("Cache-Control", "private, max-age=3600"))
         except Problem as exc:
             status, data = exc.status, {"error": str(exc)}
         except (RepoError, Conflict) as exc:

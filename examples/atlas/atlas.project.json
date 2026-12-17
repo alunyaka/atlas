@@ -17,7 +17,8 @@
       "canvas-analysis.atlas",
       "catalog-analysis.atlas",
       "engineering-analysis.atlas",
-      "review-analysis.atlas"
+      "review-analysis.atlas",
+      "playback-analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -31,7 +32,8 @@
       "canvas-code.atlas",
       "engineering-code.atlas",
       "catalog-code.atlas",
-      "review-code.atlas"
+      "review-code.atlas",
+      "playback-code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -45,7 +47,8 @@
       "canvas-tests.atlas",
       "engineering-tests.atlas",
       "catalog-tests.atlas",
-      "review-tests.atlas"
+      "review-tests.atlas",
+      "playback-tests.atlas"
     ]
   }
 }

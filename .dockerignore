@@ -10,6 +10,7 @@
 !tests/browser_catalog.py
 !tests/browser_explore.py
 !tests/browser_journeys.py
+!tests/browser_playback.py
 !tests/browser_review.py
 !tests/test_annotations.py
 !tests/test_architecture.py
@@ -27,6 +28,7 @@
 !tests/test_markers.py
 !tests/test_pipeline.py
 !tests/test_placements.py
+!tests/test_playback.py
 !tests/test_repo.py
 !tests/test_requirements.py
 !tests/test_results.py

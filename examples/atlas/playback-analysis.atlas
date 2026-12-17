@@ -1,0 +1,230 @@
+atlas "0.1"
+
+input StartPlayback "Проиграть маршрут с выбранного шага"
+input OpenPlaybackLink "Открыть ссылку на шаг и вызов"
+input MovePlayback "Перейти к другому шагу"
+input PickPlaybackCall "Выбрать вызов внутри шага"
+input ControlPlayback "Изменить скорость, приостановить или продолжить показ"
+input InspectPlaybackChecks "Сопоставить тест с ожиданиями сценария"
+input InspectPlaybackCause "Проследить источник события"
+input ChoosePlaybackBranch "Посмотреть доступные исходы"
+input SwitchPlaybackBranch "Перейти к другому исходу"
+input ReturnPlaybackBranch "Вернуться к исходному маршруту"
+input ClosePlayback "Завершить показ"
+input BuildPlaybackFrames "Восстановить состояния участников"
+input MatchPlaybackReport "Сопоставить тест и версию с отчётом"
+input ReadPlaybackReport "Открыть результат выбранного запуска"
+input ReachPlaybackBoundary "Дойти до последнего подтверждённого шага"
+input ContinuePlaybackModel "Продолжить по модели"
+
+module Playback "Пошаговое воспроизведение" {
+  initial Ready "Маршрут загружен"
+  state Showing "Виден шаг сценария"
+  state Choosing "Показ остановлен для выбора исхода"
+  state Other "Открыт другой сценарий"
+  final Restored "Карта возвращена к выбранному маршруту"
+  final Limited "Видны только доступные сведения"
+
+  transition start Ready -> Showing on StartPlayback when "Сценарий доступен и в нём есть шаги" path visit
+  transition link Ready -> Showing on OpenPlaybackLink when "В ссылке указан вызов выбранного шага" path visit
+  transition move Showing -> Showing on MovePlayback path visit
+  transition call Showing -> Showing on PickPlaybackCall when "У шага есть доступные именованные вызовы" path visit
+  transition control Showing -> Showing on ControlPlayback path visit
+  transition checks Showing -> Showing on InspectPlaybackChecks path visit
+  transition cause Showing -> Showing on InspectPlaybackCause when "В шаге явно указан источник события" path visit
+  transition choices Showing -> Choosing on ChoosePlaybackBranch when "Есть другой исход с тем же предшествующим путём" path visit
+  transition branch Choosing -> Other on SwitchPlaybackBranch path visit
+  transition return Other -> Showing on ReturnPlaybackBranch path visit
+  transition close Showing -> Restored on ClosePlayback path visit
+  transition guest Ready -> Limited on StartPlayback when "Участник читает только аналитику" path visit
+}
+
+module PlaybackFrames "Состояния и связи на шаге" {
+  initial Loaded "Открыта версия модели"
+  final Indexed "Восстановлены участники и вызовы"
+  final Alternatives "Определены возможные исходы"
+  final Visible "Скрытые данные исключены"
+
+  transition build Loaded -> Indexed on BuildPlaybackFrames path visit
+  transition alternatives Loaded -> Alternatives on ChoosePlaybackBranch path visit
+  transition visible Loaded -> Visible on BuildPlaybackFrames when "Часть сведений недоступна" path visit
+}
+
+requirement playback "Разобрать поведение продукта по шагам и вызовам" {
+  priority high
+  text "Участник начинает с любого шага, ставит показ на паузу, меняет скорость и перемещается по шкале. Карта, список шагов и инспектор показывают одно и то же действие, условие, состояния и доступные вызовы. Показ использует уже загруженную модель, ничего не отправляет по сети и не меняет проект."
+  transitions Playback.start, Playback.link, Playback.move, Playback.call, Playback.control, Playback.checks, Playback.cause, Playback.choices, Playback.branch, Playback.return, Playback.close, Playback.guest, PlaybackFrames.build, PlaybackFrames.alternatives, PlaybackFrames.visible
+  scenarios watch_commit, playback_link, switch_outcome, independent_delivery, guest_playback, frame_states, frame_alternatives, frame_visibility
+  group "Карта / Проигрывание"
+  annotation "Состояние восстанавливается отдельно для каждого экземпляра use. Только явная связь via указывает источник события. Номер шага задаёт порядок в сценарии. Ожидания относятся ко всему сценарию."
+}
+
+scenario watch_commit "Три разных результата одного запроса" {
+  priority critical
+  given "В сценарии коммита тестировщика выбран пятый шаг из семи. Права, состояние ветки и версия запроса влияют на исход."
+  use player: Playback
+  step start: player.start
+  step checks: player.checks
+  step save: player.move
+  step push: player.call
+  step retry: player.move
+  step back: player.move
+  step continue: player.control
+  step close: player.close
+  expect denied "На вызове 5.1 виден отказ 403. Рабочая ветка остаётся в прежнем состоянии."
+  expect save "У вызова 6.1 видна попытка сохранить разрешённую правку и ожидаемый переход к сохранённому коммиту."
+  expect push "На том же шаге после 6.1 отдельно выделяется вызов 6.2 для публикации коммита."
+  expect retry "На вызове 7.1 показан конфликт 409 при повторе со старой версией."
+  expect audit "У выбранного теста четыре привязки из пяти. Проверка записи в журнале остаётся без теста."
+  expect controls "Можно приостановить показ, выбрать скорость, продолжить и дойти до конца сценария."
+  expect back "Возврат с седьмого шага на шестой восстанавливает правильные состояния до и после сохранения."
+  expect camera "При переходах между шагами сохраняются выбранный тест и положение карты."
+  expect network "Во время воспроизведения нет сетевых запросов, включая фоновое обновление проекта."
+  group "Карта / Проигрывание"
+  annotation "Проверка видимости пробела audit не подтверждает наличие записи в журнале. Отказы, сохранение и публикация показаны по модели."
+}
+
+scenario playback_link "Открыть конкретный вызов по ссылке" {
+  priority high
+  given "Участник получил ссылку на второй вызов шестого шага сценария коммита."
+  use player: Playback
+  step open: player.link
+  expect link "Ссылка открывает шестой шаг с выделенным вызовом 6.2."
+  expect paused "До явного продолжения позиция остаётся на паузе."
+  expect selection "Сценарий, выбранный тест и номер вызова совпадают на карте и в инспекторе."
+  group "Карта / Проигрывание"
+}
+
+scenario switch_outcome "Перейти от добавления товара к отказу и обратно" {
+  priority high
+  given "В магазине открыт сценарий shopping с выбранным тестом и результатом запуска. После открытия товара возможны два исхода."
+  use player: Playback
+  step open: player.start
+  step options: player.choices
+  step refuse: player.branch
+  step return: player.return
+  expect branch "Выбор другого исхода останавливает показ и открывает шаг refuse сценария sold_out с состоянием SoldOut."
+  expect checks "У отказа свои ожидания unchanged и warning. Тест и отчёт успешной ветки туда не переносятся."
+  expect return "Возврат восстанавливает шаг put и выбранный тест исходного сценария shopping."
+  group "Карта / Развилки"
+}
+
+scenario independent_delivery "Разобрать доставку от двух продавцов" {
+  priority high
+  given "В маркетплейсе два продавца получили сигнал об оплате. Одну посылку доставили раньше другой."
+  use player: Playback
+  step open: player.start
+  step source: player.cause
+  step next: player.move
+  step back: player.move
+  expect cause "Для шагов pack_a и pack_b указан один источник pay. Второй продавец не зависит от действий первого."
+  expect states "Состояния продавцов и посылок различаются. При возврате учитываются только уже пройденные шаги."
+  group "Карта / События"
+}
+
+scenario guest_playback "Проиграть доступную гостю аналитику" {
+  priority critical
+  given "Гость открыл сценарий проекта только с доступом на чтение аналитики."
+  use player: Playback
+  step open: player.guest
+  expect access "У гостя остаются видимыми действие, условие и состояния из аналитики."
+  expect hidden "Гость не видит названий тестов, закрытых вызовов и их номеров, результатов запуска и скрытых счётчиков."
+  group "Карта / Видимость слоёв"
+}
+
+scenario frame_states "Восстановить состояния при переходе к произвольному шагу" {
+  priority high
+  given "Для разбора доступны повторные обращения к одному методу и независимые экземпляры одного модуля."
+  use frames: PlaybackFrames
+  step build: frames.build
+  expect calls "У отказа, сохранения с публикацией и повторного запроса различаются вызовы 5.1, 6.1, 6.2 и 7.1."
+  expect order "После отказа ветка остаётся рабочей. Сохранение и повтор последовательно дают состояния Saved и Unchanged."
+  expect coverage "Четыре из пяти ожиданий связаны с выбранным тестом. Ожидание audit не связано ни с одним тестом."
+  expect instances "У каждого продавца собственное состояние, даже если используется один и тот же модуль."
+  expect cause "Шаги сборки двух посылок ссылаются на одну оплату через via."
+  group "Карта / Расчёт состояний"
+}
+
+scenario frame_alternatives "Отличить развилку от следующей попытки" {
+  priority high
+  given "В магазине есть другой исход с тем же началом пути. В сценарии коммита одно действие повторяется после отказа."
+  use frames: PlaybackFrames
+  step find: frames.alternatives
+  expect branch "Из shopping.put доступен sold_out.refuse. После смены сценария выбранный ранее тест не применяется."
+  expect repeat "Пятый и шестой шаги коммита остаются последовательными попытками. Между ними нет развилки."
+  group "Карта / Расчёт состояний"
+}
+
+scenario frame_visibility "Исключить закрытые и отсутствующие сведения" {
+  priority critical
+  given "Часть слоёв выключена или скрыта. В другом проекте есть сценарий без архитектурной схемы."
+  use frames: PlaybackFrames
+  step read: frames.visible
+  expect layers "У недоступных слоёв нет идентификаторов тестов, чисел покрытия, отчётов и закрытых вызовов."
+  expect missing "Для шага без архитектурного пути не подставляются вымышленные участники и вызовы."
+  group "Карта / Видимость слоёв"
+}
+
+module PlaybackEvidence "Подтверждённая часть маршрута" {
+  initial Loaded "Версия проекта открыта"
+  state Matched "Проверена применимость результата"
+  state Playing "Видна запись о запуске"
+  state Boundary "Достигнут последний подтверждённый шаг"
+  final Model "Продолжение по модели"
+  final Known "Установлены границы подтверждённых данных"
+
+  transition match Loaded -> Matched on MatchPlaybackReport path visit
+  transition read Matched -> Playing on ReadPlaybackReport when "Результат относится к выбранному тесту и версии" path visit
+  transition stop Playing -> Boundary on ReachPlaybackBoundary when "Подтверждена только часть маршрута" path visit
+  transition resume Boundary -> Model on ContinuePlaybackModel path visit
+  transition limit Matched -> Known on ReachPlaybackBoundary path visit
+}
+
+requirement playback_results "Отличить ожидаемое поведение от записи о запуске" {
+  priority critical
+  text "Участник видит результат только выбранного теста для точной версии проекта. В отчёте доступны явно записанные шаги и проверки. Вызовы и состояния остаются сведениями модели. При обрыве данных показ останавливается и предлагает продолжить по модели."
+  transitions PlaybackEvidence.match, PlaybackEvidence.read, PlaybackEvidence.stop, PlaybackEvidence.resume, PlaybackEvidence.limit, Playback.branch, Playback.guest
+  scenarios playback_report, switch_outcome, guest_playback, report_match, report_limit
+  group "Карта / Проигрывание"
+  annotation "Совпадение имени шага и имени ожидания не доказывает проверку. Порядок шагов берётся из сценария. Подтверждение проверки требует явной записи о ней в результате."
+}
+
+scenario playback_report "Остановиться на границе частичного отчёта" {
+  priority critical
+  given "Для выбранного теста коммита загружен отчёт только о первых пяти шагах и одной проверке отказа."
+  use report: PlaybackEvidence
+  step match: report.match
+  step read: report.read
+  step stop: report.stop
+  step resume: report.resume
+  expect source "На экране различимы модель и отчёт о запуске выбранного теста для текущей версии."
+  expect trace "Сведения о вызовах не выдаются за доказательство их выполнения."
+  expect checks "Подтверждена проверка отказа. Остальные ожидания не отмечены выполненными."
+  expect boundary "Показ отчёта останавливается на пятом шаге."
+  expect resume "Явное продолжение открывает шестой шаг на паузе, источник данных меняется на модель."
+  group "Карта / Результаты запусков"
+}
+
+scenario report_match "Проверить применимость результата" {
+  priority critical
+  given "Для выбранного теста доступны варианты отчёта с разными версиями, идентификаторами, шагами и проверками."
+  use report: PlaybackEvidence
+  step match: report.match
+  expect match "Корректный результат текущего теста и версии сохраняет переданные шаги и проверки."
+  expect revision "Результат другой ревизии исключён."
+  expect identity "Результат другого теста исключён."
+  expect invalid "Нарушение порядка первых шагов или постороннее ожидание исключают результат."
+  group "Карта / Результаты запусков"
+}
+
+scenario report_limit "Различить частичный отчёт и отсутствие результата" {
+  priority high
+  given "Для теста возможны разные объёмы подтверждённых данных."
+  use report: PlaybackEvidence
+  step match: report.match
+  step limit: report.limit
+  expect partial "Частичный отчёт сохраняет только переданные шаги и проверки."
+  expect empty "У результата без записанных шагов остаётся статус без воспроизведения действий."
+  expect absent "Если результата нет, доступна только модель."
+  group "Карта / Результаты запусков"
+}

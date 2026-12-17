@@ -332,7 +332,7 @@ export function workspaceActions(model, dialog, copy, toast) {
     let busy = false,
       offline = false
     const poll = async () => {
-      if (busy || document.hidden || $('dialog[open]') || location.hash === '#/edit') return
+      if (busy || document.hidden || $('dialog[open], .am-page.is-playing') || location.hash === '#/edit') return
       busy = true
       try {
         const head = await request('head')
@@ -340,7 +340,7 @@ export function workspaceActions(model, dialog, copy, toast) {
         offline = false
         if (
           location.hash !== '#/edit' &&
-          !$('dialog[open]') &&
+          !$('dialog[open], .am-page.is-playing') &&
           (head.revision !== revision || head.run !== source.run || head.layout !== source.layout)
         )
           location.reload()

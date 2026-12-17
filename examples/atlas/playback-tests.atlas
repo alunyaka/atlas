@@ -1,0 +1,98 @@
+atlas "0.1"
+
+test playback_commit for watch_commit {
+  runner "playwright"
+  level e2e
+  target "tests/browser_playback.py::verify_commit - 124:211"
+  covers denied, save, push, retry, audit, controls, back, camera, network
+  group "Браузер / Проигрывание"
+  annotation "В save_tests у выбранного qa_commit есть привязки к четырём из пяти ожиданий. Тест проходит вызовы 5.1, 6.1, 6.2 и 7.1, возвращается назад и следит за сетевыми запросами. Запись в журнале остаётся без проверки."
+}
+test playback_call_link for playback_link {
+  runner "playwright"
+  level e2e
+  target "tests/browser_playback.py::verify_link - 214:240"
+  covers link, paused, selection
+  group "Браузер / Проигрывание"
+  annotation "Ссылка на вызов 6.2 открывает на паузе git push шага save. Тест проверяет позицию после перезагрузки и выход к прежнему маршруту."
+}
+test playback_outcome for switch_outcome {
+  runner "playwright"
+  level e2e
+  target "tests/browser_playback.py::verify_outcome - 243:275"
+  covers branch, checks, return
+  group "Браузер / Проигрывание"
+  annotation "Для shopping загружен успешный результат add_to_korzina. У sold_out свои ожидания без теста. Возврат восстанавливает прежний выбор."
+}
+test playback_delivery for independent_delivery {
+  runner "playwright"
+  level e2e
+  target "tests/browser_playback.py::verify_delivery - 278:313"
+  covers cause, states
+  group "Браузер / Проигрывание"
+  annotation "Шаги pack_a и pack_b зависят от pay. Тест отдельно прослеживает состояния двух продавцов и двух посылок, включая перемотку назад."
+}
+test playback_guest for guest_playback {
+  runner "playwright"
+  level e2e
+  target "tests/browser_playback.py::verify_guest - 316:352"
+  covers access, hidden
+  group "Браузер / Проигрывание"
+  annotation "У гостя открыта только аналитика. Проверяются видимость состояний и отсутствие сведений закрытых слоёв в панели и подсказках."
+}
+test playback_run for playback_report {
+  runner "playwright"
+  level e2e
+  target "tests/browser_playback.py::verify_report - 355:398"
+  covers source, trace, checks, boundary, resume
+  group "Браузер / Результаты запусков"
+  annotation "Для qa_commit в отчёте пять шагов из семи и только одна подтверждённая проверка denied. При продолжении по модели открывается шаг save."
+}
+test playback_frame_calls for frame_states {
+  runner "unittest"
+  level integration
+  target "tests/test_playback.py::PlaybackTests::test_save_frames - 59:82"
+  covers calls, order, coverage
+  group "Разработка / Проигрывание"
+  annotation "Тест сопоставляет состояния рабочей ветки с отказом 403, сохранением, публикацией и конфликтом 409. Отдельно проверяет привязки ожиданий сценария."
+}
+test playback_instances for frame_states {
+  runner "unittest"
+  level integration
+  target "tests/test_playback.py::PlaybackTests::test_independent_instances - 84:103"
+  covers instances, cause
+  group "Разработка / Проигрывание"
+  annotation "В split_delivery каждое вхождение модуля Seller хранит своё состояние. У двух шагов сборки общий предшественник pay."
+}
+test playback_branches for frame_alternatives {
+  runner "unittest"
+  level integration
+  target "tests/test_playback.py::PlaybackTests::test_alternatives - 105:129"
+  covers branch, repeat
+  group "Разработка / Проигрывание"
+  annotation "Тест различает отказ sold_out.refuse при добавлении в корзину и следующую попытку после отказа в save_tests."
+}
+test playback_layers for frame_visibility {
+  runner "unittest"
+  level integration
+  target "tests/test_playback.py::PlaybackTests::test_layer_visibility - 131:154"
+  covers layers, missing
+  group "Разработка / Проигрывание"
+  annotation "Проверяются права, выключенные слои и модель без архитектурного пути."
+}
+test playback_identity for report_match {
+  runner "unittest"
+  level integration
+  target "tests/test_playback.py::PlaybackTests::test_report_identity - 156:180"
+  covers match, revision, identity, invalid
+  group "Разработка / Результаты запусков"
+  annotation "Тест проверяет версию проекта, идентификатор теста, порядок записанных шагов и допустимость проверок в результате."
+}
+test playback_partial for report_limit {
+  runner "unittest"
+  level integration
+  target "tests/test_playback.py::PlaybackTests::test_partial_report - 182:201"
+  covers partial, empty, absent
+  group "Разработка / Результаты запусков"
+  annotation "Отчёт заканчивается на шаге denied. Даже при совпадении имён проверка denied не добавляется автоматически, если в checks указана только scope или список пуст."
+}

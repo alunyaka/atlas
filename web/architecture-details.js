@@ -1,3 +1,4 @@
+import { playIcon } from './playback-view.js'
 import { uiText } from './i18n.js'
 import { esc, icon } from './model.js'
 import { annotationButton, withAnnotation } from './annotations.js'
@@ -83,6 +84,13 @@ function calls(model, item, path, level, state) {
   return `<div class="am-code">${parts.join('')}${state.show.scenarios ? '' : statusPill(model, item.ref, uiText('Реализовано'))}</div>`
 }
 
+export function playbackStart({ scenario, step, playback, show }) {
+  if (!show.scenarios || playback || !scenario?.steps.length) return ''
+  const label = uiText('Проиграть с шага') + ' ' + (step?.num || 1)
+  return `<button type="button" class="pb-start" data-pb-start aria-label="${label}">
+    ${playIcon()}${uiText('Проиграть')}</button>`
+}
+
 export function details(model, index, state, level) {
   const { scenario, step, test, show } = state
   const parts = []
@@ -148,7 +156,7 @@ export function details(model, index, state, level) {
         `<section class="am-scenarios">${heading(
           'scenarios',
           uiText('Маршрут'),
-          show.scenarios ? choice('step', '', uiText('Весь путь'), !selected) : '',
+          playbackStart(state) + (show.scenarios ? choice('step', '', uiText('Весь путь'), !selected) : ''),
         )}<ol>${steps}</ol></section>`,
       )
   }

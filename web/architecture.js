@@ -1,3 +1,4 @@
+import { mountPlayback } from './playback.js'
 import { mountReview, reviewBar } from './review.js'
 import { uiText } from './i18n.js'
 import { codeFilterButton, mountCodeFilter } from './code-filter.js'
@@ -137,6 +138,11 @@ function saveState(state) {
   if (state.chosenTest) p.set('test', state.chosenTest.id)
   else if (state.scenario) p.set('scenario', state.scenario.id)
   if (state.step) p.set('step', state.step.id)
+  if (state.playback) {
+    p.set('play', '1')
+    if (state.playback.number) p.set('call', state.playback.call + 1)
+    if (state.playback.mode === 'run') p.set('mode', 'run')
+  }
   if (state.metric) p.set('metric', state.metric)
   if (state.rule) p.set('rule', state.rule)
   if (state.local) {
@@ -156,7 +162,9 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
       <div class="am-board"><div class="am-roots"></div><svg aria-hidden="true"></svg><div class="am-wires"></div></div>
     </div>${scale()}<div class="am-local" hidden></div>${projectionCanvas()}</div>
     <aside id="inspector" class="am-inspector" aria-label="${uiText('Сведения о выбранном объекте')}">
-      <div class="am-pinned"></div><div class="am-info" hidden></div><div class="am-details" aria-live="polite"></div></aside></div></section>`
+      <div class="am-pinned"></div>
+      <section class="pb-screen" hidden><div class="pb-controls"></div><div class="pb-body"></div></section>
+      <div class="am-info" hidden></div><div class="am-details" aria-live="polite"></div></aside></div></section>`
   const page = main.firstElementChild
   const find = (selector) => page.querySelector(selector)
   const board = find('.am-board'),
@@ -257,12 +265,12 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     const { step, scenario, show } = state
     state.test = show.tests ? state.chosenTest : null
     highlightRoute({ scenario: show.scenarios ? scenario?.id : null, test: state.test?.id })
-    const steps = state.test || show.scenarios ? (step && !state.test ? [step] : scenario?.steps || []) : []
+    const steps = state.test || show.scenarios ? (step && !state.test && !state.playback ? [step] : scenario?.steps || []) : []
     state.active = new Set(steps.map((s) => s.ref))
-    // Keep geometry independent of the visible layers. Only the card summary
-    // narrows to the chosen test. The inspector and file filter retain every binding.
+    // Keep the complete selected route in view even without access to tests.
+    // Inspector and file filter retain every binding.
     state.route = null
-    if (state.chosenTest && scenario) {
+    if ((state.chosenTest || state.playback) && scenario) {
       const refs = new Set(scenario.steps.map((item) => item.ref))
       const files = new Map()
       for (const ref of refs) {
@@ -300,6 +308,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
         model, index, state, node: index.nodes.get(id), depth, camera, anchor,
         focus: focusLocal, back, exit, inspect: (id) => inspect(index.nodes.get(id)),
         select: (id) => {
+          if (playback.selectStep(id)) return
           selectStep(id)
           refresh()
         },
@@ -335,6 +344,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   }
   function inspect(node, links) {
     if (node && review.select(node)) return
+    playback.close()
     if (!node) review.close()
     clearInfo()
     panel(true)
@@ -355,6 +365,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   function focusLocal(id, depth, anchor) {
     const node = index.nodes.get(id)
     if (!node || node.kind === 'actor') return false
+    playback.pause()
     if (state.local) trail.push(state.local)
     state.view = 'architecture'
     state.local = { id, depth: depthFor(node, depth), camera: {} }
@@ -440,6 +451,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     const { mapEntry, id } = entry.dataset
     const layer = mapEntry === 'test' ? 'tests' : 'scenarios'
     if (!state.allowed.has(layer)) return
+    playback.close(false)
     enableLayer(layer)
     if (layer === 'scenarios') selectScenario(id)
     else selectTest(id, false)
@@ -447,6 +459,35 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     refresh(true)
     inspector.scrollTop = 0
   }
+  function locate(initial) {
+    if (!initial && index.nodes.size && (state.view !== 'architecture' || state.local)) {
+      state.view = 'architecture'
+      exit()
+    }
+    const viewport = field.hidden ? find('.am-projection') : field
+    if (viewport.hidden) return
+    const focus = field.hidden
+      ? find('.am-projection .pb-now') || find('.am-projection [data-p-step][aria-pressed=true]') || find('.ap-current')
+      : find('.am-board .pb-now') || find('.am-wire-label.am-current') || find('.pb-endpoint')
+    // Reveal a clipped target once, on explicit navigation only. The clock
+    // never takes the camera away from a reader who panned the map manually.
+    if (focus) {
+      const box = viewport.getBoundingClientRect()
+      const r = focus.getBoundingClientRect()
+      if (!initial || r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right)
+        viewport.scrollBy(r.x + r.width / 2 - box.x - box.width / 2, r.y + r.height / 2 - box.y - box.height / 2)
+    }
+    if (!initial && matchMedia('(max-width:760px)').matches) viewport.scrollIntoView({block:'center'})
+  }
+  const playback = mountPlayback(page, {
+    model, index, state, panel, render, review, save: saveState, reveal: revealStep,
+    redraw(stepChanged) {
+      if (!local.hidden && stepChanged) render()
+      else if (state.view !== 'architecture') projections.render()
+      else draw()
+    },
+    showMap: locate,
+  })
   sidebar.addEventListener('click', chooseFromTree)
   page.addEventListener('click', (event) => {
     const button = event.target.closest('button')
@@ -460,11 +501,14 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
       }
       if (!canView(state.allowed, view) || view === state.view) return
       state.view = view
-      return refresh()
+      refresh()
+      if (state.playback) locate(true)
+      return
     }
     if ('pJump' in d) return find('.ap-destination')?.scrollIntoView({ block: 'start', inline: 'nearest' })
     if ('via' in d && state.scenario?.steps.some((step) => step.id === d.via)) {
       event.stopPropagation()
+      if (playback.selectStep(d.via)) return
       selectStep(d.via)
       return refresh()
     }
@@ -485,7 +529,12 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     if ('node' in d) return inspect(index.nodes.get(d.node))
     if ('bundle' in d) return inspect(null, bundles[Number(d.bundle)].links)
     if ('edge' in d) return inspect(null, [index.links.find((v) => v.id === d.edge)])
-    if ('step' in d || 'pStep' in d) selectStep(d.step ?? d.pStep)
+    if (['test', 'pTest', 'case', 'pScenario', 'pRule'].some(key => key in d)) playback.close(false)
+    if ('step' in d || 'pStep' in d) {
+      const id = d.step ?? d.pStep
+      if (playback.selectStep(id)) return
+      selectStep(id)
+    }
     else if ('test' in d || 'pTest' in d) selectTest(d.test || d.pTest, 'test' in d)
     else if ('case' in d || 'pScenario' in d) selectScenario(d.case || d.pScenario)
     else if ('pRule' in d) selectRule(d.pRule)
@@ -494,14 +543,19 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   })
   page.addEventListener('change', (event) => {
     const el = event.target
-    if (el.dataset.overlay) state.show[el.dataset.overlay] = el.checked
-    else if (el.hasAttribute('data-scenario')) selectScenario(el.value)
-    else return
+    if (el.dataset.overlay) {
+      state.show[el.dataset.overlay] = el.checked
+      if (playback.layersChanged()) return
+    } else if (el.hasAttribute('data-scenario')) {
+      playback.close(false)
+      selectScenario(el.value)
+    } else return
     render()
     saveState(state)
   })
   render()
   revealStep()
+  playback.start()
   review.start()
   const requestedNode = new URLSearchParams(location.hash.split('?')[1]).get('node')
   if (index.nodes.has(requestedNode)) {
@@ -525,6 +579,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   return () => {
     sidebar.removeEventListener('click', chooseFromTree)
     cleanup()
+    playback.cleanup()
     review.cleanup()
     projections.cleanup()
     disposeLocal?.()
