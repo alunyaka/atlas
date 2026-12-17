@@ -125,6 +125,8 @@ export function summaryView(model) {
     <h1>${uiText('Сводка и риски')}</h1>
     <a class="rs-entry" data-risk-map href="#/architecture?metric=${tests ? 'coverage' : code ? 'done' : 'inventory'}">
       ${icon('layers-3', 16)}${uiText('Риски на карте')}${icon('arrow-up-right', 14)}</a>
+    ${model.source.user && (code || tests) ? `<a class="rs-entry" href="#/reconcile">${icon('scan-line',16)}
+      ${uiText('Сверка с репозиторием')}${icon('arrow-up-right',14)}</a>` : ''}
     <p class="intro">${esc(model.data.product.title)} · ${branch ? esc(branch) + ' · ' : ''}<code>${sha}</code></p>
     ${entries.some(e => e.priority === 'critical') ?
       `<button type="button" data-summary-critical class="rs-alert">${icon('circle-alert',16)}

@@ -3,15 +3,15 @@ atlas "0.1"
 test playback_commit for watch_commit {
   runner "playwright"
   level e2e
-  target "tests/browser_playback.py::verify_commit - 124:211"
-  covers denied, save, push, retry, audit, controls, back, camera, network
+  target "tests/browser_playback.py::verify_commit - 124:232"
+  covers denied, save, push, retry, audit, controls, back, camera, network, resume_poll
   group "Браузер / Проигрывание"
   annotation "В save_tests у выбранного qa_commit есть привязки к четырём из пяти ожиданий. Тест проходит вызовы 5.1, 6.1, 6.2 и 7.1, возвращается назад и следит за сетевыми запросами. Запись в журнале остаётся без проверки."
 }
 test playback_call_link for playback_link {
   runner "playwright"
   level e2e
-  target "tests/browser_playback.py::verify_link - 214:240"
+  target "tests/browser_playback.py::verify_link - 235:261"
   covers link, paused, selection
   group "Браузер / Проигрывание"
   annotation "Ссылка на вызов 6.2 открывает на паузе git push шага save. Тест проверяет позицию после перезагрузки и выход к прежнему маршруту."
@@ -19,7 +19,7 @@ test playback_call_link for playback_link {
 test playback_outcome for switch_outcome {
   runner "playwright"
   level e2e
-  target "tests/browser_playback.py::verify_outcome - 243:275"
+  target "tests/browser_playback.py::verify_outcome - 264:296"
   covers branch, checks, return
   group "Браузер / Проигрывание"
   annotation "Для shopping загружен успешный результат add_to_korzina. У sold_out свои ожидания без теста. Возврат восстанавливает прежний выбор."
@@ -27,7 +27,7 @@ test playback_outcome for switch_outcome {
 test playback_delivery for independent_delivery {
   runner "playwright"
   level e2e
-  target "tests/browser_playback.py::verify_delivery - 278:313"
+  target "tests/browser_playback.py::verify_delivery - 299:334"
   covers cause, states
   group "Браузер / Проигрывание"
   annotation "Шаги pack_a и pack_b зависят от pay. Тест отдельно прослеживает состояния двух продавцов и двух посылок, включая перемотку назад."
@@ -35,7 +35,7 @@ test playback_delivery for independent_delivery {
 test playback_guest for guest_playback {
   runner "playwright"
   level e2e
-  target "tests/browser_playback.py::verify_guest - 316:352"
+  target "tests/browser_playback.py::verify_guest - 337:373"
   covers access, hidden
   group "Браузер / Проигрывание"
   annotation "У гостя открыта только аналитика. Проверяются видимость состояний и отсутствие сведений закрытых слоёв в панели и подсказках."
@@ -43,7 +43,7 @@ test playback_guest for guest_playback {
 test playback_run for playback_report {
   runner "playwright"
   level e2e
-  target "tests/browser_playback.py::verify_report - 355:398"
+  target "tests/browser_playback.py::verify_report - 376:419"
   covers source, trace, checks, boundary, resume
   group "Браузер / Результаты запусков"
   annotation "Для qa_commit в отчёте пять шагов из семи и только одна подтверждённая проверка denied. При продолжении по модели открывается шаг save."

@@ -130,8 +130,9 @@ function renderEvidence(data, cursor, run) {
   return `<div data-pb-report="${esc(report.status)}" data-pb-count="${recorded}" data-pb-partial="${report.partial}">
     <h3>${uiText('Отчёт запуска')}<strong>${statusText[report.status]}</strong></h3>
     <p>${esc(report.environment)} · <code title="${esc(report.revision)}">${esc(report.revision.slice(0, 8))}</code></p>
-    <p>${uiText('Проверок в отчёте')} · ${ratio(report.checks.length, data.checks.length)}</p>
+    <p>${uiText('Подтверждено проверок')} · ${ratio(report.checks.length, data.checks.length)}</p>
     <p>${uiText('Записано шагов')} · ${ratio(recorded, data.frames.length)}</p>
+    <a class="pb-run-link" href="#/test/${esc(data.test.id)}/observations">${uiText('К результатам теста')}${glyph('arrow',14)}</a>
     ${boundary ? `<p class="pb-limit">${boundary}</p>` : ''}
     ${recorded && report.partial && cursor.ended
       ? `<button type="button" data-pb="continue">${uiText('Продолжить по модели')}${glyph('arrow')}</button>` : ''}
@@ -151,6 +152,8 @@ function renderBranches(frame, back) {
 }
 
 function renderFrame(data, frame, run, back) {
+  const callsLabel = !run ? uiText('Вызовы по модели') : data.report.hasTrace
+    ? uiText('Вызовы по модели. Сопоставление с трассой доступно в результатах теста.') : uiText('Вызовы по модели. В отчёте не подтверждены.')
   const { before, after, via, previous, actor } = frame
   const calls = frame.calls.map((call, index) => {
     const row = `<b>${esc(call.number)}</b><span>${esc(call.label)}</span>`
@@ -174,7 +177,7 @@ function renderFrame(data, frame, run, back) {
       ${before.id === after.id ? `<small>${uiText('Состояние не изменилось')}</small>` : ''}
     </div>
     ${frame.emit.length ? `<p class="pb-emitted">${uiText('События по итогам шага')} · ${frame.emit.map((item) => esc(item.title)).join(', ')}</p>` : ''}
-    ${calls.length ? `<div class="pb-calls"><small>${run ? uiText('Вызовы по модели. В отчёте не подтверждены.') : uiText('Вызовы по модели')}</small>
+    ${calls.length ? `<div class="pb-calls"><small>${callsLabel}</small>
       ${calls.join('')}</div>` : ''}
     ${!frame.hasPath ? `<p>${uiText('Путь не задан')}</p>`
       : data.codeVisible && !calls.length ? `<p>${uiText('Нет именованных вызовов')}</p>` : ''}
@@ -194,13 +197,16 @@ function renderStates(frame) {
 function renderChecks(data, run) {
   const rows = data.checks.map((item) => {
     const recorded = run && data.report.checks.includes(item.id)
+    const outcome = run && data.report.outcomes.find(row => row.id === item.id)
+    const result = outcome ? statusText[outcome.status] :
+      recorded ? uiText('Записано в отчёте') : uiText('Нет подтверждения в отчёте')
     return `<div data-pb-check="${esc(item.id)}" data-pb-kind="${item.kind}"${run ? ` data-pb-recorded="${recorded}"` : ''}>
       <div>${item.kind === 'hidden' ? '' : `<b>${checkText[item.kind]}</b>`}<code>${esc(item.id)}</code></div>
       <p>${esc(item.title)}</p>
-      ${run ? `<small>${recorded ? uiText('Записано в отчёте') : uiText('Нет подтверждения в отчёте')}</small>` : ''}
+      ${run ? `<small>${result}</small>` : ''}
     </div>`
   })
-  const count = run ? `<p class="pb-check-count">${uiText('Проверок в отчёте')} · ${ratio(data.report.checks.length, data.checks.length)}
+  const count = run ? `<p class="pb-check-count">${uiText('Подтверждено проверок')} · ${ratio(data.report.checks.length, data.checks.length)}
     · ${statusText[data.report.status]}</p>` : ''
   return `<details data-pb-checks data-pb-fold="checks"><summary data-pb-focus="checks">
     ${uiText('Проверки сценария')}${glyph('down')}</summary>

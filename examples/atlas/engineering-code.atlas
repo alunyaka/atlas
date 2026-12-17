@@ -820,4 +820,6 @@ artifact LocalViewer {
 artifact Publisher {
   technology "Python"
   file "tools/publish.py"
+  file "tools/observations.py"
+  file "tools/reconcile.py"
 }

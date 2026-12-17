@@ -1,4 +1,5 @@
 import { uiText, languageControl } from './i18n.js'
+import { mountReconcile } from './reconcile.js'
 import { mountComparison } from './comparison.js'
 import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { overviewLink, summaryView } from './summary.js'
@@ -97,6 +98,8 @@ function navigation() {
   let html = q ? '' : link('', icon('workflow', 19) + uiText('Карта продукта'), 'home')
   if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + uiText('Связи модулей'))
   if (!q && source.user) html += link('compare', icon('split', 18) + uiText('Сравнить версии'))
+  if (!q && source.user && (source.access.code !== 'none' || source.access.tests !== 'none'))
+    html += link('reconcile', icon('scan-line', 18) + uiText('Сверка с репозиторием'))
   for (const [key, [title, symbol, section]] of Object.entries(groups)) {
     if (key === 'tests' && source.access.tests === 'none') continue
     const catalogView = key === 'tests' && renderTestCatalog(model.tests, {
@@ -278,6 +281,9 @@ function render() {
         cleanMap?.()
       }
     }
+  } else if (type === 'reconcile' && source.user) {
+    title = uiText('Сверка с репозиторием')
+    release = mountReconcile(main, model, request)
   } else if (type === 'compare' && source.user) {
     title = uiText('Сравнить версии')
     release = mountComparison(main, model, request, actions.openFile)
@@ -312,6 +318,11 @@ function render() {
   }
   main.scrollTop = 0
   if (fromCatalog) $('nav [data-tc-test][aria-current]')?.scrollIntoView({ block: 'nearest' })
+  if (type === 'test' && sub === 'observations') {
+    const control = main.querySelector('[data-obs-open]')
+    if (control) control.closest('details').open = true
+    main.querySelector('[data-observations]')?.scrollIntoView({block:'start'})
+  }
   if (type === 'runs') $('#runs')?.scrollIntoView()
   if (type === 'module' && sub) document.getElementById('edge-' + sub)?.scrollIntoView({ block: 'center' })
   if (type === 'scenario' && sub === 'check' && check) {

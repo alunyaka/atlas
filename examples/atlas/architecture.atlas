@@ -15,6 +15,8 @@ component Api "API проекта" {
 component Storage "atlas" { kind database parent Server }
 component Sessions "sessions" { kind table parent Storage }
 component Drafts "drafts" { kind table parent Storage }
+component Scans "scans" { kind table parent Storage }
+component ScanDecisions "scan_decisions" { kind table parent Storage }
 component Origin "Репозиторий" { kind service parent Git }
 
 # На карте показаны значимые обращения каждого шага. Повторные проверки
@@ -36,3 +38,12 @@ connection push "Публикация ветки" {
   from Api to Origin
   annotation "При создании ветка должна отсутствовать. При обновлении её вершина должна совпадать с ожидаемым коммитом."
 }
+
+connection submitScan "Проверенная опись из CI" { from Publisher to Api }
+connection saveScan "Сохранение описи слоя" { from Api to Scans }
+connection loadScan "Чтение описи слоя" { from Api to Scans }
+connection reconcileQuery "Сверка версии" { from Workspace to Api }
+connection submitDecision "Решение по замечанию" { from Workspace to Api }
+connection saveDecision "Сохранение решения" { from Api to ScanDecisions }
+connection loadDecision "Чтение решений" { from Api to ScanDecisions }
+connection sendResult "Результат теста и обезличенная трасса" { from Publisher to Api }

@@ -1,3 +1,4 @@
+import { renderObservations } from './observations.js'
 import { uiText } from './i18n.js'
 import { icon, button, esc, statesLabel, edgesLabel, theme, tile } from './model.js'
 import { annotationButton, withAnnotation } from './annotations.js'
@@ -222,6 +223,7 @@ export function routeView(model, s, test) {
     ${test ? `<a class="scenario-link" href="#/scenario/${esc(s.id)}">${icon('route', 17)}${prose(s.title)}${icon('arrow-up-right', 16)}</a>` : ''}
     <p class="intro">${prose(s.given)}</p>
     ${s.steps.some((step) => step.edge.path) ? `<a class="tag-link arch-back" href="#/architecture?${test ? 'test=' + esc(test.id) : 'scenario=' + esc(s.id)}&amp;zoom=3">${icon('network', 16)}${uiText('Показать на архитектуре')}</a>` : ''}
+    ${test ? renderObservations(model, test) : ''}
     ${routeStrip(model, s)}
     <div class="columns route-cols">
       <section>

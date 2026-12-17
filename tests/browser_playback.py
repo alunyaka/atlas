@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 from browser_canvas import read, request_url
-from browser_company import ROOT, Store, sample, serve
+from browser_company import ROOT, Store, api, sample, serve
 from browser_explore import camera, select_view, session, settled, sign_in
 from browser_review import review
 
@@ -133,8 +133,22 @@ def verify_commit(page, main, shot):
     def observe(request):
         requests.append((request.method, request.url))
 
+    def check_poll(response):
+        assert response.ok and response.request.method == "GET"
+        # Reading the full JSON body also synchronizes with request completion.
+        head = response.json()
+        assert (head["revision"], head["run"]) == original
+
+    # The live branch polls every 10 seconds. Freeze the clock across both
+    # boundaries so a normal poll outside playback cannot race the listener.
+    with page.expect_response(api("head")) as before:
+        page.clock.pause_at(page.evaluate("Date.now() / 1000") + 12)
+    check_poll(before.value)
     page.on("request", observe)
-    start(page)
+    try:
+        start(page)
+    finally:
+        page.clock.resume()
     expect(page.locator("select[data-pb-mode]")).to_have_count(0)
     expect(page.locator(".pb-no-report")).to_contain_text("нет отчёта")
     page.clock.fast_forward(12000)
@@ -202,12 +216,19 @@ def verify_commit(page, main, shot):
     frame(page, "retry", "Saved", "Unchanged")
     committed_path(page)
     snapshot(page, shot, "end", CONTROLS)
-    command(page, "restart").click()
-    expect(slider).to_have_value("1")
-    command(page, "close").click()
-    expect(page.locator(".am-page.is-playing")).to_have_count(0)
-    page.remove_listener("request", observe)
-    assert not requests, requests
+    page.clock.pause_at(page.evaluate("Date.now() / 1000") + 12)
+    try:
+        command(page, "restart").click()
+        expect(slider).to_have_value("1")
+        command(page, "close").click()
+        expect(page.locator(".am-page.is-playing")).to_have_count(0)
+        page.remove_listener("request", observe)
+        assert not requests, requests
+        with page.expect_response(api("head")) as after:
+            page.clock.fast_forward(12000)
+        check_poll(after.value)
+    finally:
+        page.clock.resume()
     assert project_state(page) == original
 
 

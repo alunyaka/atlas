@@ -7,6 +7,7 @@ services:
     ports:
       - "127.0.0.1:${ATLAS_PORT:-3000}:3000"
     environment:
+      ATLAS_RUN_RETENTION_DAYS: "${ATLAS_RUN_RETENTION_DAYS:-30}"
       ATLAS_GIT_HOSTS: "${ATLAS_GIT_HOSTS:-}"
       ATLAS_HTTP_LOCAL: "${ATLAS_HTTP_LOCAL:-0}"
     volumes:

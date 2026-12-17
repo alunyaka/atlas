@@ -1,0 +1,178 @@
+atlas "0.1"
+
+test inventory_snapshot for inventory_commit {
+  runner "unittest"
+  level integration
+  target "tests/test_reconcile.py::ReconcileTests::test_pinned_inventory - 59:113"
+  covers pinned, symbols, limits, safe
+  group "Разработка / Сверка репозитория"
+  annotation "Сверка с отдельным коммитом исключает несохранённые изменения и запуск кода проекта."
+}
+test inventory_findings for branch_findings {
+  runner "unittest"
+  level integration
+  target "tests/test_reconcile.py::ReconcileTests::test_branch_drift - 115:149"
+  covers route, implementation, marker, repeat, corrected
+  group "Разработка / Сверка репозитория"
+  annotation "Проверяется маршрут повторного открытия заявки, переход без реализации и сдвинутый маркер. После исправления координат сверка повторяется."
+}
+test inventory_changes for semantic_findings {
+  runner "unittest"
+  level integration
+  target "tests/test_reconcile.py::ReconcileTests::test_semantic_review - 151:169"
+  covers body, assertions, coordinates, sanitized
+  group "Разработка / Сверка репозитория"
+  annotation "Сопоставление с базой различает изменения тела обработчика, проверок теста и простое смещение строк."
+}
+test inventory_shape for inventory_validation {
+  runner "unittest"
+  level unit
+  target "tests/test_reconcile.py::ReconcileTests::test_validate_scan - 171:199"
+  covers layers, invalid
+  group "Разработка / Сверка репозитория"
+  annotation "Проверяется формат описи и привязка каждого слоя к своему коммиту."
+}
+test inventory_uncertainty for inventory_limits {
+  runner "unittest"
+  level unit
+  target "tests/test_reconcile.py::ReconcileTests::test_blind_spots - 201:219"
+  covers unknown, missing, unlinked, plannedStatus, ambiguous
+  group "Разработка / Сверка репозитория"
+  annotation "Выводы ограничены доступной областью. Неоднозначности требуют участия человека."
+}
+test audit_branch for scan_branch {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_scan_branch - 138:161"
+  covers signals, locations, repeat, isolation
+  group "Сервер / Сверка репозитория"
+  annotation "Контрольная ветка Helpdesk содержит три заранее известных расхождения. Остальные замечания не исключаются."
+}
+test audit_decisions for scan_decision {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_scan_decisions - 163:211"
+  covers rights, reason, revision, version, unchanged, stale
+  group "Сервер / Сверка репозитория"
+  annotation "Проверяются права на слой, защита от устаревшего решения и поведение при новой отправке описи."
+}
+test audit_scope for scan_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_scan_scope - 213:233"
+  covers key, revision, layers, atomic
+  group "Сервер / Сверка репозитория"
+  annotation "Неудачная публикация не должна нарушить доступность принятой описи."
+}
+test audit_pipeline for scan_published {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_pipeline_observations - 235:307"
+  covers pipeline, versions, sha, decision, history
+  group "Сервер / Сверка репозитория"
+  annotation "Проверка составного проекта без Git на стороне сервера охватывает как сверку, так и результаты запуска."
+}
+test audit_versions for ci_isolation {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_run_versions - 309:338"
+  covers source, tags, replace
+  group "Сервер / Отчёты CI и трассы"
+  annotation "Два учебных тега Atlas и повторная загрузка отчёта без дополнительных полей в ту же версию."
+}
+test audit_visibility for trace_access {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_run_visibility - 340:372"
+  covers rights, rejected, private
+  group "Сервер / Отчёты CI и трассы"
+  annotation "Границы доступа к результату теста и к операциям проверяются раздельно."
+}
+test audit_retention for trace_expiry {
+  runner "unittest"
+  level integration
+  target "tests/test_audit_api.py::AuditApiTests::test_run_retention - 374:391"
+  covers current, expired
+  group "Сервер / Отчёты CI и трассы"
+  annotation "Дата приёма сервером позволяет различить доступные и просроченные отчёты."
+}
+test otel_selection for trace_normalization {
+  runner "unittest"
+  level unit
+  target "tests/test_observations.py::ObservationTests::test_otlp - 72:84"
+  covers selected, duration, sanitized
+  group "Разработка / Отчёты CI и трассы"
+  annotation "Разрешённые данные выделяются из контрольного экспорта OTLP."
+}
+test otel_correlation for trace_correlation {
+  runner "unittest"
+  level unit
+  target "tests/test_observations.py::ObservationTests::test_correlation - 86:104"
+  covers identity, duplicates, duration, empty
+  group "Разработка / Отчёты CI и трассы"
+  annotation "Ошибочная привязка или недопустимое наблюдение не считаются свидетельством выполнения вызова."
+}
+test otel_outcomes for ci_fields {
+  runner "unittest"
+  level unit
+  target "tests/test_observations.py::ObservationTests::test_run_fields - 106:129"
+  covers compatible, partial, outcomes, links
+  group "Разработка / Отчёты CI и трассы"
+  annotation "Проверяются исходные и расширенные поля отчёта, разрешённые ссылки и непротиворечивость результатов."
+}
+test otel_scope for trace_fields {
+  runner "unittest"
+  level unit
+  target "tests/test_observations.py::ObservationTests::test_trace_fields - 131:155"
+  covers schema, scope
+  group "Разработка / Отчёты CI и трассы"
+  annotation "Неизвестные поля и операции за пределами согласованного примера отклоняются."
+}
+test otel_calls for trace_match {
+  runner "unittest"
+  level unit
+  target "tests/test_observations.py::ObservationTests::test_compare_trace - 157:180"
+  covers matched, repeat, unknown, extra
+  group "Разработка / Отчёты CI и трассы"
+  annotation "Несколько вызовов одного обработчика сопоставляются с их конкретными позициями в модели."
+}
+test otel_cli for trace_command {
+  runner "unittest"
+  level integration
+  target "tests/test_observations.py::ObservationTests::test_otlp_cli - 182:223"
+  covers output, failure
+  group "Разработка / Отчёты CI и трассы"
+  annotation "Локальная команда готовит отчёт с разрешёнными полями и безопасно завершает работу при неверном вводе."
+}
+test audit_ui_findings for inspect_scan {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit.py::verify_scan - 74:119"
+  covers signals, search, location, scope
+  group "Браузер / Сверка репозитория"
+  annotation "На экране сверки различимы основания замечаний, координаты и границы поиска."
+}
+test audit_ui_decisions for review_finding {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit.py::verify_decisions - 122:185"
+  covers accept, reject, reopen, task, refresh
+  group "Браузер / Сверка репозитория"
+  annotation "После принятия замечания участник может получить задание. Возврат на проверку делает возможным новое решение."
+}
+test audit_ui_roles for finding_access {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit.py::verify_restricted - 261:275"
+  covers guest, reader
+  group "Браузер / Сверка репозитория"
+  annotation "Проверяется доступ к результатам и возможность изменения решения по прямой ссылке."
+}
+test audit_ui_trace for compare_trace {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit.py::verify_observations - 188:258"
+  covers result, link, outcomes, error, repeat, extra, unknown, filter, playback, absent
+  group "Браузер / Отчёты CI и трассы"
+  annotation "Синтетическая трасса подтверждает отображение операций примера и пробелов. Запись коммита в журнале остаётся без теста."
+}

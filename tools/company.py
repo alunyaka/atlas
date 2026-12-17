@@ -31,6 +31,8 @@ POST = {
     "validate",
     "draft",
     "run",
+    "scan",
+    "decision",
 }
 GET = {
     "layer-status",
@@ -43,6 +45,7 @@ GET = {
     "history",
     "diff",
     "compare",
+    "reconcile",
     "file",
     "files",
 }
@@ -169,7 +172,7 @@ class App:
                     self.projects[project] = Project(self.state, cfg)
                 service = self.projects[project]
             return pipeline.publish(service, layer, header, body)
-        ci = action == "run"
+        ci = action in ("run", "scan")
         if action in POST and not ci:
             # No CORS; all mutations require a JS-only header and an authenticated
             # session nonce (except initial login).

@@ -284,3 +284,5 @@
 }
 .pb-controls [data-pb-coverage] { background: #edf3fd; color: #295795; }
 .pb-body .pb-check-count { font-weight: 630; color: #384e6e; margin: 5px 0; }
+.pb-run-link { display: flex; align-items: center; gap: 4px; font-weight: 560; color: #2152b3; }
+.pb-checks .pb-check-count { padding-inline: 14px; }

@@ -43,23 +43,31 @@ function playbackFrames(model, index, scenario, codeVisible) {
 
 // The server records an ordered prefix of step IDs and a set of confirmed
 // expectations. Neither supplies actual calls, their timing or state changes.
-function playbackReport(source, scenario, test) {
+function playbackReport(source, scenario, test, codeVisible) {
   const {revision, report} = source
   if (typeof revision !== 'string' || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(revision) ||
       report?.revision !== revision || !Array.isArray(report.results)) return null
   const results = report.results.filter(result => result?.test === test.id)
   if (results.length !== 1) return null
-  const {status, steps, checks} = results[0]
+  const {status, steps, checks, outcomes = {}} = results[0]
   if (!['passed', 'failed', 'skipped', 'incomplete'].includes(status)) return null
   if (!Array.isArray(steps) || steps.length > scenario.steps.length ||
       !steps.every((id, i) => id === scenario.steps[i].id)) return null
   if (!Array.isArray(checks) || new Set(checks).size !== checks.length ||
       !checks.every(id => test.covers.includes(id))) return null
+  if (!outcomes || typeof outcomes !== 'object' || Array.isArray(outcomes)) return null
+  const verified = []
+  for (const [id, outcome] of Object.entries(outcomes)) {
+    if (!test.covers.includes(id) || !['passed','failed','skipped'].includes(outcome) ||
+        checks.includes(id) !== (outcome === 'passed')) return null
+    verified.push({id, status:outcome})
+  }
   const partial = steps.length < scenario.steps.length
   if (status === 'passed' && (partial || checks.length !== test.covers.length)) return null
   return {
     revision, environment: report.environment, created: report.created, test: test.id,
-    status, partial, steps: [...steps], checks: [...checks],
+    ...(codeVisible && results[0].trace?.scenario === scenario.id ? {hasTrace: true} : {}),
+    status, partial, outcomes:verified, steps: [...steps], checks: [...checks],
   }
 }
 
@@ -92,6 +100,6 @@ export function createPlayback(model, index, scenario, test, show = {}) {
       selected: checks.filter(item => item.kind === 'selected').length,
       total: checks.length,
     } : null,
-    report: selected ? playbackReport(source, active, selected) : null,
+    report: selected ? playbackReport(source, active, selected, codeVisible) : null,
   }
 }

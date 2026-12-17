@@ -52,8 +52,17 @@ CREATE TABLE IF NOT EXISTS attempts (account TEXT PRIMARY KEY, started INTEGER, 
 CREATE TABLE IF NOT EXISTS drafts (
     user TEXT, project TEXT, branch TEXT, payload TEXT NOT NULL, PRIMARY KEY(user, project, branch));
 CREATE TABLE IF NOT EXISTS runs (
-    id INTEGER PRIMARY KEY, project TEXT, revision TEXT, payload TEXT NOT NULL);
+    id INTEGER PRIMARY KEY, project TEXT, revision TEXT, payload TEXT NOT NULL,
+    received INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS by_version ON runs(project,revision,id);
+CREATE TABLE IF NOT EXISTS scans (
+    project TEXT, revision TEXT, layer TEXT, created INTEGER NOT NULL, payload TEXT NOT NULL,
+    PRIMARY KEY(project,revision,layer));
+CREATE TABLE IF NOT EXISTS scan_decisions (
+    project TEXT, revision TEXT, layer TEXT, finding TEXT, fingerprint TEXT NOT NULL,
+    action TEXT NOT NULL, reason TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL,
+    version TEXT NOT NULL, PRIMARY KEY(project,revision,layer,finding),
+    FOREIGN KEY(project,revision,layer) REFERENCES scans(project,revision,layer));
 CREATE TABLE IF NOT EXISTS evidence (
     project TEXT, revision TEXT, payload TEXT NOT NULL, PRIMARY KEY(project,revision));
 CREATE TABLE IF NOT EXISTS audit (
@@ -93,9 +102,21 @@ class Store:
         self.home = Path(path)
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file = self.home / "atlas.sqlite"
+        value = os.getenv("ATLAS_RUN_RETENTION_DAYS", "30")
+        if not re.fullmatch("[0-9]{1,4}", value) or not 1 <= int(value) <= 3650:
+            raise ValueError("ATLAS_RUN_RETENTION_DAYS должно быть от 1 до 3650")
+        self.run_retention = int(value) * 86400
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
+            if "received" not in {row["name"] for row in db.execute("PRAGMA table_info(runs)")}:
+                # Legacy reports have no trusted receipt time. Start their full
+                # retention window at migration, independent of the CI clock.
+                db.execute("ALTER TABLE runs ADD COLUMN received INTEGER")
+                db.execute("UPDATE runs SET received=? WHERE received IS NULL", (int(time.time()),))
+            db.execute("CREATE INDEX IF NOT EXISTS by_receipt ON runs(received)")
+            self.prune_runs(db)
             from .catalog import defaults
 
             for row in db.execute(
@@ -117,6 +138,12 @@ class Store:
                 yield db
         finally:
             db.close()
+
+    def run_cutoff(self):
+        return int(time.time()) - self.run_retention
+
+    def prune_runs(self, db):
+        db.execute("DELETE FROM runs WHERE received<=?", (self.run_cutoff(),))
 
     def audit(self, user, action, project="", branch="", revision=""):
         with self.db() as db:

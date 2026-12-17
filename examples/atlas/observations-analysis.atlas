@@ -1,0 +1,520 @@
+atlas "0.1"
+
+input ListCommit "Получить перечень файлов из коммита"
+input ReadDeclarations "Извлечь объявления и маршруты"
+input ExportInventory "Сформировать ведомость для Atlas"
+input VerifyInventory "Проверить версию и границы ведомости"
+input UploadInventory "Передать ведомость одного или нескольких слоёв"
+input RequestReconciliation "Сверить карту с последней ведомостью"
+input CompareDeclarations "Сопоставить объявления с картой"
+input CompareBindings "Сравнить привязки и отпечатки"
+input CorrectBinding "Повторить сверку после исправления модели"
+
+module Inventory "Опись репозитория в CI" {
+  initial Source "Выбран коммит и каталоги"
+  state Listed "Установлены границы обхода"
+  state Parsed "Известны объявления и ограничения"
+  final Prepared "Ведомость готова к отправке"
+
+  transition collect Source -> Listed on ListCommit path runPublisher
+  transition inspect Listed -> Parsed on ReadDeclarations path runPublisher
+  transition export Parsed -> Prepared on ExportInventory path runPublisher
+  annotation "Сборщик читает объекты Git в локальной копии CI. Для распознавания Python ему не требуется загружать модули приложения. Передача в Atlas выполняется отдельно."
+}
+
+module ScanService "Сверка слоёв проекта" {
+  initial Ready "Выбрана версия проекта"
+  state Stored "Ведомость принята"
+  state Reviewed "Получен результат сверки"
+  final Refused "Посылка отклонена"
+  final Hidden "Сверка недоступна"
+
+  transition validate Ready -> Ready on VerifyInventory path submitScan
+  transition store Ready -> Stored on UploadInventory when "Проект, конфигурация и ревизии совпадают" path submitScan, saveScan
+  transition reject Ready -> Refused on UploadInventory when "Ключ, версия или состав данных неверны" path submitScan
+  transition read Stored -> Reviewed on RequestReconciliation path visit, reconcileQuery, loadScan
+  transition replace Reviewed -> Stored on UploadInventory path submitScan, saveScan
+  transition restricted Ready -> Hidden on RequestReconciliation when "Нет доступа ни к коду, ни к тестам" path visit, reconcileQuery
+}
+
+module InventoryMatch "Расхождения с моделью" {
+  initial Ready "Известны доступные слои"
+  state Compared "Найдены различия в объявлениях"
+  state Checked "Установлены основания замечаний"
+  final Rechecked "Привязки сверены после правки"
+
+  transition compare Ready -> Compared on CompareDeclarations path visit, reconcileQuery
+  transition bindings Compared -> Checked on CompareBindings path visit, reconcileQuery
+  transition recheck Checked -> Rechecked on CorrectBinding path visit, reconcileQuery
+  annotation "Алгоритм сверки работает с моделью и разрешёнными описями. Он не загружает файлы по присланным путям. Изменение тела функции требует оценки владельца поведения."
+}
+
+requirement repository_reconcile "Найти расхождения между репозиторием и картой" {
+  priority high
+  text "Для выбранной версии команда сопоставляет с моделью маршруты, обработчики, тесты и координаты маркеров. Область поиска и ошибки разбора видны. Сдвиг строк можно установить точно. Изменение логики или проверок требует содержательного разбора."
+  transitions Inventory.collect, Inventory.inspect, Inventory.export, ScanService.validate, ScanService.store, ScanService.reject, ScanService.read, ScanService.replace, ScanService.restricted, InventoryMatch.compare, InventoryMatch.bindings, InventoryMatch.recheck
+  scenarios scan_branch, scan_published, scan_scope, inventory_commit, inventory_validation, branch_findings, semantic_findings, inventory_limits
+  group "Качество / Сверка репозитория"
+  annotation "Сравнение с предыдущим коммитом возможно при известной базе. У каждого отправленного слоя своя исходная ревизия. Если на сервере нет доступа к Git, опись подготавливает пайплайн."
+}
+
+scenario scan_branch "Обнаружить три изменения в рабочей ветке Helpdesk" {
+  priority high
+  given "В ветке появился маршрут повторного открытия заявки, исчезла привязка отказа чужой команде и сместились строки последнего теста."
+  use ci: Inventory
+  use scan: ScanService
+  step list: ci.collect
+  step inspect: ci.inspect
+  step export: ci.export
+  step submit: scan.store
+  step review: scan.read
+  step resend: scan.replace
+  step again: scan.read
+  expect signals "По отдельности видны новый POST /api/reopen, отсутствие реализации Work.deny в модели и устаревшие координаты теста."
+  expect locations "Указаны места в исходниках и модели, для теста предлагается диапазон 65–72 вместо 63–70."
+  expect repeat "Повторная отправка той же ведомости сохраняет идентификаторы замечаний без дублей."
+  expect isolation "У исходной версии проекта нет результатов этой ветки."
+  group "Сверка / Версии"
+}
+
+scenario scan_published "Сверить модель из трёх публикаций без Git на сервере" {
+  priority high
+  given "Аналитика, код и тесты поступают через API. Команда знает ревизию всего снимка и коммиты отдельных слоёв."
+  use scan: ScanService
+  use invalid: ScanService
+  use decision: ScanDecision
+  use run: RunEvidence
+  step deliver: scan.store
+  step reject: invalid.reject
+  step validate: run.validate
+  step submit: run.publish
+  step open: scan.read
+  step decide: decision.record
+  step results: run.read
+  expect pipeline "После перезапуска на сервере видны замечания из ведомости. Обращений к Git нет."
+  expect versions "Отчёт запуска и сведения сверки относятся к составному снимку. После смены снимка прежние результаты не переносятся."
+  expect sha "Ведомость с подменённым коммитом слоя отклонена."
+  expect decision "Владелец слоя может сохранить решение. Опубликованные файлы остаются доступны только для чтения."
+  expect history "После обновления аналитики в предыдущем снимке доступно прежнее решение. Изменить его нельзя."
+  group "Сверка / Версии"
+}
+
+scenario scan_scope "Отклонить ведомость вне проекта или версии" {
+  priority critical
+  given "Для выбранной версии уже есть пригодная ведомость. Новый запрос может относиться к другому проекту, конфигурации или снимку."
+  use valid: ScanService
+  use invalid: ScanService
+  use guest: ScanService
+  step submit: valid.store
+  step reject: invalid.reject
+  step read: valid.read
+  step closed: guest.restricted
+  expect key "Ключ другого проекта не даёт опубликовать ведомость."
+  expect revision "Чужая ревизия и неверная версия настройки отклонены."
+  expect layers "Участник получает только разрешённые слои и их замечания. Без прав на оба слоя сверка недоступна."
+  expect atomic "Ошибочный пакет не меняет последний пригодный результат."
+  group "Сверка / Доступ"
+}
+
+scenario inventory_commit "Собрать опись из заданного коммита" {
+  priority high
+  given "Рабочая копия отличается от коммита. В каталогах есть исполняемый при импорте код, исключения и файлы, которые нельзя разобрать."
+  use ci: Inventory
+  step list: ci.collect
+  step inspect: ci.inspect
+  step output: ci.export
+  expect pinned "Содержимое описи соответствует указанному коммиту даже при локальных правках."
+  expect symbols "В описи есть функции, методы, статические маршруты и тесты из разрешённых каталогов."
+  expect limits "Учитываются исключённые пути и символьные ссылки, видны ошибки разбора и неподдерживаемые файлы."
+  expect safe "Код проверяемого приложения не выполняется."
+  group "Сверка / Сбор описи"
+}
+
+scenario inventory_validation "Проверить снимки и состав ведомости" {
+  priority high
+  given "У кода и тестов разные коммиты в одной версии проекта."
+  use scan: ScanService
+  step validate: scan.validate
+  expect layers "Ведомость может ссылаться на разные коммиты двух слоёв в пределах одной версии."
+  expect invalid "Подмена версии, лишние поля, выход за границы каталогов и неверные номера строк запрещены."
+  group "Сверка / Сбор описи"
+}
+
+scenario branch_findings "Отличить пропущенную привязку от смещения строк" {
+  priority high
+  given "В описи есть новый маршрут, а в модели пропущен обработчик и сохранён прежний диапазон теста. После проверки автор правит маркер."
+  use scan: InventoryMatch
+  step compare: scan.compare
+  step findings: scan.bindings
+  step corrected: scan.recheck
+  expect route "У нового POST /api/reopen указано место объявления."
+  expect implementation "У перехода Work.deny без привязки указан относительный путь и строка объявления в модели."
+  expect marker "Совпадение по пути и имени даёт точное предложение 65–72 для теста unauthorized."
+  expect repeat "Сверка воспроизводима. Перенос строк не объявлен изменением тела функции."
+  expect corrected "После исправления маркера повторная сверка больше не показывает прежнее расхождение его координат."
+  group "Сверка / Основания замечаний"
+}
+
+scenario semantic_findings "Передать изменение логики на содержательную проверку" {
+  priority high
+  given "Известен базовый коммит. В следующей версии поменяли обработчик и утверждения теста, сохранив их имена."
+  use scan: InventoryMatch
+  step compare: scan.compare
+  step findings: scan.bindings
+  expect body "Изменение тела обработчика указывает на связанные правила или сценарии для повторной проверки."
+  expect assertions "Отдельно отмечено изменение проверок в связанном тесте."
+  expect coordinates "Смещение строк без изменения дерева программы сохраняет отпечаток логики."
+  expect sanitized "В передаваемых сведениях отсутствуют исходники и тексты утверждений."
+  group "Сверка / Основания замечаний"
+}
+
+scenario inventory_limits "Различить нехватку данных и отсутствие связи" {
+  priority high
+  given "Часть файлов не удалось прочитать. Есть неизвестные обработчик и тест, неоднозначное имя и запланированная реализация."
+  use scan: InventoryMatch
+  step compare: scan.compare
+  step findings: scan.bindings
+  expect unknown "Недоступный слой или непрочитанный файл не дают основания считать метод удалённым."
+  expect missing "Если явный файл проверен и в нём нет нужного символа, это отдельное замечание. Уже указанный маршрут второй раз не предлагается."
+  expect unlinked "Неизвестные обработчик и тест требуют проверки. Совпадение по файлу даёт возможную связь с правилом."
+  expect plannedStatus "Запланированная реализация отличается от отсутствующей привязки."
+  expect ambiguous "Неоднозначное совпадение не даёт точного предложения о замене."
+  group "Сверка / Основания замечаний"
+}
+
+input OpenFindings "Открыть сверку выбранной версии"
+input ChooseFinding "Выбрать замечание"
+input SaveFindingDecision "Сохранить решение по замечанию"
+input ReopenFinding "Вернуть замечание на проверку"
+input PrepareFindingTask "Получить задание для внешнего агента"
+input RefreshFindings "Сверить снова по последней ведомости"
+input ReadFindingDecision "Проверить актуальность решения"
+
+module FindingReview "Разбор замечаний" {
+  initial Project "Открыта карта продукта"
+  state List "Видны область проверки и замечания"
+  state Detail "Выбрано расхождение"
+  state Decided "Выбор сохранён"
+  state Task "Подготовлено задание"
+  final Restricted "Доступ ограничен"
+
+  transition open Project -> List on OpenFindings path visit, reconcileQuery
+  transition choose List -> Detail on ChooseFinding path visit
+  transition accept Detail -> Decided on SaveFindingDecision when "Владелец согласен с предложением" path visit, submitDecision
+  transition reject Detail -> Decided on SaveFindingDecision when "Владелец отклоняет предложение и указал причину" path visit, submitDecision
+  transition reopen Decided -> Detail on ReopenFinding when "Сохранённое решение не изменилось с момента открытия" path visit, submitDecision, saveDecision
+  transition task Decided -> Task on PrepareFindingTask path visit
+  transition refresh Task -> List on RefreshFindings path visit, reconcileQuery
+  transition guest Project -> Restricted on OpenFindings when "Участнику закрыты оба слоя" path visit
+}
+
+module ScanDecision "Применимость решения команды" {
+  initial Pending "Замечание требует решения"
+  state Recorded "Решение относится к конкретному основанию"
+  state Kept "Основание сохранилось"
+  final Changed "Требуется новое решение"
+  final Blocked "Изменение решения запрещено"
+
+  transition record Pending -> Recorded on SaveFindingDecision when "Версия актуальна и есть право на слой" path visit, submitDecision, saveDecision
+  transition deny Pending -> Blocked on SaveFindingDecision when "Права, защита запроса или данные не прошли проверку" path visit, submitDecision
+  transition repeat Recorded -> Kept on ReadFindingDecision when "Опись загружена повторно без изменения основания" path visit, reconcileQuery, loadDecision
+  transition reset Kept -> Changed on UploadInventory when "Основание замечания изменилось" path submitScan, saveDecision
+}
+
+requirement reconcile_review "Принять решение о правке модели и проверить результат" {
+  priority high
+  text "Владелец слоя может принять предложение, отклонить с причиной или вернуть его на рассмотрение. Задание для агента ограничено файлами Atlas. Сохранение решения не меняет репозиторий. Устранение расхождения подтверждается после правки модели и новой сверки."
+  transitions FindingReview.open, FindingReview.choose, FindingReview.accept, FindingReview.reject, FindingReview.reopen, FindingReview.task, FindingReview.refresh, FindingReview.guest, ScanDecision.record, ScanDecision.deny, ScanDecision.repeat, ScanDecision.reset, InventoryMatch.recheck
+  scenarios inspect_scan, review_finding, finding_access, scan_decision, scan_published, branch_findings
+  group "Качество / Сверка репозитория"
+  annotation "Сверить снова означает перечитать последнюю доступную ведомость и сравнить её с картой. Чтобы обновить саму ведомость, нужно собрать и передать её для нужной версии. В историческом снимке решения доступны для чтения."
+}
+
+scenario inspect_scan "Разобраться, что именно расходится с картой" {
+  priority high
+  given "Для рабочей ветки Helpdesk загружена ведомость с новым маршрутом, отсутствующей привязкой и сдвинутым тестом."
+  use review: FindingReview
+  step open: review.open
+  step select: review.choose
+  expect signals "У нового маршрута, пропущенной реализации и маркера видны разные основания."
+  expect search "Фильтр по виду и поиск выделяют нужный маршрут. При возврате из карточки сохраняется запрос."
+  expect location "Видны место и версия источника, старый и предлагаемый диапазоны теста."
+  expect scope "Участник видит проверенные файлы и ограничение разбора SQL."
+  group "Сверка / Работа с замечаниями"
+}
+
+scenario review_finding "Подготовить правку маркера и отклонить другое предложение" {
+  priority high
+  given "Участник вправе вынести решение по двум замечаниям. Маркер сместился однозначно, второе предложение автор отклоняет."
+  use review: FindingReview
+  step open: review.open
+  step marker: review.choose
+  step confirm: review.accept
+  step prepare: review.task
+  step refresh: review.refresh
+  step other: review.choose
+  step reject: review.reject
+  step reopen: review.reopen
+  expect accept "У принятого замечания видно решение, само расхождение пока остаётся."
+  expect reject "При отклонении требуется причина. Сохранённое объяснение можно прочитать."
+  expect reopen "После возврата на проверку замечание снова ожидает решения."
+  expect task "Задание содержит основание, ревизию и предлагаемую правку только в файлах .atlas."
+  expect refresh "Повторная сверка не создаёт дубликатов и не меняет коммит проекта."
+  group "Сверка / Работа с замечаниями"
+}
+
+scenario finding_access "Открыть сверку с ограниченными правами" {
+  priority critical
+  given "Гость и читатель переходят к сверке по прямой ссылке."
+  use guest: FindingReview
+  use reader: FindingReview
+  step guest: guest.guest
+  step open: reader.open
+  step select: reader.choose
+  expect guest "Гость не видит скрытых замечаний и связанных с ними данных."
+  expect reader "Читателю видны разрешённые результаты без возможности вынести решение."
+  group "Сверка / Доступ"
+}
+
+scenario scan_decision "Сохранить решение только для проверенного основания" {
+  priority critical
+  given "Владельцы слоёв рассматривают замечания. Сначала поступает та же ведомость, затем меняется основание."
+  use blocked: ScanDecision
+  use owner: ScanDecision
+  step invalid: blocked.deny
+  step save: owner.record
+  step repeat: owner.repeat
+  step replace: owner.reset
+  expect rights "Изменение решения требует права на соответствующий слой и защиты запроса от подделки."
+  expect reason "Отклонение без объяснения запрещено."
+  expect revision "Решение записывается только для актуальной версии и основания. Коммит проекта не меняется."
+  expect version "Повторная запись поверх решения запрещена. Для возврата на проверку нужна актуальная версия предыдущего решения."
+  expect unchanged "Повторная отправка того же содержания сохраняет решение."
+  expect stale "Изменённое основание требует нового решения. Ответ по устаревшему основанию отклоняется."
+  group "Сверка / Доступ"
+}
+
+input InspectRunData "Сверить состав отчёта запуска"
+input PublishRunData "Передать результат для снимка"
+input OpenRunData "Прочитать результаты для версии"
+input ExpireRunData "Удалить отчёты с истекшим сроком хранения"
+
+module RunEvidence "Результат теста в конкретном запуске" {
+  initial Ready "Выбран снимок проекта"
+  state Valid "Подробности результата согласованы"
+  state Available "Результат сохранён"
+  state Visible "Получены разрешённые сведения"
+  final Refused "Отчёт отклонён"
+  final Expired "Истёк срок хранения"
+
+  transition validate Ready -> Valid on InspectRunData path sendResult
+  transition reject Ready -> Refused on PublishRunData when "Данные недопустимы или противоречат друг другу" path sendResult
+  transition publish Valid -> Available on PublishRunData path sendResult
+  transition read Available -> Visible on OpenRunData path visit, workspace
+  transition replace Visible -> Available on PublishRunData when "Для того же снимка получен следующий отчёт" path sendResult
+  transition purge Visible -> Expired on ExpireRunData when "Срок от даты приёма сервером истёк" path callProject
+  annotation "Трасса прикрепляется к конкретному результату в общем отчёте. Для снимка показывается последний принятый отчёт целиком. Здесь передача показана до API. В учебной версии 2.0 запись в таблицу runs дополнительно видна в сценарии report_revision."
+}
+
+requirement ci_observations "Установить, какие ожидания действительно проверены запуском" {
+  priority critical
+  text "Для выбранной версии доступны итог теста, время, окружение и переданные индивидуальные результаты. Ссылка на CI необязательна. Повторный запуск заменяет прежнюю запись целиком. Срок хранения отсчитывается от приёма сервером. Сведения доступны только в пределах прав участника."
+  transitions RunEvidence.validate, RunEvidence.reject, RunEvidence.publish, RunEvidence.read, RunEvidence.replace, RunEvidence.purge, TraceCard.open, TraceCard.checks, TraceCard.absent
+  scenarios ci_fields, ci_isolation, trace_access, trace_expiry, scan_published, compare_trace
+  group "Качество / Отчёты CI"
+  annotation "В старом формате checks перечисляет подтверждённые ожидания. Новые outcomes могут уточнять исходы отдельных проверок. Если сведения о конкретной проверке отсутствуют, общий итог теста не подменяет их."
+}
+
+scenario ci_fields "Проверить ссылку и индивидуальные результаты" {
+  priority high
+  given "Пайплайн может прислать прежний формат отчёта или дополнить его ссылкой и результатами отдельных проверок."
+  use accepted: RunEvidence
+  use rejected: RunEvidence
+  step valid: accepted.validate
+  step invalid: rejected.reject
+  expect compatible "Прежний формат отчёта остаётся допустимым."
+  expect partial "В неуспешном запуске можно отдельно передать результат ошибочной проверки и указать пропущенную проверку."
+  expect outcomes "Чужое ожидание и противоречивые сведения об успешных проверках отклоняются."
+  expect links "Допустима ссылка HTTPS на запуск. Ссылки с учётными данными или параметрами запроса отклоняются."
+  group "Запуски / Приём отчёта"
+}
+
+scenario ci_isolation "Сменить версию и повторить запуск без трассы" {
+  priority critical
+  given "У первого тега есть отчёт со ссылкой и наблюдениями. У второго отчёта нет. Позже для первого тега приходит отчёт прежнего формата."
+  use run: RunEvidence
+  step validate: run.validate
+  step publish: run.publish
+  step first: run.read
+  step replace: run.replace
+  step latest: run.read
+  expect source "Для первого снимка доступны переданные результаты и наблюдения."
+  expect tags "Второй тег не наследует сведения о запуске первого."
+  expect replace "После замены отчёта на том же снимке не остаются ни прежние наблюдения, ни прежняя ссылка на CI."
+  group "Запуски / Версии"
+}
+
+scenario trace_access "Не раскрыть закрытый результат или операцию" {
+  priority critical
+  given "Пользователи имеют разные права на тесты и код. В одном из входящих отчётов есть недопустимые поля."
+  use run: RunEvidence
+  use invalid: RunEvidence
+  step validate: run.validate
+  step submit: run.publish
+  step read: run.read
+  step reject: invalid.reject
+  expect rights "Без доступа к тестам участник не получает отчёт. При доступе только к тестам скрыты сведения об операциях."
+  expect rejected "Отклонены запрещённые поля, небезопасные адреса и результаты проверок вне привязок выбранного теста."
+  expect private "Запрещённые данные не попадают в ответ и хранилище сервиса."
+  group "Запуски / Доступ"
+}
+
+scenario trace_expiry "Отделить свежие результаты от просроченных" {
+  priority high
+  given "Одни отчёты приняты недавно, у других истёк срок хранения. Сервер открывает существующее хранилище."
+  use run: RunEvidence
+  step validate: run.validate
+  step save: run.publish
+  step read: run.read
+  step cleanup: run.purge
+  expect current "Свежий результат доступен в пределах срока хранения."
+  expect expired "Просроченные отчёты удалены и не появляются при повторном открытии базы."
+  group "Запуски / Срок хранения"
+}
+
+input SelectObservedTrace "Отобрать трассу конкретного запуска"
+input PrepareObservedTrace "Включить безопасные операции в отчёт"
+input CheckObservedTrace "Проверить состав полученных операций"
+input CompareObservedTrace "Сопоставить вызовы шага с наблюдениями"
+input OpenObservedTest "Открыть карточку теста"
+input ReadObservedChecks "Проверить исходы ожиданий"
+input ShowObservedTrace "Сопоставить с трассой"
+input FollowRunLink "Перейти из проигрывателя к результатам теста"
+input SwitchObservedVersion "Перейти к другой версии теста"
+
+module TraceImport "Подготовка трассы в CI" {
+  initial Source "В CI доступны отчёт и данные OpenTelemetry"
+  state Selected "Установлены тест и ревизия"
+  final Prepared "Обезличенные наблюдения включены в отчёт"
+  final Rejected "Трасса не подходит для передачи"
+
+  transition select Source -> Selected on SelectObservedTrace when "Связь с тестом и запуском установлена" path runPublisher
+  transition refuse Source -> Rejected on SelectObservedTrace when "Корреляция недостоверна или данные повреждены" path runPublisher
+  transition prepare Selected -> Prepared on PrepareObservedTrace path runPublisher
+  annotation "В CI остаются исходные идентификаторы трассы и операций. Для контролируемого примера разрешены только известные службы и операции сценария коммита тестировщика."
+}
+
+module TraceMatch "Сопоставление вызовов внутри шага" {
+  initial Ready "Получены наблюдения запуска"
+  state Valid "Проверена область наблюдения"
+  final Compared "Для вызовов определены наблюдения и пробелы"
+  final Refused "Сведения о трассе отклонены"
+
+  transition validate Ready -> Valid on CheckObservedTrace path sendResult
+  transition reject Ready -> Refused on CheckObservedTrace when "Нарушена схема или границы сценария" path sendResult
+  transition compare Valid -> Compared on CompareObservedTrace path sendResult
+}
+
+module TraceCard "Модель и наблюдения в карточке теста" {
+  initial Selected "Участник выбрал тест"
+  state Open "Видны сведения о запуске"
+  state Checks "Показаны исходы проверок"
+  state Compared "Вызовы сопоставлены с наблюдениями"
+  final Unknown "У выбранной версии нет отчёта"
+
+  transition open Selected -> Open on OpenObservedTest path visit
+  transition checks Open -> Checks on ReadObservedChecks path visit
+  transition trace Checks -> Compared on ShowObservedTrace when "Участнику доступны код и наблюдения запуска" path visit
+  transition player Compared -> Compared on FollowRunLink when "В проигрывателе участник смотрит отчёт этого же теста" path visit
+  transition absent Compared -> Unknown on SwitchObservedVersion when "На второй версии отчёт отсутствует" path visit
+}
+
+requirement trace_comparison "Сопоставить ожидаемые вызовы с наблюдениями запуска" {
+  priority high
+  text "Для теста коммита можно сопоставить вызовы модели с обезличенными наблюдениями OpenTelemetry. В каждом шаге различимы ошибка операции, повтор, дополнительный вызов и отсутствие сведений. Длительность известна только для зарегистрированной операции."
+  transitions TraceImport.select, TraceImport.refuse, TraceImport.prepare, TraceMatch.validate, TraceMatch.reject, TraceMatch.compare, TraceCard.open, TraceCard.checks, TraceCard.trace, TraceCard.player, TraceCard.absent, RunEvidence.read
+  scenarios compare_trace, trace_normalization, trace_correlation, trace_command, trace_fields, trace_match, trace_access, ci_isolation
+  group "Качество / Наблюдения"
+  annotation "Ожидаемые отказы 403 и 409 проверяются самим тестом. Ошибка отдельной операции совместима с успехом теста. Неполная трасса не позволяет решить, выполнялся ли пропущенный вызов."
+}
+
+scenario compare_trace "Разобрать коммит по результату и трассе" {
+  priority high
+  given "Для первого учебного тега загружен контрольный отчёт qa_commit с частичной трассой. На втором теге сведений о запуске нет."
+  use testCard: TraceCard
+  step open: testCard.open
+  step checks: testCard.checks
+  step trace: testCard.trace
+  step playback: testCard.player
+  step switch: testCard.absent
+  expect result "Видны версия и успешный итог теста."
+  expect link "Ссылка ведёт к переданному запуску CI."
+  expect outcomes "Подтверждены четыре ожидания. Запись в журнале audit по-прежнему без теста и без результата."
+  expect error "У вызова 5.1 явно зарегистрирована ошибка за 12 мс."
+  expect repeat "На шаге сохранения видны вызов 6.1 за 21 мс и его повтор за 32 мс."
+  expect extra "Дополнительное чтение файлов за 4 мс показано отдельно."
+  expect unknown "Для публикации 6.2 не показана длительность. У неё и у повторного запроса 7.1 нет подтверждённых наблюдений."
+  expect filter "Фильтр ошибок операций, повторов и дополнительных вызовов скрывает вызов 6.2 без наблюдений. При переходе к первому событию фокус получает строка 5.1 с ошибкой."
+  expect playback "В проигрывателе виден переданный результат проверки публикации. Ссылка открывает сравнение с трассой этого теста."
+  expect absent "На другом теге предыдущие наблюдения и итог не показываются."
+  group "Запуски / Наблюдения"
+}
+
+scenario trace_normalization "Извлечь из трассы разрешённые операции" {
+  priority high
+  given "В экспорте OpenTelemetry несколько трасс, дополнительные атрибуты и операции вне разрешённого списка."
+  use ci: TraceImport
+  step select: ci.select
+  expect selected "Отобраны разрешённые операции указанной трассы с привязкой к шагам и вызовам."
+  expect duration "Для наблюдений сохранены исходы и длительности в миллисекундах."
+  expect sanitized "В передаваемых сведениях отсутствуют посторонние операции, исходные идентификаторы и лишние атрибуты."
+  group "Запуски / Импорт трассы"
+}
+
+scenario trace_correlation "Отклонить трассу с недостоверной привязкой" {
+  priority critical
+  given "Идентификаторы, время или сведения о тесте не позволяют надёжно выбрать операции."
+  use ci: TraceImport
+  step reject: ci.refuse
+  expect identity "Несовпадение теста или версии препятствует импорту."
+  expect duplicates "Повтор одного идентификатора операции отклоняется."
+  expect duration "Недопустимый интервал времени отклоняется."
+  expect empty "Пустая выборка разрешённых операций не считается подтверждением запуска."
+  group "Запуски / Импорт трассы"
+}
+
+scenario trace_command "Подготовить отчёт локальной командой" {
+  priority high
+  given "Пайплайн получил файл отчёта и экспорт операций. Пользователь указал идентификатор трассы и тест."
+  use ci: TraceImport
+  use invalid: TraceImport
+  step select: ci.select
+  step output: ci.prepare
+  step reject: invalid.refuse
+  expect output "Команда формирует файл отчёта с обезличенными операциями для выбранного результата."
+  expect failure "При ошибке не создаётся пригодный к отправке файл и не раскрывается содержимое входных данных."
+  group "Запуски / Импорт трассы"
+}
+
+scenario trace_fields "Ограничить состав входящей трассы" {
+  priority critical
+  given "В результат теста пытаются добавить постороннее поле, операцию или сценарий."
+  use match: TraceMatch
+  step reject: match.reject
+  expect schema "Принимаются только разрешённые поля наблюдения."
+  expect scope "Чужой сценарий и посторонняя операция не могут дополнить результат теста."
+  group "Запуски / Приём отчёта"
+}
+
+scenario trace_match "Разобрать повторные обращения к одному обработчику" {
+  priority high
+  given "Сценарий коммита трижды вызывает один обработчик. Для части операций есть наблюдения с разными длительностями."
+  use match: TraceMatch
+  step validate: match.validate
+  step compare: match.compare
+  expect matched "Вызовы сопоставлены по шагу, номеру, службе и операции текущей модели."
+  expect repeat "Повтор 6.1 привязан к той же позиции шага сохранения."
+  expect unknown "У вызовов 6.2 и 7.1 без совпадающих наблюдений нет ни приписанного статуса, ни длительности."
+  expect extra "Дополнительная операция не подтверждает ожидаемую публикацию 6.2."
+  group "Запуски / Наблюдения"
+}

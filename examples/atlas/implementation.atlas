@@ -15,7 +15,12 @@ artifact Workspace {
   file "web/playback-model.js"
   file "web/playback-view.js"
   file "web/playback.css"
+  file "web/reconcile.js"
+  file "web/reconcile.css"
+  file "web/observations.js"
+  file "web/observations.css"
   file "web/app.js"
+  file "web/views.js"
   file "web/trace.js"
   file "web/workspace.js"
   file "web/workspace.css"
@@ -63,6 +68,9 @@ artifact Api {
   file "tools/repo.py"
   file "tools/catalog.py"
   file "tools/pipeline.py"
+  file "tools/scan.py"
+  file "tools/observations.py"
+  file "tools/reconcile.py"
 }
 artifact Storage { technology "SQLite" }
 artifact Origin { technology "Git" }

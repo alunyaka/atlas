@@ -1,0 +1,375 @@
+atlas "0.1"
+
+implement Inventory.collect {
+  status done
+  handler "collect"
+  source "tools/reconcile.py"
+  at Publisher
+  call runPublisher "Выбрать каталоги и прочитать дерево коммита"
+  group "CI / Опись репозитория"
+  annotation "Инвентаризация выполняется локально в CI. Несохранённые изменения рабочей копии не участвуют."
+}
+implement Inventory.inspect {
+  status done
+  handler "inspect_python"
+  source "tools/reconcile.py"
+  at Publisher
+  call runPublisher "Получить объявления и отпечатки из Python"
+  group "CI / Опись репозитория"
+  annotation "Синтаксический разбор не запускает код приложения. По динамически создаваемым маршрутам возможен неполный результат."
+}
+implement Inventory.export {
+  status done
+  handler "main"
+  source "tools/reconcile.py"
+  at Publisher
+  call runPublisher "python -m tools.reconcile"
+  group "CI / Опись репозитория"
+  annotation "Команда выводит JSON. Для публикации ведомости нужен отдельный запрос с ключом проекта."
+}
+implement ScanService.validate {
+  status done
+  handler "validate_scan"
+  source "tools/reconcile.py"
+  at Api
+  call submitScan "Проверить структуру и ревизии слоёв"
+  group "Сервер / Сверка слоёв"
+  annotation "Проверка формы ведомости не заменяет контроль условий её формирования в CI."
+}
+implement ScanService.store {
+  status done
+  handler "store_scan"
+  source "tools/scan.py"
+  at Api
+  call submitScan "POST /api/scan"
+  call saveScan "Сохранить данные переданных слоёв"
+  group "Сервер / Сверка слоёв"
+  annotation "Сервер отвечает только ревизией принятого снимка. Токен публикации не выдаёт замечания или решения участников."
+}
+implement ScanService.reject {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call submitScan "POST /api/scan"
+  group "Сервер / Сверка слоёв"
+  annotation "Проверка ключа выполняется до обработки содержимого. Проверку формата и версий перед сохранением выполняет validate_scan."
+}
+implement ScanService.read {
+  status done
+  handler "read_scan"
+  source "tools/scan.py"
+  at Api
+  call reconcileQuery "GET /api/reconcile"
+  call loadScan "Прочитать описи доступных слоёв"
+  group "Сервер / Сверка слоёв"
+  annotation "Сервис пересчитывает замечания по последним принятым данным этого снимка."
+}
+implement ScanService.replace {
+  status done
+  handler "store_scan"
+  source "tools/scan.py"
+  at Api
+  call submitScan "POST /api/scan"
+  call saveScan "Обновить изменившуюся опись"
+  group "Сервер / Сверка слоёв"
+  annotation "Ключ записи включает область проекта, версию и слой. Неизменившаяся опись не переписывается."
+}
+implement ScanService.restricted {
+  status done
+  handler "read_scan"
+  source "tools/scan.py"
+  at Api
+  call reconcileQuery "GET /api/reconcile"
+  group "Сервер / Сверка слоёв"
+  annotation "Чтобы получить результат сверки, нужен доступ хотя бы к одному из слоёв кода или тестов."
+}
+implement InventoryMatch.compare {
+  status done
+  handler "reconcile"
+  source "tools/reconcile.py"
+  at Api
+  call reconcileQuery "Сопоставить опись с картой"
+  group "Сервер / Основания замечаний"
+  annotation "Сравниваются только переданные слои. Полнота вывода ограничена областью их проверки."
+}
+implement InventoryMatch.bindings {
+  status done
+  handler "compare_bindings"
+  source "tools/reconcile.py"
+  at Api
+  call reconcileQuery "Установить основания замечания"
+  group "Сервер / Основания замечаний"
+  annotation "Сопоставление привязок является частью сверки и не обращается к репозиторию."
+}
+implement InventoryMatch.recheck {
+  status done
+  handler "reconcile"
+  source "tools/reconcile.py"
+  at Api
+  call reconcileQuery "Пересчитать замечания по исправленной модели"
+  group "Сервер / Основания замечаний"
+  annotation "Правка маркера выполняется вне обработчика сверки."
+}
+implement FindingReview.open {
+  status done
+  handler "mountReconcile"
+  source "web/reconcile.js"
+  at Workspace
+  call visit "Открыть сверку"
+  call reconcileQuery "GET /api/reconcile"
+  group "Проект / Сверка репозитория"
+}
+implement FindingReview.choose {
+  status done
+  handler "detail"
+  source "web/reconcile.js"
+  at Workspace
+  call visit "Показать основание замечания"
+  group "Проект / Сверка репозитория"
+  annotation "У объявления перехода в модели ссылка на файл реализации может отсутствовать."
+}
+implement FindingReview.accept {
+  status done
+  handler "mountReconcile"
+  source "web/reconcile.js"
+  at Workspace
+  call submitDecision "POST /api/decision"
+  group "Проект / Сверка репозитория"
+  annotation "Принятие предложения не меняет ни исходный файл, ни модель проекта."
+}
+implement FindingReview.reject {
+  status done
+  handler "mountReconcile"
+  source "web/reconcile.js"
+  at Workspace
+  call submitDecision "POST /api/decision"
+  group "Проект / Сверка репозитория"
+  annotation "При отклонении участник вводит причину."
+}
+implement FindingReview.reopen {
+  status done
+  handler "decide_scan"
+  source "tools/scan.py"
+  at Api
+  call submitDecision "POST /api/decision"
+  call saveDecision "DELETE"
+  group "Проект / Сверка репозитория"
+  annotation "При возврате на проверку передаётся версия предыдущего решения."
+}
+implement FindingReview.task {
+  status done
+  handler "agentTask"
+  source "web/reconcile.js"
+  at Workspace
+  call visit "Получить задание в JSON"
+  group "Проект / Сверка репозитория"
+  annotation "Список разрешённых изменений ограничен файлами .atlas выбранного слоя. Пользователь сам решает, кому передать задание."
+}
+implement FindingReview.refresh {
+  status done
+  handler "mountReconcile"
+  source "web/reconcile.js"
+  at Workspace
+  call reconcileQuery "GET /api/reconcile"
+  group "Проект / Сверка репозитория"
+  annotation "Повторное чтение последней ведомости не запускает сборщик в CI."
+}
+implement FindingReview.guest {
+  status done
+  handler "mountReconcile"
+  source "web/reconcile.js"
+  at Workspace
+  call visit "Проверить доступ к сверке"
+  group "Проект / Сверка репозитория"
+  annotation "При скрытых слоях интерфейс исключает сведения о замечаниях."
+}
+implement ScanDecision.record {
+  status done
+  handler "decide_scan"
+  source "tools/scan.py"
+  at Api
+  call submitDecision "POST /api/decision"
+  call saveDecision "INSERT OR IGNORE"
+  group "Сервер / Решения команды"
+  annotation "После принятия или отклонения требуется явный возврат на проверку с версией предыдущего решения."
+}
+implement ScanDecision.deny {
+  status done
+  handler "decide_scan"
+  source "tools/scan.py"
+  at Api
+  call submitDecision "POST /api/decision"
+  group "Сервер / Решения команды"
+  annotation "Проверяется право на слой конкретного замечания. Решение не даёт прав на изменение опубликованных через API файлов."
+}
+implement ScanDecision.repeat {
+  status done
+  handler "read_scan"
+  source "tools/scan.py"
+  at Api
+  call reconcileQuery "GET /api/reconcile"
+  call loadDecision "Прочитать решение для актуального основания"
+  group "Сервер / Решения команды"
+  annotation "Ключ сопоставления включает слой, идентификатор замечания и отпечаток основания."
+}
+implement ScanDecision.reset {
+  status done
+  handler "store_scan"
+  source "tools/scan.py"
+  at Api
+  call submitScan "POST /api/scan"
+  call saveDecision "DELETE"
+  group "Сервер / Решения команды"
+  annotation "При изменении основания или исчезновении замечания сервис удаляет прежнее решение в той же транзакции, что и запись новой описи."
+}
+implement RunEvidence.validate {
+  status done
+  handler "enrich_run"
+  source "tools/observations.py"
+  at Api
+  call sendResult "Проверить дополнительные поля запуска"
+  group "Сервер / Отчёты CI"
+  annotation "После базовых проверок отчёта сверяются отдельные результаты, адрес CI и разрешённые наблюдения."
+}
+implement RunEvidence.reject {
+  status done
+  handler "check_run"
+  source "tools/service.py"
+  at Api
+  call sendResult "POST /api/run"
+  group "Сервер / Отчёты CI"
+  annotation "Недопустимый результат не заменяет предыдущую запись."
+}
+implement RunEvidence.publish {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call sendResult "POST /api/run"
+  group "Сервер / Отчёты CI"
+  annotation "Результаты и наблюдения передаются одним отчётом по точной версии проекта."
+}
+implement RunEvidence.read {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Сервер / Отчёты CI"
+  annotation "В ответ участнику входят только сведения доступных слоёв и актуального снимка."
+}
+implement RunEvidence.replace {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call sendResult "POST /api/run"
+  group "Сервер / Отчёты CI"
+  annotation "Замена отчёта не переносит в новый запуск операции и адрес CI прежнего отчёта."
+}
+implement RunEvidence.purge {
+  status done
+  handler "Store.prune_runs"
+  source "tools/admin.py"
+  at Api
+  call callProject "Очистить просроченные отчёты"
+  group "Сервер / Отчёты CI"
+  annotation "Срок хранения отсчитывается от приёма сервером. Время запуска из внешнего отчёта не определяет дату очистки."
+}
+implement TraceImport.select {
+  status done
+  handler "normalize_otlp"
+  source "tools/observations.py"
+  at Publisher
+  call runPublisher "Выбрать разрешённые наблюдения запуска"
+  group "CI / Импорт трассы"
+  annotation "Отбор операций использует идентификатор трассы, тест и версию проекта. В отчёт входят разрешённые поля служебных операций."
+}
+implement TraceImport.refuse {
+  status done
+  handler "normalize_otlp"
+  source "tools/observations.py"
+  at Publisher
+  call runPublisher "Остановить импорт при недостоверной привязке"
+  group "CI / Импорт трассы"
+  annotation "Повтор одного идентификатора операции отличается от двух наблюдений одного вызова."
+}
+implement TraceImport.prepare {
+  status done
+  handler "main"
+  source "tools/observations.py"
+  at Publisher
+  call runPublisher "python -m tools.observations"
+  group "CI / Импорт трассы"
+  annotation "Команда выполняется в CI до загрузки отчёта. Созданный файл ещё нужно передать в Atlas."
+}
+implement TraceMatch.validate {
+  status done
+  handler "enrich_run"
+  source "tools/observations.py"
+  at Api
+  call sendResult "Проверить привязку трассы к результату"
+  group "Сервер / Наблюдения"
+  annotation "Операции относятся к конкретному тесту и его сценарию."
+}
+implement TraceMatch.reject {
+  status done
+  handler "enrich_run"
+  source "tools/observations.py"
+  at Api
+  call sendResult "Отклонить недопустимые поля и операции"
+  group "Сервер / Наблюдения"
+}
+implement TraceMatch.compare {
+  status done
+  handler "compare_observations"
+  source "tools/observations.py"
+  at Api
+  call sendResult "Сопоставить вызовы шага с наблюдениями"
+  group "Сервер / Наблюдения"
+  annotation "Нумерация следует именованным вызовам на пути перехода в выбранной версии модели."
+}
+implement TraceCard.open {
+  status done
+  handler "renderObservations"
+  source "web/observations.js"
+  at Workspace
+  call visit "Показать результат выбранного запуска"
+  group "Проект / Наблюдения"
+}
+implement TraceCard.checks {
+  status done
+  handler "renderOutcomes"
+  source "web/observations.js"
+  at Workspace
+  call visit "Сравнить ожидания и результаты проверок"
+  group "Проект / Наблюдения"
+  annotation "Общий итог теста не присваивается отсутствующим проверкам."
+}
+implement TraceCard.trace {
+  status done
+  handler "renderTrace"
+  source "web/observations.js"
+  at Workspace
+  call visit "Развернуть сравнение с трассой"
+  group "Проект / Наблюдения"
+  annotation "Ошибка операции, повтор, дополнительный вызов и отсутствие наблюдения имеют разный смысл."
+}
+implement TraceCard.player {
+  status done
+  handler "renderEvidence"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Открыть результаты теста из проигрывателя"
+  group "Проект / Наблюдения"
+  annotation "В режиме отчёта renderChecks показывает индивидуальные результаты. Ссылка ведёт к раскрытому сопоставлению в карточке выбранного теста."
+}
+implement TraceCard.absent {
+  status done
+  handler "renderObservations"
+  source "web/observations.js"
+  at Workspace
+  call visit "Показать отсутствие отчёта у другой версии"
+  group "Проект / Наблюдения"
+}

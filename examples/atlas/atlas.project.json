@@ -18,7 +18,8 @@
       "catalog-analysis.atlas",
       "engineering-analysis.atlas",
       "review-analysis.atlas",
-      "playback-analysis.atlas"
+      "playback-analysis.atlas",
+      "observations-analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -33,7 +34,8 @@
       "engineering-code.atlas",
       "catalog-code.atlas",
       "review-code.atlas",
-      "playback-code.atlas"
+      "playback-code.atlas",
+      "observations-code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -48,7 +50,8 @@
       "engineering-tests.atlas",
       "catalog-tests.atlas",
       "review-tests.atlas",
-      "playback-tests.atlas"
+      "playback-tests.atlas",
+      "observations-tests.atlas"
     ]
   }
 }

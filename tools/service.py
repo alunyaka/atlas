@@ -147,12 +147,18 @@ def check_run(doc, model):
         if status == "passed":
             check(steps == expect and set(checks) == set(binding["covers"]))
         rows[name] = {"test": name, "status": status, "steps": steps, "checks": checks}
-    return {
+    from .observations import enrich_run
+
+    base = {
         "revision": doc["revision"],
         "created": created,
         "environment": env,
         "results": list(rows.values()),
     }
+    try:
+        return enrich_run(doc, model, base)
+    except ValueError:
+        raise Problem(422, "Проверьте ссылку CI, результаты проверок и состав трассы") from None
 
 
 class Project:
@@ -284,13 +290,19 @@ class Project:
             "Версия не принадлежит ветке", 404,
         )
 
-    def report(self, revision):
+    def report(self, revision, *, code=True):
         with self.state.db() as db:
             row = db.execute(
-                "SELECT payload FROM runs WHERE project=? AND revision=? ORDER BY id DESC LIMIT 1",
-                (self.scope, revision),
+                "SELECT payload FROM runs WHERE project=? AND revision=? AND received>? ORDER BY id DESC LIMIT 1",
+                (self.scope, revision, self.state.run_cutoff()),
             ).fetchone()
-        return json.loads(row[0]) if row else None
+        if not row:
+            return None
+        report = json.loads(row[0])
+        if not code:
+            for result in report["results"]:
+                result.pop("trace", None)
+        return report
 
     def execute(self, action, actor, access, branch, query, payload):
         with self.lock:
@@ -298,7 +310,7 @@ class Project:
             try:
                 if (
                     time.monotonic() - self.updated >= 5
-                    or action in ("commit", "create", "run", "layer-status")
+                    or action in ("commit", "create", "run", "scan", "decision", "reconcile", "layer-status")
                     or not self.updated
                 ):
                     self.repo.refresh()
@@ -328,6 +340,11 @@ class Project:
                     if rid in repo.repos
                 },
             }
+        # Decisions concern model review. Publishing files through a pipeline
+        # disables file editing without removing the assigned review role.
+        granted = access
+        if action in ("reconcile", "decision"):
+            require(any(granted[k] != "none" for k in ("code", "tests")))
         if self.spec and repo.api:
             access = {
                 k: ("read" if level == "edit" and repo.keys[k] in repo.api else level)
@@ -349,8 +366,17 @@ class Project:
             repo.observe(base)
         head = branches[branch]
         revision = head if action in ("head", "compare") else query.get("revision") or head
-        if action == "run":
+        if action in ("run", "scan", "decision"):
             revision = body.get("revision")
+            require(
+                body.get("project", self.id) == self.id and body.get("layout", self.version) == self.version,
+                "Проверьте проект и конфигурацию", 409,
+            )
+            if action == "decision":
+                require(
+                    revision == head and query.get("revision", head) == head,
+                    "Снимок изменился. Сверьте снова.", 409,
+                )
         self.select(branches, branch, revision)
         if action == "head":
             return {
@@ -455,13 +481,22 @@ class Project:
             return {"revision": sha}
 
         model = self.snapshot(revision, trusted, access, files)
+        if action in ("scan", "reconcile", "decision"):
+            from .scan import decide_scan, read_scan, store_scan
+
+            if action == "scan":
+                return store_scan(self, model, revision, branch, body)
+            if action == "decision":
+                return decide_scan(self, model, revision, branch, trusted, user, granted, body)
+            return read_scan(self, model, revision, trusted, granted, revision == head)
         if action == "run":
             payload = json.dumps(check_run(body, model), ensure_ascii=False)
             with self.state.db() as db:
                 db.execute(
-                    "INSERT INTO runs(project,revision,payload) VALUES(?,?,?)",
-                    (self.scope, revision, payload),
+                    "INSERT INTO runs(project,revision,payload,received) VALUES(?,?,?,?)",
+                    (self.scope, revision, payload, int(time.time())),
                 )
+                self.state.prune_runs(db)
             self.state.audit("CI", "report", self.id, branch, revision)
             return {"revision": revision}
         if action == "create":
@@ -505,7 +540,7 @@ class Project:
             "references": self.references(model, revision),
             "multiple": bool(self.spec and repo.multi),
             "run": self.run_id(revision) if runs else 0,
-            "report": self.report(revision) if runs else None,
+            "report": self.report(revision, code=access["code"] != "none") if runs else None,
             "evidence": visible_evidence(self, revision, access),
             "branches": [base] + [k for k in branches if k != base and k.startswith("atlas/")],
         }
@@ -531,5 +566,6 @@ class Project:
     def run_id(self, sha):
         with self.state.db() as db:
             return db.execute(
-                "SELECT coalesce(max(id),0) FROM runs WHERE project=? AND revision=?", (self.scope, sha)
+                "SELECT coalesce(max(id),0) FROM runs WHERE project=? AND revision=? AND received>?",
+                (self.scope, sha, self.state.run_cutoff()),
             ).fetchone()[0]
