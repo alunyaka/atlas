@@ -1,0 +1,176 @@
+atlas "0.1"
+
+implement StudioMap.browse {
+  status done
+  handler "catalogTree"
+  source "web/app.js"
+  at Workspace
+  call visit "Раскрыть иерархию объектов выбранного раздела"
+  group "Карта / Навигация"
+  annotation "Дерево учитывает группы объектов. Область быстрого доступа заполняется из доступных сценариев и тестов открытого проекта."
+}
+
+implement StudioMap.find {
+  status done
+  handler "navigation"
+  source "web/app.js"
+  at Workspace
+  call visit "Показать совпадения в выбранной области"
+  group "Карта / Навигация"
+  annotation "Функция catalogMatches отбирает доступные совпадения. При поиске по сценариям точные совпадения по имени и ID идут раньше совпадений в условиях и ожиданиях. searchScopes выводит области поиска и число совпадений."
+}
+
+implement StudioMap.inspect {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Скрыть или открыть сведения о выбранном объекте"
+  group "Карта / Навигация"
+  annotation "На карте с четырьмя и более объектами верхнего уровня при ширине окна от 931 до 1300 пикселей открытие сведений сворачивает каталог. При закрытии панели Atlas раскрывает автоматически свёрнутый каталог."
+}
+
+implement StudioMap.language {
+  status done
+  handler "readLanguage"
+  source "web/i18n.js"
+  at Workspace
+  call visit "Применить выбранный язык интерфейса"
+  group "Настройки / Язык"
+  annotation "После выбора языка Atlas перезагружает страницу с тем же адресом. Сохранённый язык применяется к подписям интерфейса."
+}
+
+implement StudioMap.trace {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Выделить весь путь выбранного теста"
+  group "Карта / Автотесты"
+}
+
+implement StudioMap.choose {
+  status done
+  handler "mountStudioRoute"
+  source "web/studio-route.js"
+  at Workspace
+  call visit "Выбрать шаг в ленте или строку списка"
+  group "Карта / Навигация"
+  annotation "Выбор передаёт идентификатор шага. Повторные вызовы одного перехода не объединяются."
+}
+
+implement StudioMap.zoom {
+  status done
+  handler "projectArchitecture"
+  source "web/architecture-model.js"
+  at Workspace
+  call visit "Показать связи на выбранном уровне детализации"
+  group "Карта / Навигация"
+  annotation "Для каждого конца связи выбирается ближайший видимый компонент. На малом масштабе параллельные связи объединяются."
+}
+
+implement StudioMap.list {
+  status done
+  handler "renderStudioList"
+  source "web/studio-route.js"
+  at Workspace
+  call visit "Вывести шаги и вызовы в порядке прохождения маршрута"
+  group "Карта / Навигация"
+  annotation "Функция callPath нумерует только явно описанные вызовы. У остальных связей остаются названия из архитектуры."
+}
+
+implement StudioMap.source {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Карта / Исходники"
+  annotation "Действие openFile запрашивает у сервера файл выбранной версии по идентификатору привязки."
+}
+
+implement StudioMap.resume {
+  status done
+  handler "mountStudioRoute"
+  source "web/studio-route.js"
+  at Workspace
+  call visit "Вернуться из списка к тому же шагу на схеме"
+  group "Карта / Навигация"
+}
+
+implement StudioMap.whole {
+  status done
+  handler "mountStudioRoute"
+  source "web/studio-route.js"
+  at Workspace
+  call visit "Снять выбор шага и сохранить выбранный тест"
+  group "Карта / Автотесты"
+}
+
+implement StudioMap.switch {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Выбрать другой тест того же сценария"
+  group "Карта / Автотесты"
+}
+
+implement StudioMap.report {
+  status done
+  handler "runCaption"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Показать результат запуска выбранного теста"
+  call workspace "GET /api/workspace"
+  group "Карта / Автотесты"
+  annotation "Заголовок сверяет ревизию отчёта и ID теста. Число подтверждённых ожиданий берётся из результатов отдельных проверок. Одного успешного статуса теста для этого недостаточно."
+}
+
+implement StudioMap.select {
+  status done
+  handler "renderStudioRoute"
+  source "web/studio-route.js"
+  at Workspace
+  call visit "Показать активный шаг и условие перехода"
+  group "Карта / Навигация"
+}
+
+implement StudioMap.branch {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Перейти к другому сценарию с тем же действием"
+  group "Карта / Навигация"
+}
+
+implement StudioMap.layers {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Обновить видимость независимых слоёв"
+  group "Карта / Видимость слоёв"
+}
+
+implement StudioMap.guest {
+  status done
+  handler "redact"
+  source "tools/service.py"
+  at Api
+  call visit "Открыть ссылку на карту с гостевыми правами"
+  call workspace "GET /api/workspace"
+  group "Карта / Видимость слоёв"
+  annotation "Сервер удаляет недоступные привязки до передачи проекта в браузер."
+}
+
+implement StudioMap.limited {
+  status done
+  handler "catalogMatches"
+  source "web/app.js"
+  at Workspace
+  call visit "Ограничить поиск разрешёнными объектами"
+  group "Карта / Видимость слоёв"
+}

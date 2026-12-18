@@ -23,6 +23,7 @@
 !tests/browser_review.py
 !tests/browser_settings.py
 !tests/browser_smoke.py
+!tests/browser_studio.py
 !tests/test_administration.py
 !tests/test_annotations.py
 !tests/test_architecture.py

@@ -1,0 +1,312 @@
+/* Shared surfaces and typography for the project, editor and account screens. */
+:root {
+  --ink: #282928;
+  --secondary: #555650;
+  --muted: #71716e;
+  --faint: #e8e7e3;
+  --line: var(--faint);
+  --paper: #fff;
+  --studio-rail: #f6f5f2;
+  --hover: #f2f1ed;
+  --red: #cc4836;
+  --redbg: #fdf0ec;
+  --green: #137960;
+  --code: #6155a4;
+  --gold: #a36914;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --shadow: 0 10px 36px #34281810, 0 1px 5px #34281809;
+  /* Existing controls use --blue / --soft as the active foreground and fill. */
+  --blue: #b33a2a;
+  --soft: var(--redbg);
+  --top: 64px;
+  --rail: clamp(245px, 18vw, 300px);
+  font-weight: 460;
+  letter-spacing: -0.019em;
+  font-feature-settings: 'cv11', 'ss01';
+  accent-color: var(--red);
+}
+
+body {
+  color: var(--ink);
+  background: var(--paper);
+}
+main {
+  background: #fbfbfa;
+}
+h1 {
+  font-weight: 695;
+  letter-spacing: -0.045em;
+}
+code {
+  color: var(--secondary);
+  font-family: var(--mono);
+  letter-spacing: -0.02em;
+}
+kbd {
+  font-family: var(--mono);
+  color: var(--muted);
+}
+:is(a, button, summary, [role='button']):focus-visible {
+  outline-color: var(--red);
+}
+.icon {
+  stroke-width: 1.8;
+}
+.icon-btn {
+  color: var(--muted);
+}
+.primary {
+  box-shadow: none;
+  border-radius: 8px;
+}
+.primary:hover {
+  background: #9a3224;
+}
+.panel {
+  box-shadow: none;
+  border-radius: 12px;
+}
+.list-header,
+summary:hover,
+.summary-list a:hover,
+details[open] > summary {
+  background: var(--studio-rail);
+}
+.list-row + .list-row,
+.link-list .item-link + .item-link,
+.checks > [data-check] + [data-check],
+details + details {
+  border-top-color: var(--line);
+}
+.gap:hover,
+.metric:hover {
+  border-color: #d4b7ae;
+}
+
+/* The wordmark and the navigation below it share one uninterrupted column. */
+#top {
+  background: var(--paper);
+  border-bottom: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  min-width: 0;
+}
+.brand {
+  flex: none;
+  color: var(--ink);
+}
+.brand a {
+  gap: 8px;
+}
+.brand img {
+  width: 31px;
+  height: 31px;
+}
+.brand b {
+  font-weight: 765;
+  font-size: 23px;
+}
+@media (min-width: 931px) {
+  body:not(.collapsed, .editing, .config) .brand {
+    background: var(--studio-rail);
+    border-right: 1px solid var(--line);
+    padding-inline: 22px 13px;
+  }
+  body.collapsed:not(.editing) .brand {
+    width: auto;
+    gap: 18px;
+  }
+}
+#top .project {
+  margin-left: 20px;
+  padding: 6px 8px;
+  border: 0;
+  gap: 8px;
+  border-radius: 7px;
+}
+#top .project .icon {
+  color: inherit;
+}
+#top .project strong {
+  font-size: inherit;
+  font-weight: 540;
+}
+#top button.project:hover,
+#top .branch:hover,
+#top .icon-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+#top .branch {
+  margin-left: 5px;
+  padding: 6px 8px;
+  min-width: 0;
+  max-width: 27vw;
+  background: transparent;
+  color: var(--secondary);
+  font-weight: 500;
+  font-size: 12.5px;
+  height: 33px;
+}
+#top .branch code {
+  border-color: var(--line);
+  color: var(--muted);
+}
+#top .branch[data-action='source'] {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.branch[data-action='source'] svg {
+  margin-right: 7px;
+}
+#top .header-end {
+  flex: none;
+  gap: 7px;
+  padding: 0 24px 0 10px;
+}
+#top .header-end .primary {
+  height: 33px;
+  gap: 7px;
+  color: var(--blue);
+  background: var(--soft);
+}
+#top .header-end [data-action='share'].primary {
+  color: var(--secondary);
+  background: transparent;
+}
+#top .header-end .primary:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.user {
+  color: var(--secondary);
+  background: #eeede9;
+}
+.user:hover {
+  background: #e5e3dc;
+}
+.config #top,
+.editing #top {
+  box-shadow: inset 0 -1px var(--line);
+}
+.config #top .header-end {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.config #top .header-end span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.config #top :is(.config-back, #leave) {
+  flex: none;
+}
+.editing #top .project {
+  margin-left: 0;
+}
+
+/* Shared dialogs, sign-in and notifications. */
+.gate main {
+  background: var(--studio-rail);
+}
+.signin,
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.signin input {
+  border-color: #dcdad5;
+}
+.signin input:focus {
+  border-color: var(--red);
+  outline-color: var(--redbg);
+}
+.source-code i {
+  color: var(--muted);
+}
+.source-code .highlight {
+  background: #eceaf8;
+}
+dialog::backdrop,
+.drawer .scrim {
+  background: #29252236;
+}
+#toast {
+  background: var(--ink);
+}
+
+@media (max-height: 820px) {
+  :root {
+    --top: 52px;
+  }
+}
+@media (min-width: 931px) and (max-width: 1090px) {
+  :root {
+    --rail: 224px;
+  }
+}
+@media (max-width: 1190px) {
+  #top .project {
+    margin-left: 10px;
+  }
+  #top .header-end {
+    gap: 4px;
+    padding-inline: 6px 12px;
+  }
+}
+@media (max-width: 930px) {
+  :root {
+    --top: 50px;
+  }
+  .brand {
+    padding-right: 8px;
+    gap: 6px;
+  }
+  .brand img {
+    width: 27px;
+    height: 27px;
+  }
+  .brand b {
+    font-size: 20px;
+  }
+  #top .project {
+    margin-left: 0;
+    padding-inline: 5px;
+    gap: 5px;
+  }
+}
+@media (max-width: 665px) {
+  #top .branch {
+    flex: none;
+    width: 34px;
+    padding: 0;
+    margin-left: 0;
+    justify-content: center;
+  }
+  #top .branch[data-action='source'] {
+    font-size: 0;
+  }
+  .branch[data-action='source'] svg {
+    margin-right: 0;
+  }
+  #top .header-end {
+    padding-inline: 3px 8px;
+    gap: 3px;
+  }
+  .brand b {
+    display: none;
+  }
+  #top .project {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a,
+  #toast {
+    transition: none;
+  }
+}

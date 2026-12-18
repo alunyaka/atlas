@@ -1,0 +1,37 @@
+atlas "0.1"
+
+test studio_search_tree for studio_navigate {
+  runner "playwright"
+  level e2e
+  target "tests/browser_studio.py::verify_navigate - 37:85"
+  covers start, tree, scope, inspector, language
+  group "Браузер / Карта / Навигация"
+  annotation "Проверка ищет слово «коммит» во всём проекте и только среди сценариев, открывает save_tests и сверяет выбор после смены языка."
+}
+
+test studio_test_path for studio_trace {
+  runner "playwright"
+  level e2e
+  target "tests/browser_studio.py::verify_trace - 88:171"
+  covers route, coverage, zoom, calls, list, source, back, split, report
+  group "Браузер / Карта / Автотесты"
+  annotation "На основной ветке проверяются обе привязки без отчёта. Для demo-audit-before и demo-audit-after проверка сверяет ревизии проекта и отчёта, результаты выбранного теста и число подтверждённых им ожиданий."
+}
+
+test studio_shop_layers for studio_layers {
+  runner "playwright"
+  level e2e
+  target "tests/browser_studio.py::verify_layers - 174:218"
+  covers available, independent, branch, missing
+  group "Браузер / Карта / Видимость слоёв"
+  annotation "После перехода к отказу в добавлении товара проверяются восемь сочетаний трёх слоёв. У каждого сочетания сверяются выбранный шаг и параметры адреса."
+}
+
+test studio_access for studio_guest {
+  runner "playwright"
+  level e2e
+  target "tests/browser_studio.py::verify_guest - 221:255"
+  covers map, search
+  group "Браузер / Карта / Видимость слоёв"
+  annotation "Проверка сверяет ответ сервера, адрес карты и доступность элементов управления. Ссылка на чужой тест сохраняет открытый шаг аналитики."
+}

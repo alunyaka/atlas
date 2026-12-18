@@ -27,7 +27,8 @@
       "coverage-analysis.atlas",
       "focus-analysis.atlas",
       "audit-demo-analysis.atlas",
-      "recheck-analysis.atlas"
+      "recheck-analysis.atlas",
+      "studio-analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -51,7 +52,8 @@
       "coverage-code.atlas",
       "focus-code.atlas",
       "audit-demo-code.atlas",
-      "recheck-code.atlas"
+      "recheck-code.atlas",
+      "studio-code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -76,7 +78,8 @@
       "focus-tests.atlas",
       "audit-demo-tests.atlas",
       "audit-binding.atlas",
-      "recheck-tests.atlas"
+      "recheck-tests.atlas",
+      "studio-tests.atlas"
     ]
   }
 }

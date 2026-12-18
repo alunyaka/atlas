@@ -59,11 +59,9 @@ export function drawConnections(board, elements, bundles, state, level) {
   const stacked = matchMedia('(max-width:760px)').matches
   const narrow = bounds.width <= 780 || board.querySelector('.am-roots').children.length >= 4
   const columns = stacked ? [] : [...board.querySelector('.am-roots').children].map(box)
-  const obstacles = stacked
-    ? [...board.querySelectorAll('.am-component,.am-system-title')]
-        .filter((el) => getComputedStyle(el).visibility !== 'hidden')
-        .map(box)
-    : []
+  const obstacles = [...board.querySelectorAll('.am-component,.am-system-title')]
+    .filter((el) => getComputedStyle(el).visibility !== 'hidden')
+    .map(box)
   let svg = `<defs>${['on', 'off', 'plain']
     .map(
       (k) => `<marker id="am-${k}" markerWidth="8" markerHeight="8"
@@ -150,6 +148,9 @@ export function drawConnections(board, elements, bundles, state, level) {
     else svg += wire
     if (!level || !state.show.code || !calls.size) continue
     if (state.test && !active) continue
+    // At service scale show multiplicity, reserving protocols for calls.
+    const multiple = !active && level < 3
+    if (multiple && links.length < 2) continue
     const names = [...calls]
     let text = names[0].split(' ')[0]
     if (names.length > 1) {
@@ -157,6 +158,7 @@ export function drawConnections(board, elements, bundles, state, level) {
       else if (names.every((n) => /^(SELECT|UPDATE|INSERT|DELETE|MERGE)\b/i.test(n))) text = 'SQL'
       else text = '×' + names.length
     }
+    if (multiple) text = String(links.length)
     const sequence = level === 3 && active ? state.order.get(links[0].id) : null
     const width = horizontal
       ? Math.min(98, Math.max(46, Math.abs(b.cx - a.cx) - (a.w + b.w) / 2 - 4))
@@ -201,6 +203,8 @@ export function drawConnections(board, elements, bundles, state, level) {
       if (slot === undefined) continue
       y = slot
     }
+    if (!active && !stacked && obstacles.some(p => x + 12 > p.x && x - 12 < p.right &&
+      y + 10 > p.y && y - 10 < p.bottom)) continue
     labelPositions.push({ x, y, width, height })
     const numbers = sequence?.map(number => {
       if (state.playback?.mode !== 'model') return number
@@ -208,7 +212,7 @@ export function drawConnections(board, elements, bundles, state, level) {
       return `<span data-pb-number="${number}"${active}>${number}</span>`
     }).join(', ')
     tags += `<button type="button" class="am-wire-label am-${style}${prominent}" data-bundle="${i}"
-      style="left:${x}px;top:${y}px;max-width:${width}px" title="${esc(names.join(' · '))}">${numbers ? '<b>' + numbers + '</b>' : ''}${esc(text)}</button>`
+      style="left:${x}px;top:${y}px;max-width:${width}px" title="${esc((multiple ? links.map(l => l.title) : names).join(' · '))}">${numbers ? '<b>' + numbers + '</b>' : ''}${esc(text)}</button>`
   }
   board.querySelector(':scope > svg').innerHTML = svg + routeWires
   board.querySelector('.am-wires').innerHTML = tags

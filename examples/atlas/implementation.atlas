@@ -2,6 +2,11 @@ atlas "0.1"
 
 artifact Workspace {
   technology "JS"
+  file "web/studio-shell.css"
+  file "web/studio-catalog.css"
+  file "web/studio-map.css"
+  file "web/studio-route.css"
+  file "web/studio-route.js"
   file "web/coverage-table.js"
   file "web/coverage-table.css"
   file "web/recheck-model.js"

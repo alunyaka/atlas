@@ -1,0 +1,116 @@
+atlas "0.1"
+
+input StudioBrowse "Развернуть раздел дерева проекта"
+input StudioFind "Ограничить область поиска"
+input StudioInspect "Свернуть или открыть сведения"
+input StudioLanguage "Сменить язык карты"
+input StudioZoom "Изменить уровень детализации"
+input StudioList "Открыть список шагов и вызовов"
+input StudioReturn "Вернуться к карте"
+input StudioAccess "Открыть карту с ограниченными правами"
+input StudioBranch "Выбрать другой исход"
+input StudioReport "Открыть тест в версии с отчётом"
+
+module StudioMap "Навигация по карте продукта" {
+  initial Project "Проект открыт"
+  state Catalog "Видно дерево проекта"
+  state Match "Найден объект в выбранной области"
+  state Route "Виден весь путь автотеста"
+  state Selected "Выбран шаг сценария"
+  state List "Видны шаги и вызовы по порядку"
+  state Restricted "Доступна только аналитика"
+
+  transition browse Project -> Catalog on StudioBrowse path visit
+  transition find Catalog -> Match on StudioFind path visit
+  transition inspect Match -> Match on StudioInspect path visit
+  transition language Match -> Match on StudioLanguage path visit
+  transition trace Project -> Route on ChooseRoute when "Выбран доступный тест" path visit
+  transition choose Route -> Selected on SelectMapStep path visit
+  transition zoom Selected -> Selected on StudioZoom path visit
+  transition list Selected -> List on StudioList path visit
+  transition source List -> List on ReadCode when "Доступен исходник выбранной версии" path visit, openSource, loadSource
+  transition resume List -> Selected on StudioReturn path visit
+  transition whole Selected -> Route on FocusRoute path visit
+  transition switch Route -> Route on ChooseRoute when "Другой тест проверяет иное ожидание того же сценария" path visit
+  transition report Route -> Route on StudioReport when "Ревизия отчёта совпадает с версией проекта, в отчёте есть результат выбранного теста" path visit, workspace
+  transition select Project -> Selected on SelectMapStep path visit
+  transition branch Selected -> Selected on StudioBranch path visit
+  transition layers Selected -> Selected on MapReadingLayers path visit
+  transition guest Project -> Restricted on StudioAccess when "Участник видит только аналитику" path visit, workspace
+  transition limited Restricted -> Restricted on StudioFind path visit
+}
+
+requirement studio_map "От дерева проекта к вызовам выбранного шага" {
+  priority high
+  text "Участник находит объект в дереве проекта или поиском в выбранной области, раскрывает сведения и изучает карту от систем до отдельных вызовов. При выборе теста виден весь его путь. Переход между лентой шагов, картой и списком сохраняет выбранный контекст. Слои включаются независимо в пределах прав участника."
+  transitions StudioMap.browse, StudioMap.find, StudioMap.inspect, StudioMap.language, StudioMap.trace, StudioMap.choose, StudioMap.zoom, StudioMap.list, StudioMap.source, StudioMap.resume, StudioMap.whole, StudioMap.switch, StudioMap.report, StudioMap.select, StudioMap.branch, StudioMap.layers, StudioMap.guest, StudioMap.limited
+  scenarios studio_navigate, studio_trace, studio_layers, studio_guest
+  group "Карта / Навигация"
+}
+
+scenario studio_navigate "Найти объект проекта и рассмотреть его на карте" {
+  priority high
+  given "Участник открыл «Сам Atlas» без выбранного сценария. Ему доступны аналитика, код и тесты."
+  use map: StudioMap
+  step tree: map.browse
+  step scope: map.find
+  step details: map.inspect
+  step language: map.language
+  expect start "«Сам Atlas» открывается на уровне сервисов. Панель сведений свёрнута."
+  expect tree "В дереве видны группы и объекты открытого проекта."
+  expect scope "Поиск можно ограничить одним типом объекта и снова расширить до всего проекта. Из результата открывается выбранный объект."
+  expect inspector "Открытие и закрытие сведений сохраняет выбор. При ширине 931–1300 пикселей на карте с четырьмя и более объектами верхнего уровня каталог уступает место панели и возвращается после её закрытия."
+  expect language "При смене языка между русским и английским подписи меняются, а выбранный объект сохраняется."
+  group "Карта / Навигация"
+}
+
+scenario studio_trace "От всего пути коммита к вызовам шестого шага и обратно" {
+  priority high
+  given "В «Самом Atlas» на основной ветке сценарий save_tests связан с тестами qa_commit и qa_commit_audit. Отчёта о запуске нет."
+  use map: StudioMap
+  step route: map.trace
+  step save: map.choose
+  step zoom: map.zoom
+  step list: map.list
+  step source: map.source
+  step back: map.resume
+  step whole: map.whole
+  step switch: map.switch
+  step before: map.report
+  step report: map.report
+  expect route "При выборе qa_commit виден маршрут из семи шагов."
+  expect coverage "У qa_commit четыре из пяти ожиданий. В сценарии с двумя тестами покрыты все пять. Отсутствие отчёта указано отдельно."
+  expect zoom "На четырёх уровнях от обзора систем до отдельных вызовов сохраняются выбранный шаг и тест. Карточки сервисов не перекрывают друг друга."
+  expect calls "На шестом шаге после POST /api/commit выполняется git push. Видна связь с Repo.commit."
+  expect list "В списке различимы повторные обращения к API на шагах 5, 6 и 7."
+  expect source "Из списка открывается исходник обработчика Repo.commit выбранной версии."
+  expect back "Возврат из списка сохраняет шаг и тест. Можно снова увидеть весь путь."
+  expect split "При выборе qa_commit_audit сохраняется тот же маршрут. С этим тестом связано одно ожидание из пяти."
+  expect report "В demo-audit-before тест qa_commit прошёл и подтвердил четыре ожидания из пяти. В demo-audit-after у сценария пять ожиданий с тестами, а успешный запуск qa_commit_audit подтвердил одно из пяти."
+  group "Карта / Автотесты"
+}
+
+scenario studio_layers "Проверить другой исход при смене слоёв карты" {
+  priority high
+  given "В интернет-магазине сравнивают добавление товара в наличии и отказ при нулевом остатке."
+  use map: StudioMap
+  step select: map.select
+  step refuse: map.branch
+  step visibility: map.layers
+  expect available "При успешном добавлении видна запись INSERT в korzina. Оба ожидания связаны с тестом."
+  expect independent "Сценарий, код и тесты можно скрывать и возвращать независимо."
+  expect branch "После включения слоёв выбран прежний исход. Добавление при нулевом остатке ведёт к чтению goods без записи в korzina."
+  expect missing "Для этого исхода оба ожидания остаются без теста."
+  group "Карта / Видимость слоёв"
+}
+
+scenario studio_guest "Поиск и карта с гостевым доступом" {
+  priority critical
+  given "Гостю прислали ссылку на тест. У него есть доступ только к аналитике проекта."
+  use map: StudioMap
+  step open: map.guest
+  step search: map.limited
+  expect map "Карта доступна гостю без закрытых слоёв и переключателей этих слоёв."
+  expect search "Дерево, поиск и панель сведений не раскрывают недоступные тесты, файлы и обработчики."
+  group "Карта / Видимость слоёв"
+}

@@ -5,6 +5,7 @@ import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { overviewLink, summaryView } from './summary.js'
 import { mountCoverageTable } from './coverage-table.js'
 import { renderTestCatalog } from './test-catalog.js'
+import { quickScenarios } from './studio-route.js'
 import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
 import { mountGraph } from './graph.js'
 import { mountEditor } from './editor.js'
@@ -19,8 +20,8 @@ const main = $('main'),
   side = $('#sidebar'),
   modal = $('#modal')
 const narrow = matchMedia('(max-width: 930px)')
-const expanded = new Set(['modules'])
-const catalog = { view: 'groups', level: 'all' }
+const expanded = new Set()
+const catalog = { view: 'groups', level: 'all', scope: 'all' }
 let catalogDestination
 let mapSelection
 let model, source, release, toastTimer
@@ -32,6 +33,11 @@ const groups = {
   scenarios: [uiText('Сценарии'), 'route', 'scenario'],
   handlers: [uiText('Реализация'), 'square-code', 'implementation'],
   tests: [uiText('Автотесты'), 'flask-conical', 'test'],
+}
+const sections = {
+  ...groups,
+  transitions: [uiText('Переходы'), 'code-xml'],
+  components: [uiText('Компоненты'), 'layers-3'],
 }
 
 function header() {
@@ -57,16 +63,17 @@ function sidebar() {
   const { ready, total, gaps } = model
   side.innerHTML = `<div class="side-search"><label>${icon('search', 17)}
     <input id="query" type="search" autocomplete="off" placeholder="${uiText('Поиск по проекту')}" aria-label="${uiText('Поиск по проекту')}"><kbd>/</kbd></label></div>
-    <nav></nav>
+    <div class="studio-tree"><nav></nav>${quickAccess()}</div>
     <a class="coverage" href="${gaps.length ? '#/gaps' : '#/summary'}"><div><strong>${uiText('Проверки с тестами')}</strong><span>${ready}<em> / ${total}</em></span></div>
       <div class="meter" aria-hidden="true">${Array.from({ length: Math.min(total, 50) }, (_, i) => `<i class="${i < Math.round((ready / Math.max(1, total)) * Math.min(total, 50)) ? 'filled' : ''}"></i>`).join('')}</div>
       <span class="gap-count">${gaps.length ? gaps.length + ` ${uiText('без теста')}` : total ? uiText('Все проверки с тестами') : uiText('Проверки не заданы')}${icon('arrow-up-right', 14)}</span></a>`
   if (source.access.tests === 'none') $('.coverage').remove()
-  $('#query').oninput = navigation
-  if (hasArchitecture() && model.scenarios.length) {
-    expanded.clear()
-    expanded.add('scenarios')
+  $('#query').oninput = () => {
+    navigation()
+    side.querySelector('.studio-tree').scrollTop = 0
   }
+  if (!hasArchitecture()) expanded.add('modules')
+  else if (model.scenarios.length <= 3) expanded.add('scenarios')
   $('#query').onkeydown = (e) => {
     if (e.key === 'Enter') $('nav a')?.click()
     if (e.key === 'ArrowDown') {
@@ -75,6 +82,31 @@ function sidebar() {
     }
   }
   navigation()
+}
+
+function mappedScenario(scenario) {
+  return hasArchitecture() && scenario.steps.some((step) => step.edge.path)
+}
+
+function quickAccess() {
+  const scenarios = quickScenarios(model)
+  const tests = source.access.tests === 'none' ? [] : model.tests
+  const shortcuts = scenarios.map((scenario) => ['scenario', scenario, scenario])
+  const preferred = tests.length ? scenarios.flatMap((scenario) => scenario.tests) : []
+  for (const test of [...new Set([...preferred, ...tests])].slice(0, 2))
+    shortcuts.push(['test', test, model.data.scenarios[test.scenario]])
+  if (!shortcuts.length) return ''
+  const links = shortcuts.map(([kind, item, scenario]) => {
+    const mapped = mappedScenario(scenario)
+    const id = esc(item.id)
+    const route = mapped ? `architecture?${kind}=${id}&amp;zoom=3` : `${kind}/${id}`
+    const attrs = mapped ? `data-map-entry="${kind}" data-id="${id}"` : ''
+    const label = kind === 'test' ? id : esc(scenario.title)
+    return `<a href="#/${route}" class="studio-shortcut" data-quick="${kind}" data-ref="${id}" ${attrs} title="${label}">
+      ${icon(kind === 'test' ? 'flask-conical' : 'route', 16)}<span>${label}</span>
+      ${kind === 'scenario' ? `<small>${scenario.steps.length}</small>` : ''}</a>`
+  })
+  return `<section class="studio-quick"><h2>${uiText('Быстрый доступ')}</h2>${links.join('')}</section>`
 }
 
 function highlightRoute(selection) {
@@ -90,108 +122,144 @@ function highlightRoute(selection) {
   }
 }
 
+function catalogMatches(query, active, link) {
+  const has = (...parts) => !query || parts.join(' ').toLowerCase().includes(query)
+  const rank = (item) => {
+    const names = [item.id, item.title, item.handler].filter(Boolean).map((text) => text.toLowerCase())
+    if (names.includes(query)) return 0
+    if (names.some((name) => name.startsWith(query))) return 1
+    return names.some((name) => name.includes(query)) ? 2 : 3
+  }
+  const code = source.access.code !== 'none'
+  const { data } = model
+  const matches = []
+  for (const [key, [title, symbol, section]] of Object.entries(sections)) {
+    let entries, catalogView
+    if (key === 'tests') {
+      if (source.access.tests === 'none') continue
+      catalogView = renderTestCatalog(model.tests, {
+        ...catalog, query, link,
+        active: mapSelection?.test || (active.startsWith('test/') ? active.slice(5) : null),
+        mapped: (test) => mappedScenario(data.scenarios[test.scenario]),
+      })
+      if (!catalogView) continue
+      entries = model.tests
+    } else if (key === 'transitions') {
+      entries = model.modules.flatMap((mod) => mod.edges.flatMap((edge) => {
+        const ref = mod.id + '.' + edge.id
+        const binding = code && data.implements[ref]
+        if (!has(ref, edge.on, edge.when, data.triggers[edge.on].title,
+          binding?.handler, binding?.ticket, binding?.source, ...Object.values(binding?.calls || {}))) return []
+        return [{ id: ref, title: ref, handler: binding?.handler, group: [mod.title] }]
+      }))
+    } else if (key === 'components') {
+      entries = []
+      for (const node of Object.values(data.components || {})) {
+        const artifact = code && data.artifacts?.[node.id]
+        const parent = data.components[node.parent]
+        if (has(node.id, node.title, parent?.title, artifact?.technology, ...(artifact?.files || [])))
+          entries.push({ id: node.id, title: node.title, group: parent ? [parent.title] : [] })
+      }
+    } else {
+      if (key === 'handlers' && !code) continue
+      entries = model[key].filter((item) => has(
+        item.id, ...(item.group || []), item.title, item.text, item.given,
+        ...Object.values(item.expects || {}),
+      ))
+    }
+    // Search labels before matching text in prerequisites and expected results.
+    // Code and test hits keep their group, file and class context.
+    const flat = query && !catalogView && key !== 'handlers'
+    if (query && !catalogView)
+      entries.sort((a, b) => rank(a) - rank(b) || a.title.length - b.title.length)
+    if (entries.length) matches.push({
+      key, title, symbol, section, entries, catalogView, flat,
+      count: catalogView?.count ?? entries.length,
+    })
+  }
+  return matches
+}
+
+function searchScopes(matches) {
+  const total = matches.reduce((sum, row) => sum + row.count, 0)
+  const choices = [{ key: 'all', title: uiText('Все'), count: total }, ...matches]
+  const count = choices.find(({ key }) => key === catalog.scope)?.count ?? 0
+  if (!choices.some(({ key }) => key === catalog.scope))
+    choices.push({ key: catalog.scope, title: sections[catalog.scope][0], count: 0 })
+  return `<div class="studio-scopes" role="group" aria-label="${uiText('Область поиска')}">
+    ${choices.map(({ key, title, count }) => `<button type="button" data-search-scope="${key}"
+      aria-pressed="${catalog.scope === key}">${title} <b>${count}</b></button>`).join('')}
+    </div><div role="status" class="studio-count">${uiText('Найдено')} · <b data-search-total>${count}</b></div>`
+}
+
+function catalogTree({ key, section, entries, flat }, link, depth = 0) {
+  const folders = new Map()
+  let leaves = ''
+  for (const item of entries) {
+    const name = !flat && item.group?.[depth]
+    if (name) {
+      if (!folders.has(name)) folders.set(name, [])
+      folders.get(name).push(item)
+      continue
+    }
+    const id = esc(item.id)
+    if (key === 'transitions' || key === 'handlers') {
+      const code = key === 'transitions' ? icon('square-code', 15) : '<i class="case-dot"></i>'
+      leaves += link('module/' + id.replace('.', '/'), `${code}<span>${esc(item.title)}</span>`, key)
+      continue
+    }
+    const label = esc(item.title) + (flat ? `<small class="studio-id">${id}</small>` : '')
+    if (key === 'components') {
+      leaves += link('architecture?node=' + id + '&amp;zoom=3',
+        `${icon('layers-3', 15)}<span>${label}</span>`, key)
+      continue
+    }
+    const missing = key === 'scenarios' && source.access.tests !== 'none'
+      ? item.checks.filter((c) => !c.bound.length).length : 0
+    const badge = missing ? `<small class="nav-risk">${missing} ${uiText('без теста')}</small>` : ''
+    const body = key === 'modules'
+      ? `${tile(item.id, 16)}<span>${label}</span>`
+      : `<i class="case-dot"></i><span>${label}${badge}</span>`
+    if (key === 'scenarios' && mappedScenario(item))
+      leaves += link('architecture?scenario=' + id + '&amp;zoom=3', body, key,
+        `data-map-entry="scenario" data-id="${id}"`)
+    else leaves += link(section + '/' + id, body, key)
+  }
+  return [...folders].map(([name, children]) =>
+    `<details class="nav-folder" open><summary>${esc(name)}</summary>${catalogTree({
+      key, section, entries: children,
+    }, link, depth + 1)}</details>`).join('') + leaves
+}
+
 function navigation() {
   const q = $('#query').value.toLowerCase().trim()
-  const has = (...parts) => parts.join(' ').toLowerCase().includes(q)
+  if (!q) catalog.scope = 'all'
   const active = hash() === '#/architecture' ? '' : hash().slice(2).split('/').slice(0, 2).join('/')
   const link = (to, body, cls = '', attrs = '') =>
     `<a href="#/${to}" class="nav-link ${cls}" ${attrs} ${(active === 'list' ? (hasArchitecture() ? 'modules' : '') : active) === to ? 'aria-current="page"' : ''}>${body}</a>`
-  let html = q ? '' : link('', icon('workflow', 19) + uiText('Карта продукта'), 'home')
+  const matches = catalogMatches(q, active, link)
+  let html = q ? searchScopes(matches) : link('', icon('workflow', 18) + uiText('Карта продукта'), 'home')
   if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + uiText('Связи модулей'))
   if (!q && source.user) html += link('compare', icon('split', 18) + uiText('Сравнить версии'))
   if (!q && source.user && (source.access.code !== 'none' || source.access.tests !== 'none'))
     html += link('reconcile', icon('scan-line', 18) + uiText('Сверка с репозиторием'))
-  for (const [key, [title, symbol, section]] of Object.entries(groups)) {
-    if (key === 'tests' && source.access.tests === 'none') continue
-    const catalogView = key === 'tests' && renderTestCatalog(model.tests, {
-      ...catalog, query: q, link,
-      active: mapSelection?.test || (active.startsWith('test/') ? active.slice(5) : null),
-      mapped: (test) => hasArchitecture() && model.data.scenarios[test.scenario].steps.some((s) => s.edge.path),
-    })
-    if (key === 'tests' && !catalogView) continue
-    const entries = catalogView ? model.tests : model[key].filter(
-      (m) =>
-        !q ||
-        has(
-          m.id,
-          ...(m.group || []),
-          m.title || '',
-          m.text || '',
-          m.given || '',
-          ...Object.values(m.expects || {}),
-        ),
-    )
-    if (!entries.length) continue
+  const visible = matches.filter(({ key }) => catalog.scope === 'all' || key === catalog.scope)
+  if (!q && visible.length) html += `<h2>${uiText('Каталог')}</h2>`
+  if (q && !visible.length) html += `<p class="empty">${uiText('Ничего не найдено')}</p>`
+  for (const row of visible) {
+    const { key, title, symbol, entries, catalogView } = row
     const open = q || expanded.has(key)
     const total = q && catalogView
       ? `${catalogView.count} ${uiText('из')} ${entries.length}`
       : entries.length
     html += `<button class="group" data-group="${key}" aria-expanded="${!!open}" ${q ? 'disabled' : ''}>
-      ${icon(symbol, 18)}${title}<span>${total}</span>${!q ? icon('chevron-right', 15) : ''}
-    </button><div class="subnav${catalogView ? ' tc-subnav' : ''}" ${open ? '' : 'hidden'}>`
-    if (catalogView) {
-      html += catalogView.html + '</div>'
-      continue
-    }
-    function branches(items, depth = 0) {
-      const folders = new Map()
-      let leaves = ''
-      for (const entry of items) {
-        const name = entry.group?.[depth]
-        if (name) {
-          if (!folders.has(name)) folders.set(name, [])
-          folders.get(name).push(entry)
-          continue
-        }
-        const missing =
-          key === 'scenarios' && hasArchitecture() && source.access.tests !== 'none'
-            ? entry.checks.filter((c) => !c.bound.length).length
-            : 0
-        const body =
-          key === 'modules'
-            ? `${tile(entry.id, 16)}<span>${esc(entry.title)}</span>`
-            : `<i class="case-dot"></i><span>${esc(entry.title)}${missing ? '<small class="nav-risk">' + missing + ` ${uiText('без теста')}</small>` : ''}</span>`
-        let dest = key === 'handlers' ? 'module/' + entry.id.replace('.', '/') : section + '/' + entry.id
-        if (hasArchitecture() && key === 'scenarios' && entry.steps.some((s) => s.edge.path)) {
-          dest = 'architecture?' + section + '=' + entry.id + '&amp;zoom=3'
-          leaves += link(dest, body, key, `data-map-entry="${section}" data-id="${esc(entry.id)}"`)
-          continue
-        }
-        leaves += link(dest, body, key)
-      }
-      return (
-        [...folders]
-          .map(
-            ([name, children]) =>
-              `<details class="nav-folder" open><summary>${esc(name)}</summary>${branches(children, depth + 1)}</details>`,
-          )
-          .join('') + leaves
-      )
-    }
-    html += branches(entries)
-    html += '</div>'
+      ${icon(symbol, 16)}${title}<span>${total}</span>${!q ? icon('chevron-right', 14) : ''}
+    </button><div class="subnav${catalogView ? ' tc-subnav' : ''}" ${open ? '' : 'hidden'}>
+      ${catalogView ? catalogView.html : catalogTree(row, link)}</div>`
   }
-  if (q) {
-    const hits = model.modules.flatMap((mod) =>
-      mod.edges.flatMap((t) => {
-        const ref = mod.id + '.' + t.id,
-          imp = model.data.implements[ref]
-        return has(
-          ref,
-          t.on,
-          t.when || '',
-          imp?.handler || '',
-          imp?.ticket || '',
-          model.data.triggers[t.on].title,
-        )
-          ? [link('module/' + mod.id + '/' + t.id, `${icon('square-code', 16)}<span>${ref}</span>`)]
-          : []
-      }),
-    )
-    if (hits.length)
-      html += `<div class="group">${uiText('Переходы')}<span>${hits.length}</span></div>${hits.join('')}`
-  }
-  $('nav').innerHTML = html || `<p class="empty">${uiText('Ничего не найдено')}</p>`
+  const quick = side.querySelector('.studio-quick')
+  if (quick) quick.hidden = !!q
+  side.querySelector('nav').innerHTML = html
   highlightRoute(mapSelection)
   $('.coverage')?.classList.toggle('current', hash() === '#/gaps')
 }
@@ -255,7 +323,20 @@ function render() {
     })
   } else if (type === 'architecture' || (type === '' && hasArchitecture())) {
     title = uiText('Карта продукта')
-    release = mountArchitecture(main, model, side, highlightRoute)
+    // On a laptop, give a wide architecture the space reclaimed from the
+    // catalogue. A manual toggle or the search shortcut takes precedence.
+    let folded = false
+    release = mountArchitecture(main, model, side, highlightRoute, (inspecting) => {
+      const compact = matchMedia('(min-width: 931px) and (max-width: 1300px)').matches
+      const collapsed = document.body.classList.contains('collapsed')
+      if (inspecting && compact && !collapsed) {
+        actions.collapse()
+        folded = true
+      } else if (!inspecting && folded) {
+        if (collapsed) actions.collapse()
+        folded = false
+      }
+    })
   } else if (type === '' || type === 'list' || type === 'modules') {
     const map = type !== 'list'
     const stats = [
@@ -426,6 +507,12 @@ function events() {
     const el = e.target.closest('button,a')
     if (!el) return
     const { action, group, wire, via } = el.dataset
+    if (el.dataset.searchScope) {
+      catalog.scope = el.dataset.searchScope
+      navigation()
+      side.querySelector('[data-search-scope][aria-pressed=true]').focus({ preventScroll: true })
+      return
+    }
     if (el.dataset.tcView || el.dataset.tcLevel) {
       const { tcView, tcLevel } = el.dataset
       if (tcView) catalog.view = tcView

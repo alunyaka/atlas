@@ -1,0 +1,225 @@
+/* The project tree scrolls independently of search, coverage and the map. */
+#sidebar {
+  border-right-color: var(--line);
+  background: var(--studio-rail);
+  color: var(--secondary);
+}
+#sidebar .side-search {
+  padding: 8px 16px 12px;
+}
+#sidebar .side-search label {
+  border: 1px solid transparent;
+  background: #ebeae6;
+  border-radius: 7px;
+  padding-inline: 9px;
+  height: 35px;
+  gap: 7px;
+  color: var(--muted);
+}
+#sidebar .side-search label:focus-within {
+  background: var(--paper);
+  border-color: #d5a095;
+  box-shadow: 0 0 0 2px #cc483614;
+}
+#sidebar .side-search input::placeholder {
+  color: var(--muted);
+}
+#sidebar .studio-tree {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ccc9c0 transparent;
+  padding: 2px 11px 12px;
+}
+#sidebar nav {
+  overflow: visible;
+  padding: 0;
+}
+#sidebar h2, #sidebar .studio-count {
+  font-size: 12px;
+  font-weight: 575;
+  color: var(--muted);
+  letter-spacing: -.01em;
+  margin: 18px 9px 6px;
+}
+#sidebar :is(.nav-link, .group, .studio-shortcut) {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  color: #494a47;
+  margin: 0;
+  padding: 7px 9px;
+  min-height: 35px;
+  font-size: 13.5px;
+  line-height: 1.38;
+  font-weight: 500;
+  border-radius: 6px;
+}
+#sidebar :is(.nav-link, .group, .studio-shortcut) > svg {
+  color: var(--muted);
+}
+#sidebar :is(.group > span, .studio-shortcut small) {
+  margin-left: auto;
+  background: transparent;
+  line-height: 1.35;
+  min-width: min-content;
+  color: var(--muted);
+  font-weight: 510;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+#sidebar .group > svg:last-child {
+  margin-left: -5px;
+  width: 12px;
+}
+#sidebar :is(a, .group:enabled, summary):hover {
+  background: #ecebe7;
+  color: var(--ink);
+}
+#sidebar a[aria-current] {
+  background: #f5e3de;
+  color: #af3928;
+  font-weight: 605;
+}
+#sidebar a[aria-current] > svg {
+  color: currentColor;
+}
+#sidebar .studio-shortcut span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+#sidebar .studio-id {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+#sidebar [data-quick=test] span {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+#sidebar .subnav {
+  padding-left: 8px;
+  margin-bottom: 6px;
+}
+#sidebar .subnav::before {
+  display: none;
+}
+#sidebar .subnav .nav-link {
+  min-height: 30px;
+  padding: 6px;
+  font-size: 13px;
+  gap: 6px;
+}
+#sidebar .nav-folder {
+  border-left-color: #e0ddd6;
+  margin-left: 7px;
+  padding-left: 3px;
+}
+#sidebar .nav-folder summary {
+  display: list-item;
+  padding: 6px;
+  font-size: 12.5px;
+  font-weight: 570;
+  border-radius: 5px;
+}
+#sidebar .case-dot {
+  width: 5px;
+  height: 5px;
+  align-self: flex-start;
+  background: #aaa9a1;
+}
+#sidebar [aria-current] .case-dot {
+  background: var(--red);
+}
+#sidebar .nav-risk {
+  color: var(--gold);
+}
+#sidebar .studio-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 4px;
+}
+#sidebar .studio-scopes button {
+  padding: 4px 7px;
+  min-height: 24px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 510;
+  line-height: 1.3;
+  background: #ebeae6;
+}
+#sidebar .studio-scopes b {
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+}
+#sidebar .studio-scopes button:hover {
+  background: #e2e0d9;
+}
+#sidebar .studio-scopes [aria-pressed=true],
+#sidebar .tc-levels [aria-pressed=true] {
+  background: #f5e3de;
+  color: #af3928;
+}
+#sidebar .studio-count {
+  margin-top: 12px;
+}
+#sidebar .empty {
+  padding: 12px 9px;
+}
+#sidebar .tc-subnav {
+  padding-left: 0;
+}
+#sidebar .tc-modes {
+  background: #ebeae6;
+}
+#sidebar .tc-levels [aria-pressed=true] b {
+  background: transparent;
+  color: inherit;
+}
+#sidebar .coverage {
+  margin: 0 13px;
+  padding: 11px 6px 13px;
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+}
+#sidebar .meter {
+  margin: 7px 0;
+  gap: 1px;
+}
+#sidebar .meter i {
+  background: #e1e0da;
+  height: 5px;
+}
+#sidebar .meter .filled {
+  background: var(--green);
+}
+#sidebar .gap-count {
+  color: var(--secondary);
+  justify-content: space-between;
+}
+#sidebar .coverage[href="#/gaps"] .gap-count {
+  color: var(--gold);
+}
+@media (max-height: 820px) {
+  #sidebar h2 {
+    margin-top: 10px;
+  }
+  #sidebar :is(.nav-link, .group, .studio-shortcut) {
+    min-height: 31px;
+    padding-block: 5px;
+  }
+}
+@media (max-width: 930px) {
+  #sidebar .studio-scopes button {
+    font-size: 13px;
+    min-height: 32px;
+  }
+}

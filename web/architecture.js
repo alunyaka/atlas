@@ -4,7 +4,8 @@ import { uiText } from './i18n.js'
 import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { annotationButton } from './annotations.js'
 import { architectureIndex, projectArchitecture } from './architecture-model.js'
-import { esc, icon } from './model.js'
+import { mountStudioRoute, studioListActive } from './studio-route.js'
+import { esc, icon, count, casesLabel, stepsLabel } from './model.js'
 import { visible } from './trace.js'
 import { overviewLink } from './summary.js'
 import { revealCoverageCheck } from './coverage-table.js'
@@ -16,10 +17,67 @@ import { projectionIndex } from './projections.js'
 import { mountLocalMap } from './local-map.js'
 import { canView, pinnedSelection, projectionCameras, projectionCanvas, viewbar } from './projection-shell.js'
 
-const levels = [uiText('Обзор'), uiText('Сервисы'), uiText('Таблицы'), uiText('Вызовы')]
+const levels = [uiText('Обзор'), uiText('Сервисы'), uiText('Структура'), uiText('Вызовы')]
 const symbols = { service: 'box', database: 'database', table: 'rows-3' }
 const clamp = (z) => Math.min(3, Math.max(0, z))
 const basename = (path) => path.split('/').pop()
+
+function runCaption(model, scenario, test) {
+  const { report, revision } = model.source || {}
+  if (!report) return uiText('Нет отчёта')
+  if (!revision || !report.revision) return uiText('Версия запуска не подтверждена')
+  if (report.revision !== revision) return uiText('Запуск для другой версии')
+  if (test) {
+    const run = report.results.find(r => r.test === test.id)
+    if (!run) return uiText('Нет результата')
+    const statuses = {
+      passed: uiText('Тест пройден'), failed: uiText('Не пройден'),
+      skipped: uiText('Пропущен'), incomplete: uiText('Не завершён'),
+    }
+    const status = statuses[run.status] || uiText('Нет результата')
+    // A passing test alone is not evidence for any particular expectation.
+    if (!run.checks?.length && !Object.keys(run.outcomes || {}).length) return status
+    const confirmed = scenario.checks.filter(({ id }) => Object.hasOwn(run.outcomes || {}, id)
+      ? run.outcomes[id] === 'passed' : run.checks?.includes(id))
+    return `${status} · <span class="studio-result">${uiText('Подтверждено')} · ${confirmed.length} ${uiText('из')} ${scenario.checks.length}</span>`
+  }
+  const ids = new Set(scenario.tests.map(t => t.id))
+  const results = report.results.filter(r => ids.has(r.test))
+  if (!results.length) return uiText('Нет результата')
+  const failed = results.filter(r => r.status === 'failed').length
+  if (failed) return `<span class="studio-gap">${uiText('Ошибки запуска')} · ${failed}</span>`
+  const passed = results.filter(r => r.status === 'passed').length
+  return `${uiText('Пройдено тестов')} · ${passed} ${uiText('из')} ${ids.size}`
+}
+
+function studioHeading(model, state) {
+  const { scenario, show, test } = state
+  const project = model.data.product.title
+  const parts = []
+  const selected = scenario && (show.scenarios || test)
+  const requirements = selected
+    ? model.requirements.filter((r) => r.scenarios.includes(scenario.id))
+    : model.requirements
+  const total = count(requirements.length, [uiText('требование'), uiText('требования'), uiText('требований')])
+  if (selected) {
+    if (show.scenarios) parts.push(stepsLabel(scenario.steps.length), total)
+    if (show.tests) {
+      const covered = scenario.checks.filter(c => c.bound.length).length
+      const n = scenario.checks.length
+      if (n) {
+        parts.push(`<span class="${covered === n ? 'studio-hit' : 'studio-gap'}">${uiText('С тестами')} · ${covered} ${uiText('из')} ${n}</span>`)
+        if (test) parts.push(`<span class="studio-hit">${uiText('Этот тест')} · ${scenario.checks.filter(c => c.bound.includes(test)).length} ${uiText('из')} ${n}</span>`)
+      } else parts.push(uiText('Проверок не задано'))
+      parts.push(runCaption(model, scenario, test))
+    }
+  } else {
+    parts.push(total, count(model.modules.length, [uiText('модуль'), uiText('модуля'), uiText('модулей')]))
+    if (show.scenarios) parts.push(casesLabel(model.scenarios.length))
+    if (show.tests) parts.push(count(model.tests.length, [uiText('автотест'), uiText('автотеста'), uiText('автотестов')]))
+  }
+  const title = esc(selected ? (show.scenarios ? scenario.title : test.id) : project)
+  return `<h1 title="${title}">${title}</h1><div class="studio-meta">${parts.join(' · ')}</div>`
+}
 
 function mapHeader(model, state) {
   const switches = Object.entries(layers)
@@ -29,10 +87,12 @@ function mapHeader(model, state) {
       ${state.show[key] ? 'checked' : ''}>${icon(symbol, 15)}${title}</label>${key === 'code' ? codeFilterButton(model) : ''}`
     })
     .join('')
-  return `<div class="am-heading"><h1>${uiText('Карта продукта')}</h1>${overviewLink(model)}
+  return `<div class="am-heading"><div class="studio-heading" aria-live="polite"></div>
+    <span class="studio-label">${uiText('Карта продукта')}</span>
+    <div class="studio-tools">${overviewLink(model)}
     <div role="group" aria-label="${uiText('Слои карты')}" class="am-layers">${switches}</div>
     <button class="icon-btn" type="button" data-panel aria-expanded="true" aria-controls="inspector"
-      aria-label="${uiText('Панель сведений')}" title="${uiText('Панель сведений')}">${icon('panel-left')}</button></div>`
+      aria-label="${uiText('Панель сведений')}" title="${uiText('Панель сведений')}">${icon('panel-left')}</button></div></div>`
 }
 
 function scale() {
@@ -42,19 +102,20 @@ function scale() {
     ${levels.map((name, i) => `<button type="button" data-level="${i}">${name}</button>`).join('')}</div>
     <button type="button" data-zoom="1" aria-label="${uiText('Приблизить')}" title="${uiText('Приблизить (+)')}">${icon('plus')}</button>
     <button type="button" data-fit aria-label="${uiText('Вписать карту')}" title="${uiText('Вписать карту (F)')}">${icon('scan')}</button>
+    <button type="button" data-sr-toggle></button>
   </div>`
 }
-function nodeContent(node, { active, route }) {
+function nodeContent(node, { active, route, step, show }) {
   const onPath = route && [...node.refs].some((ref) => route.refs.has(ref))
   if (route && !onPath) return ''
-  const paths = route ? [...(route.files.get(node.id) || [])] : [...node.files]
-  const remaining = node.files.size - paths.length
-  const more = remaining > 0
+  const files = [...node.files]
+  const paths = route ? [...(route.files.get(node.id) || [])] : files
+  const more = (route ? paths.length < files.length : files.length > 3)
     ? `<button type="button" class="am-file am-more" data-files="${esc(node.id)}"
         aria-label="${uiText('Технологии и файлы')} · ${esc(node.title)}">${icon('file-code-2', 14)}${uiText('Все файлы')} · ${node.files.size}</button>`
     : ''
-  const file = (path) =>
-    `<span class="am-file" data-code-path="${esc(path)}" title="${esc(path)}">${icon('file-code-2', 14)}${esc(basename(path))}</span>`
+  const file = (path, i) =>
+    `<span class="am-file${!route && i >= 3 ? ' am-extra' : ''}" data-code-path="${esc(path)}" title="${esc(path)}">${icon('file-code-2', 14)}${esc(basename(path))}</span>`
   function rows(entries, kind) {
     const groups = new Map()
     for (const [ref, name] of entries) {
@@ -62,10 +123,14 @@ function nodeContent(node, { active, route }) {
       if (!groups.has(name)) groups.set(name, [])
       groups.get(name).push(ref)
     }
-    return [...groups]
+    // A component can have hundreds of handlers. Keep the current scenario
+    // in the drawing and leave the full catalogue in its local view.
+    const visible = route || groups.size <= 4 ? [...groups]
+      : [...groups].filter(([, refs]) => refs.some(ref => active.has(ref))).slice(0, 4)
+    return visible
       .map(
         ([name, refs]) =>
-          `<span class="am-${kind} ${refs.some((ref) => active.has(ref)) ? 'used' : ''}" data-refs="${esc(refs.join(' '))}">${esc(name)}</span>`,
+          `<span class="am-${kind}${show.scenarios && step && refs.includes(step.ref) ? ' studio-current' : ''} ${refs.some((ref) => active.has(ref)) ? 'used' : ''}" data-refs="${esc(refs.join(' '))}">${esc(name)}</span>`,
       )
       .join('')
   }
@@ -76,7 +141,7 @@ function nodeContent(node, { active, route }) {
 }
 
 function nodeView(node, state) {
-  const { active, test, show } = state
+  const { active, show } = state
   const attrs = `type="button" data-node="${esc(node.id)}"`
   const used = [...node.refs].some((ref) => active.has(ref))
   const tested =
@@ -89,18 +154,18 @@ function nodeView(node, state) {
   const withNote = (body) => (note ? `<div class="am-noted">${body}${note}</div>` : body)
   if (node.kind === 'actor')
     return withNote(
-      `<button ${attrs} class="am-actor"><i>${icon('person', 26)}</i>${esc(node.title)}</button>`,
+      `<button ${attrs} class="am-actor${used ? ' traced' : ''}"><i>${icon('person', 26)}</i>${esc(node.title)}</button>`,
     )
   const hasTables = node.kind === 'database'
   const children = state.collapsed ? '' : node.children.map((child) => nodeView(child, state)).join('')
-  const traced = test && used ? ' traced' : ''
+  const traced = used ? ' traced' : ''
   if (node.kind === 'table')
     return withNote(`<button ${attrs} class="am-table${used ? ' used' : ''}${traced}">${title}</button>`)
   const badges = `<span class="am-badges">${technology}${tested}</span>`
   const contents = nodeContent(node, state)
   if (node.kind === 'system') {
     return `<div class="am-system${traced}">
-      <button ${attrs} class="am-system-title">${title}</button>${note}
+      <button ${attrs} class="am-system-title">${title}${node.children.length ? `<small>${node.children.length}</small>` : ''}</button>${note}
       <div class="am-expand"><div><div class="am-children">${technology}${contents}${children}</div></div></div></div>`
   }
   return `<div class="am-component${traced}">
@@ -115,7 +180,9 @@ function parseState(model, index, links) {
   const allowed = new Set(Object.keys(layers).filter((k) => k === 'scenarios' || visible(model, k)))
   const show = Object.fromEntries([...allowed].map((k) => [k, !p.getAll('hide').includes(k)]))
   const chosenTest = allowed.has('tests') && model.tests.find((t) => t.id === p.get('test'))
-  const scenario =
+  const landing = index.nodes.size && model.scenarios.length > 3 &&
+    (!p.get('view') || p.get('view') === 'architecture') && !chosenTest && !p.has('scenario') && !p.has('step')
+  const scenario = landing ? null :
     model.scenarios.find((s) => s.id === (chosenTest?.scenario || p.get('scenario'))) || model.scenarios[0]
   const step = scenario?.steps.find((s) => s.id === p.get('step'))
   const overview = index.nodes.size ? 'architecture' : 'functions'
@@ -128,7 +195,9 @@ function parseState(model, index, links) {
     ? { id: node.id, depth: depthFor(node, Number(p.get('depth'))), camera: {} } : null
   const check = view === 'tests' && show.tests && p.get('scenario') === scenario?.id
     ? scenario.checks.find(c => c.id === p.get('check')) : null
-  return { allowed, show, metric, scenario, chosenTest, step, view, rule, local, check, zoom: clamp(Number(p.get('zoom')) || 0) }
+  const zoom = p.has('zoom') ? clamp(Number(p.get('zoom')) || 0) : landing && index.nodes.size <= 70 ? 1 : 0
+  return { allowed, show, metric, scenario, chosenTest, step, view, rule, local, check, zoom,
+    list: p.get('list') === '1', panel: p.has('panel') ? p.get('panel') === '1' : !landing }
 }
 
 function depthFor(node, value) {
@@ -138,6 +207,8 @@ function depthFor(node, value) {
 function saveState(state) {
   const p = new URLSearchParams({ view: state.view, zoom: state.zoom.toFixed(2) })
   for (const key of state.allowed) if (!state.show[key]) p.append('hide', key)
+  if (state.list) p.set('list', '1')
+  if (state.panel !== Boolean(state.scenario)) p.set('panel', state.panel ? '1' : '0')
   if (state.chosenTest) p.set('test', state.chosenTest.id)
   else if (state.scenario) p.set('scenario', state.scenario.id)
   if (state.step) p.set('step', state.step.id)
@@ -158,7 +229,7 @@ function saveState(state) {
   history.replaceState(null, '', '#/architecture?' + p)
 }
 
-export function mountArchitecture(main, model, sidebar, highlightRoute) {
+export function mountArchitecture(main, model, sidebar, highlightRoute, fitPanels) {
   const index = architectureIndex(model)
   const links = projectionIndex(model, index)
   const state = parseState(model, index, links)
@@ -166,7 +237,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   main.innerHTML = `<section class="am-page">${mapHeader(model, state)}${reviewBar(viewbar(state, index.nodes.size))}
     <div class="am-panel"><div class="am-map"><div class="am-field" aria-label="${uiText('Архитектура продукта')}" role="group">
       <div class="am-board"><div class="am-roots"></div><svg aria-hidden="true"></svg><div class="am-wires"></div></div>
-    </div>${scale()}<div class="am-local" hidden></div>${projectionCanvas()}</div>
+    </div><section class="sr-list" hidden></section>${scale()}<section class="sr-route" hidden></section><div class="am-local" hidden></div>${projectionCanvas()}</div>
     <aside id="inspector" class="am-inspector" aria-label="${uiText('Сведения о выбранном объекте')}">
       <div class="am-pinned"></div>
       <section class="pb-screen" hidden><div class="pb-controls"></div><div class="pb-body"></div></section>
@@ -179,6 +250,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   const info = find('.am-info'),
     inspector = find('.am-inspector'),
     field = find('.am-field')
+  panel(state.panel)
   const local = find('.am-local')
   const projections = projectionCameras(page, model, index, links, state)
   const review = mountReview(page, {model, index, state, panel, enableLayer, sizeMap, save:saveState})
@@ -201,7 +273,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
         field.clientWidth / board.offsetWidth,
         field.clientHeight / board.offsetHeight,
       )
-      const minScale = (state.test ? 0.72 : 0.82) * Math.min(1, state.zoom)
+      const minScale = (state.test ? 0.65 : 0.82) * Math.min(1, state.zoom)
       // CSS zoom can wrap service names onto another line. Re-measure the
       // actual columns before positioning the wires and the bottom toolbar.
       let scale = Math.max(minScale, ratio)
@@ -247,6 +319,8 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     sizeMap()
   }
   function panel(open) {
+    if (index.roots.length >= 4) fitPanels?.(open)
+    state.panel = open
     inspector.hidden = !open
     find('[data-panel]').setAttribute('aria-expanded', open)
   }
@@ -263,13 +337,17 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     disposeLocal = null
     local.replaceChildren()
     const architecture = state.view === 'architecture'
-    field.hidden = find('.am-zoom').hidden = !architecture || !!state.local
+    const tools = find('.am-zoom')
+    tools.hidden = !architecture || !!state.local
+    field.hidden = tools.hidden || studioListActive(state)
     local.hidden = !architecture || !state.local
     page.dataset.projection = state.view
     for (const tab of page.querySelectorAll('[data-view]'))
       tab.setAttribute('aria-pressed', tab.dataset.view === state.view)
     const { step, scenario, show } = state
     state.test = show.tests ? state.chosenTest : null
+    find('.studio-heading').innerHTML = studioHeading(model, state)
+    route.render()
     highlightRoute({ scenario: show.scenarios ? scenario?.id : null, test: state.test?.id })
     const steps = state.test || show.scenarios ? (step && !state.test && !state.playback ? [step] : scenario?.steps || []) : []
     state.active = new Set(steps.map((s) => s.ref))
@@ -327,6 +405,10 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
         ?.focus({ preventScroll: true })
   }
   function zoom(to, animate = true, anchor) {
+    if (studioListActive(state)) {
+      state.list = false
+      render()
+    }
     if (field.hidden) return
     cancelAnimationFrame(frame)
     target = clamp(to)
@@ -469,7 +551,10 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     if (!state.allowed.has(layer)) return
     playback.close(false)
     enableLayer(layer)
-    if (layer === 'scenarios') selectScenario(id)
+    if (layer === 'scenarios') {
+      selectScenario(id)
+      state.chosenTest = null
+    }
     else selectTest(id, false)
     panel(true)
     refresh(true)
@@ -498,11 +583,41 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   const playback = mountPlayback(page, {
     model, index, state, panel, render, review, save: saveState, reveal: revealStep,
     redraw(stepChanged) {
+      route.render()
       if (!local.hidden && stepChanged) render()
       else if (state.view !== 'architecture') projections.render()
       else draw()
     },
     showMap: locate,
+  })
+  function showDetails(tests) {
+    review.close()
+    panel(true)
+    const section = tests && find('.am-details .am-tests')
+    if (section) section.scrollIntoView({block: 'center', inline: 'nearest'})
+    else if (state.step) revealStep()
+    else inspector.scrollTop = 0
+    if (!section && matchMedia('(max-width:760px)').matches) inspector.scrollIntoView({block: 'start'})
+    saveState(state)
+  }
+  const route = mountStudioRoute(page, {
+    model, index, state,
+    select(id) {
+      if (playback.selectStep(id)) return
+      selectStep(id)
+      refresh()
+    },
+    selectScenario(id) {
+      state.list = false
+      selectScenario(id)
+      refresh()
+    },
+    details: () => showDetails(false),
+    tests: () => showDetails(true),
+    toggle() {
+      state.list = !state.list
+      refresh()
+    },
   })
   sidebar.addEventListener('click', chooseFromTree)
   page.addEventListener('click', (event) => {
@@ -516,6 +631,8 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
         return
       }
       if (!canView(state.allowed, view) || view === state.view) return
+      if (view !== 'architecture' && !state.scenario && model.scenarios.length)
+        selectScenario(model.scenarios[0].id)
       state.view = view
       refresh()
       if (state.playback) locate(true)
@@ -539,7 +656,12 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     if ('zoom' in d) return increment(+d.zoom)
     if ('fit' in d) return fit()
     if ('level' in d) return zoom(Number(d.level))
-    if ('panel' in d) return review.close() || panel(inspector.hidden)
+    if ('panel' in d) {
+      if (review.close()) return
+      panel(inspector.hidden)
+      if (!inspector.hidden) revealStep()
+      return saveState(state)
+    }
     if ('close' in d) return clearInfo()
     if ('files' in d) return inspect(index.nodes.get(d.files))
     if ('node' in d) return inspect(index.nodes.get(d.node))
@@ -594,8 +716,10 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   const observer = new ResizeObserver(sizeMap)
   observer.observe(field)
   return () => {
+    fitPanels?.(false)
     sidebar.removeEventListener('click', chooseFromTree)
     cleanup()
+    route.cleanup()
     playback.cleanup()
     review.cleanup()
     projections.cleanup()

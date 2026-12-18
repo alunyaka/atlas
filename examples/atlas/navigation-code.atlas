@@ -231,12 +231,12 @@ implement ProjectSearch.index {
 }
 implement ProjectSearch.find {
   status done
-  handler "navigation"
+  handler "catalogMatches"
   source "web/app.js"
   at Workspace
-  call visit "Отобрать совпадения и раскрыть группы"
+  call visit "Отобрать совпадения среди разрешённых объектов проекта"
   group "Карта / Навигация"
-  annotation "Проверяются ID, части пути группы, название, текст правила, исходные условия и ожидания. Для переходов проверяются также событие, условие, обработчик и номер задачи."
+  annotation "Поиск учитывает ID, путь группы, название, текст правила, исходные условия и ожидания. Для переходов учитываются событие и условие. Если разрешён код, доступны также поиск по обработчику, задаче, файлу и вызовам."
 }
 implement ProjectSearch.select {
   status done

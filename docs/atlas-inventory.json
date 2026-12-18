@@ -154,9 +154,9 @@
     },
     {
       "id": "search",
-      "title": "Найти объект по имени, ID или тексту и раскрыть его группу в навигации",
-      "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/model.js::indexModel"],
-      "requirements": ["nav_search"]
+      "title": "Найти объект по имени, ID или тексту во всём проекте или выбранном разделе дерева",
+      "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/app.js::catalogMatches", "web/app.js::catalogTree", "web/app.js::searchScopes", "web/app.js::quickAccess", "web/studio-route.js::quickScenarios", "web/model.js::indexModel"],
+      "requirements": ["nav_search", "studio_map"]
     },
     {
       "id": "sharing",
@@ -166,9 +166,9 @@
     },
     {
       "id": "architecture",
-      "title": "Приближать карту, перемещать её, менять детализацию и независимо включать слои",
-      "sources": ["web/architecture.js::mountArchitecture", "web/architecture-model.js::projectArchitecture", "web/architecture-navigation.js::enableNavigation", "web/architecture-details.js::properties", "web/architecture-wires.js::drawConnections"],
-      "requirements": ["map_reading"]
+      "title": "Приближать карту, перемещать её, менять детализацию, независимо включать слои и открывать сведения",
+      "sources": ["web/app.js::render", "web/architecture.js::mountArchitecture", "web/architecture.js::studioHeading", "web/architecture-model.js::projectArchitecture", "web/architecture-navigation.js::enableNavigation", "web/architecture-details.js::properties", "web/architecture-wires.js::drawConnections"],
+      "requirements": ["map_reading", "studio_map"]
     },
     {
       "id": "local_zoom",
@@ -190,9 +190,9 @@
     },
     {
       "id": "test_route",
-      "title": "Пройти от требования к сценарию и увидеть маршрут выбранного теста с его проверками",
-      "sources": ["web/trace.js::requirementBody", "web/views.js::routeView", "web/architecture-details.js::details", "web/architecture.js::mountArchitecture"],
-      "requirements": ["test_route", "route_reading", "map_reading", "desk_review"]
+      "title": "Пройти от требования к сценарию, увидеть весь путь автотеста и разобрать шаги и вызовы на карте и в списке",
+      "sources": ["web/trace.js::requirementBody", "web/views.js::routeView", "web/architecture-details.js::details", "web/architecture.js::mountArchitecture", "web/architecture.js::runCaption", "web/studio-route.js::renderStudioRoute", "web/studio-route.js::renderStudioList", "web/studio-route.js::mountStudioRoute"],
+      "requirements": ["test_route", "route_reading", "map_reading", "desk_review", "studio_map"]
     },
     {
       "id": "code_filter",
