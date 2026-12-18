@@ -15,6 +15,60 @@ connection callProject "Запрос к серверу" { from Member to Api }
 connection readLocal "Чтение локального проекта" { from Member to LocalViewer }
 connection checkBuild "Проверка настроек сборки" { from Member to BuildConfig }
 
+connection portableBuild "Сборка переносного ZIP" { from Member to Publisher }
+connection portableCheck "Проверка состава архива" { from Member to Publisher }
+connection portableSource "Чтение коммита из рабочей копии Git" { from Publisher to Origin }
+
+input BuildPortable "Собрать комплект для передачи"
+input CheckPortable "Сверить архив с исходным коммитом"
+
+module PortableBundle "Переносной комплект Atlas" {
+  initial Source "Выбран коммит"
+  state Packed "Архив собран"
+  state Verified "Комплект проверен"
+  final Rejected "Комплект отклонён"
+  transition assemble Source -> Packed on BuildPortable when "В коммите есть инструкции и исходники" path portableBuild, portableSource
+  transition missing Source -> Rejected on BuildPortable when "В коммите нет обязательного файла" path portableBuild, portableSource
+  transition verify Packed -> Verified on CheckPortable when "Состав и содержимое проверены" path portableCheck, portableSource
+  transition corrupt Verified -> Rejected on CheckPortable when "Повторно проверяется изменённая копия" path portableCheck, portableSource
+}
+
+requirement portable_distribution "Получить Atlas и задание для агента в одном архиве" {
+  priority high
+  text "После обновления main команда получает проверенный ZIP из конкретного коммита. В корне архива находятся инструкции для чтения в браузере и в Markdown, задание для агента и каталог atlas с исходниками. Распакованный комплект позволяет начать работу без подключения к GitHub."
+  transitions PortableBundle.assemble, PortableBundle.missing, PortableBundle.verify, PortableBundle.corrupt
+  scenarios portable_bundle, portable_missing
+  group "Разработка / Поставка"
+  annotation "Сборка и проверка выполняются до публикации. Наличие файла в GitHub Actions и его скачивание проверяют отдельно по запуску Atlas portable для нужного коммита."
+}
+
+scenario portable_bundle "Собрать комплект, проверить содержимое и открыть пример" {
+  priority high
+  given "В рабочей копии есть незакоммиченные правки и локальные файлы. После распаковки пользователь запускает CLI из комплекта. Для проверки отказа подготовлены повреждённые копии ZIP."
+  use bundle: PortableBundle
+  use cli: AgentQuery
+  step build: bundle.assemble
+  step check: bundle.verify
+  step validate: cli.validate
+  step reject: bundle.corrupt
+  expect revision "В имени ZIP видны первые 12 знаков SHA коммита, в корневой инструкции указан полный SHA."
+  expect snapshot "В atlas/ находятся файлы выбранного коммита, включая скрытые. В архиве нет истории Git, локальных файлов и незакоммиченных правок."
+  expect guide "Относительные ссылки корневой инструкции ведут к распакованным файлам. Текст AGENT-TASK.txt совпадает с версией из коммита."
+  expect html "Страница START-HERE.html содержит задание для агента, навигацию и встроенные стили. Скрипты и внешние таблицы стилей отсутствуют."
+  expect offline "Распакованный AtlasKit проверяет модель quantity и ссылки на исходники через validate --check-links."
+  expect damaged "Проверка отклоняет архив, если пропало задание для агента, изменился файл исходников или подменена ссылка в HTML."
+  group "Разработка / Поставка"
+}
+
+scenario portable_missing "Остановить сборку без задания для агента" {
+  priority high
+  given "В локальной копии есть AGENT-TASK.txt, но в выбранном коммите его нет."
+  use bundle: PortableBundle
+  step reject: bundle.missing
+  expect required "Сборщик отказывает в создании неполного комплекта. Локальная копия файла не заменяет версию из коммита."
+  group "Разработка / Поставка"
+}
+
 input CheckPrivateSourcesInspect "Закрытая сеть и локальные настройки"
 
 module BuildFiles "Собрать Atlas с внутренними источниками" {

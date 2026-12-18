@@ -1,5 +1,22 @@
 atlas "1.0"
 
+test portable_bundle_test for portable_bundle {
+  runner "unittest"
+  level integration
+  target "tests/test_portable.py::PortableTests::test_bundle - 75:141"
+  covers revision, snapshot, guide, html, offline, damaged
+  group "Разработка / Интеграционные / PortableTests"
+  annotation "Проверка собирает архив в отдельном репозитории и запускает распакованный AtlasKit. Без Pandoc она пропускается. GitHub Actions проверяет публикацию и повторное скачивание отдельно."
+}
+
+test portable_missing_test for portable_missing {
+  runner "unittest"
+  level integration
+  target "tests/test_portable.py::PortableTests::test_missing - 143:149"
+  covers required
+  group "Разработка / Интеграционные / PortableTests"
+}
+
 test dev_inspect_1 for dev_inspect {
   runner "unittest"
   level integration

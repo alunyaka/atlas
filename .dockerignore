@@ -60,6 +60,7 @@ plugins/ad_saml/*
 !tests/test_placements.py
 !tests/test_playback.py
 !tests/test_plugins.py
+!tests/test_portable.py
 !tests/test_recheck.py
 !tests/test_reconcile.py
 !tests/test_repo.py

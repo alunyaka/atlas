@@ -1,5 +1,45 @@
 atlas "1.0"
 
+implement PortableBundle.assemble {
+  status done
+  handler "build"
+  source "tools/portable.py"
+  at Publisher
+  call portableBuild "Собрать ZIP с инструкциями и заданием для агента"
+  call portableSource "git archive по SHA коммита с префиксом atlas/"
+  group "Разработка / Поставка"
+}
+
+implement PortableBundle.missing {
+  status done
+  handler "build"
+  source "tools/portable.py"
+  at Publisher
+  call portableBuild "Остановить сборку до выдачи архива"
+  call portableSource "Проверить наличие обязательных файлов в снимке Git"
+  group "Разработка / Поставка"
+}
+
+implement PortableBundle.verify {
+  status done
+  handler "verify"
+  source "tools/portable.py"
+  at Publisher
+  call portableCheck "Проверить корневые инструкции и состав архива"
+  call portableSource "Сверить содержимое файлов с объектами Git из дерева коммита"
+  group "Разработка / Поставка"
+}
+
+implement PortableBundle.corrupt {
+  status done
+  handler "verify"
+  source "tools/portable.py"
+  at Publisher
+  call portableCheck "Отклонить комплект с пропущенным или изменённым файлом"
+  call portableSource "Сопоставить имена и хеши файлов с выбранной версией"
+  group "Разработка / Поставка"
+}
+
 implement BuildFiles.inspect {
   status done
   handler "inspect_build"
@@ -1004,6 +1044,7 @@ artifact LocalViewer {
 
 artifact Publisher {
   technology "Python"
+  file "tools/portable.py"
   file "tools/publish.py"
   file "tools/observations.py"
   file "tools/reconcile.py"

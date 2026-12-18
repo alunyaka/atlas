@@ -363,6 +363,12 @@
       "requirements": ["admin_health"]
     },
     {
+      "id": "portable_distribution",
+      "title": "Получить архив конкретной версии Atlas с инструкцией и заданием для агента",
+      "sources": ["tools/portable.py::build", "tools/portable.py::verify", "tools/agent.py::validate"],
+      "requirements": ["portable_distribution"]
+    },
+    {
       "id": "private_sources",
       "title": "Проверить настройки и собрать Atlas с внутренними источниками",
       "sources": ["tools/check_build.py::inspect_build", "compose.internal.yaml", "Dockerfile"],
