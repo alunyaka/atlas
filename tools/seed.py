@@ -42,7 +42,7 @@ SAMPLE_LINKS = {
         "tests/browser_review.py": "0dcf606a45ee66fde080a586b22555ba5f97e898",
         "tests/browser_settings.py": "b122a9caca03258d9bc0a9e0f6061cddcb40e120",
         "tests/browser_smoke.py": "e7c7143b07138869313268915fe854b63cdcb1c3",
-        "tests/browser_studio.py": None,
+        "tests/browser_studio.py": "71155c66f25071ad9ad775efaab0941c08561aaf",
         "tests/test_administration.py": "1429375b06995f62c1259afe5d4d4d10c2e4a911",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
@@ -88,7 +88,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "41a0b2656a63753e8e557ae9568844fdf945fee2"
+        origin = "0517e3edf01cd29c807127bc474e56d64c30654a"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
