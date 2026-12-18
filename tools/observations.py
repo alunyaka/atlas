@@ -8,6 +8,7 @@ import re
 from urllib.parse import urlsplit
 
 from .atlas import IDENTIFIER
+from .deviation import validate_deviation
 
 
 # One explicit integration. Do not copy span names, resource attributes, endpoint
@@ -24,7 +25,7 @@ OPERATIONS = {
 }
 NAMES = {pair: name for (_, name), pair in OPERATIONS.items()}
 REPORT_KEYS = {"revision", "created", "environment", "results", "ciUrl", "project", "layout"}
-RESULT_KEYS = {"test", "status", "steps", "checks", "outcomes"}
+RESULT_KEYS = {"test", "status", "steps", "checks", "outcomes", "deviation"}
 MAX_OPERATIONS = 256
 MAX_MS = 86_400_000
 
@@ -199,6 +200,8 @@ def enrich_run(doc, model, base):
         _check(set(item) <= RESULT_KEYS | {"trace"} and item["test"] == original["test"])
         row = dict(original)
         binding = model["tests"][row["test"]]
+        if "deviation" in item:
+            row["deviation"] = validate_deviation(item, model["scenarios"][binding["scenario"]], model["modules"])
         if "outcomes" in item:
             row["outcomes"] = _outcomes(item)
             _check(set(row["outcomes"]) <= set(binding["covers"]))
@@ -248,6 +251,8 @@ def _report_row(report, test):
             _check(len(set(ids)) == len(ids))
         if "outcomes" in row:
             _outcomes(row)
+        if "deviation" in row:
+            validate_deviation(row)
         rows[name] = row
     _check(test in rows)
     return rows[test]

@@ -20,7 +20,7 @@ from test_audit_api import (
 from test_observations import demo_report
 
 
-CASES = ("scan", "decisions", "observations", "restricted")
+CASES = ("scan", "decisions", "observations", "restricted", "deviation")
 VIEW = "[data-scan-view]"
 DETAIL = "[data-scan-detail]"
 
@@ -275,6 +275,83 @@ def verify_restricted(guest, reader, url, guest_shot, reader_shot):
     decision_snapshot(reader_shot, "reader", detail, "pending")
 
 
+def verify_deviation(page, url, revision, token, shot):
+    """Compare two transitions, explicit absence, a bare prefix and another version."""
+    from test_deviation import different_route
+
+    report = different_route(revision)
+    row, = report["results"]
+    target = url + "?" + urlencode(DESK) + "&revision=" + revision + "#/test/regular"
+    panel = page.locator("[data-observations]")
+    delta = panel.locator("[data-deviation]")
+    strip = page.locator(".path-strip")
+
+    def publish():
+        # Post as the CI client, without inheriting the interactive session.
+        client = page.context.browser.new_context()
+        try:
+            response = client.request.post(url + "api/run?" + urlencode(DESK), data=report,
+                                           headers={"Authorization": token})
+            assert response.ok and response.json() == {"revision": revision}, response.status
+        finally:
+            client.close()
+        if page.url == target:
+            page.reload()
+        else:
+            page.goto(target)
+
+    publish()
+    expect(delta).to_have_attribute("data-deviation", "transition")
+    expect(delta).to_contain_text("Совпали шаги 1–2")
+    expect(delta).to_contain_text("Первое расхождение · Шаг 3")
+    expect(delta).to_contain_text("job.assign")
+    expect(delta).to_contain_text("job.expedite")
+    expect(strip.locator("[data-route-result=matched]")).to_have_count(2)
+    expect(strip.locator("[data-route-result=different]")).to_have_count(1)
+    expect(strip.locator("[data-via=assigned]")).to_have_accessible_name(re.compile("Первое расхождение"))
+    expect(strip.locator("[data-via=assigned] .tile use")).to_have_attribute("href", re.compile("#circle-alert$"))
+    expect(strip.locator("[data-via=closed] .tile use")).to_have_attribute("href", re.compile("#workflow$"))
+    expect(strip.locator("[data-via=closed][data-route-result]")).to_have_count(0)
+    snapshot(shot, "deviation", panel)
+    delta.get_by_role("button", name="К шагу 3").click()
+    focus = page.locator("details[data-step=assigned][open] > summary")
+    expect(focus).to_be_focused()
+    expect(focus).to_be_in_viewport()
+    expect(focus.locator(".step-name use")).to_have_attribute("href", re.compile("#circle-alert$"))
+    note = focus.locator(".ob-step-diff")
+    expect(note).to_have_text("Расхождение job.assign → job.expedite")
+    expect(note).to_be_in_viewport(ratio=1)
+    shot("audit-deviation-step")
+
+    row["deviation"] = {"kind": "via", "step": "assigned", "observed": "received"}
+    publish()
+    expect(delta).to_have_attribute("data-deviation", "via")
+    expect(delta).to_contain_text("Событие из шага ranked")
+    expect(delta).to_contain_text("Событие из шага received")
+    snapshot(shot, "deviation-via", panel)
+    row.update(status="incomplete", steps=[], deviation={"kind": "missing", "step": "received"})
+    publish()
+    expect(delta).to_have_attribute("data-deviation", "missing")
+    expect(delta).to_contain_text("Расхождение с первого шага")
+    expect(delta).to_contain_text("Шаг не наблюдался")
+    expect(strip.locator("[data-route-result=matched]")).to_have_count(0)
+    snapshot(shot, "deviation-missing", panel)
+
+    row.update(steps=["received", "ranked"])
+    del row["deviation"]
+    publish()
+    expect(delta).to_have_attribute("data-deviation", "unknown")
+    expect(delta).to_contain_text("Записаны шаги 1–2")
+    expect(delta).to_contain_text("недостаточно")
+    expect(strip.locator("[data-route-result=different]")).to_have_count(0)
+    snapshot(shot, "deviation-partial", panel)
+    page.goto(url + "?project=helpdesk&branch=main#/test/regular")
+    expect(panel).to_have_attribute("data-obs-report", "unknown")
+    expect(panel).to_contain_text("Для этой версии нет данных о запуске")
+    expect(delta).to_have_count(0)
+    expect(strip.locator("[data-route-result]")).to_have_count(0)
+
+
 def run(browser, work, widths, output, cases):
     state = Store(work)
     scan = register_helpdesk(state)
@@ -292,7 +369,9 @@ def run(browser, work, widths, output, cases):
                     url + "api/" + endpoint + "?" + urlencode(target), data=payload,
                     headers={"Authorization": bearer(state, target["project"])},
                 )
-                assert response.ok and response.json() == {"revision": payload["revision"]}, response.status
+                assert response.ok and response.json() == {"revision": payload["revision"]}, (
+                    endpoint, response.status, response.text()[:300]
+                )
         finally:
             setup.close()
         desk = url + "?" + urlencode(DESK) + "#/reconcile"
@@ -317,6 +396,8 @@ def run(browser, work, widths, output, cases):
                         verify_decisions(page, desk, scan["revision"], shot)
                     elif case == "observations":
                         verify_observations(page, atlas, versions, shot)
+                    elif case == "deviation":
+                        verify_deviation(page, url, scan["revision"], bearer(state, "helpdesk"), shot)
                     elif case == "restricted":
                         with session(browser, width, output, "guest") as (guest, guest_shot), \
                                 session(browser, width, output, "viewer") as (reader, reader_shot):

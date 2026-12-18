@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии. В P2.07 отдельно учтены проигрывание сценария по модели и просмотр шагов и проверок из отчёта выбранной версии. В P2.08 добавлены сверка с описью из коммита и принятие решений по замечаниям. В P3.09 учтены просмотр индивидуальных результатов проверок и сопоставление маршрута с наблюдениями одного запуска. В D3 описаны прежние возможности. Для карты магазина проверяют четыре уровня детализации и восемь сочетаний слоёв на уровне вызовов. Для исходников проверяют открытие обработчика и теста, подсветку строк и отказ гостю. Для связей модулей прослеживают шаг и получателя события в маркетплейсе. Состав каталога проверок не меняет размер перечня целей.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии. В P2.07 отдельно учтены проигрывание сценария по модели и просмотр шагов и проверок из отчёта выбранной версии. В P2.08 добавлены сверка с описью из коммита и принятие решений по замечаниям. В P3.09 учтены просмотр индивидуальных результатов проверок и сопоставление маршрута с наблюдениями одного запуска. В D3 описаны прежние возможности. Для карты магазина проверяют четыре уровня детализации и восемь сочетаний слоёв на уровне вызовов. Для исходников проверяют открытие обработчика и теста, подсветку строк и отказ гостю. Для связей модулей прослеживают шаг и получателя события в маркетплейсе. Состав каталога проверок не меняет размер перечня целей. В R1 описаны десять операций администрирования и четыре задачи навигации. Пять новых целей охватывают расхождение маршрута, таблицу покрытия, фокус шага, пример с журналом и перепроверку после изменений.",
   "features": [
     {
       "id": "session",
@@ -18,25 +18,25 @@
       "id": "accounts",
       "title": "Создать учётную запись или сменить пароль и адрес автора (tools.admin user)",
       "sources": ["tools/admin.py::Store.account", "tools/admin.py::main"],
-      "gap": "Требование входа по паролю не определяет правила создания пользователя, смены пароля и завершения прежних сеансов."
+      "requirements": ["admin_accounts"]
     },
     {
       "id": "permissions",
       "title": "Управлять администраторами и правами по слоям (tools.admin administrator, tools.admin grant)",
       "sources": ["tools/admin.py::Store.admin", "tools/admin.py::Store.grant", "tools/admin.py::permissions"],
-      "gap": "Описаны последствия ролей QA и гостя. Нет правила назначения администратора и проверки произвольной комбинации прав."
+      "requirements": ["admin_permissions"]
     },
     {
       "id": "catalog",
       "title": "Посмотреть доступные подключения и проекты (GET /api/catalog, tools.admin list)",
       "sources": ["web/settings.js::settings", "tools/catalog.py::listing", "tools/admin.py::main"],
-      "gap": "Нет требования к составу каталога и доступу к его содержимому через интерфейс и CLI."
+      "requirements": ["admin_catalog"]
     },
     {
       "id": "repositories",
       "title": "Зарегистрировать репозиторий, настроить ссылки и доступность для новых проектов (POST /api/repository, tools.admin repository)",
       "sources": ["web/settings.js::settings", "tools/catalog.py::save_repo", "tools/admin.py::main"],
-      "gap": "В source_setup_git проверяются ссылки в GitHub и GitLab. Остаётся описать регистрацию подключения, допустимые адреса Git и последствия отключения репозитория."
+      "requirements": ["admin_repositories"]
     },
     {
       "id": "project_layout",
@@ -48,13 +48,13 @@
       "id": "register_project",
       "title": "Подключить проект по манифесту в одном Git-репозитории (tools.admin project)",
       "sources": ["tools/admin.py::main", "tools/admin.py::Store.register", "tools/atlas.py::read_manifest"],
-      "gap": "Нет сценария проверки основной ветки и манифеста перед регистрацией через CLI."
+      "requirements": ["admin_register_project"]
     },
     {
       "id": "layer_credentials",
       "title": "Выдать, заменить или отозвать ключ публикации одного слоя (POST /api/layer-key)",
       "sources": ["web/pipeline.js::keyActions", "tools/pipeline.py::issue", "tools/pipeline.py::authorize"],
-      "gap": "В source_setup_pipeline проверяется скрытие ключа. Остаётся описать границы его действия по проекту и слою, отзыв и отклонение прежнего ключа после замены."
+      "requirements": ["admin_layer_credentials"]
     },
     {
       "id": "layer_publish",
@@ -137,14 +137,14 @@
     {
       "id": "workspace_refresh",
       "title": "Отследить новую версию ветки, конфигурации или отчёта и обновить открытый проект (GET /api/head)",
-      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.run_id"],
-      "gap": "В watch_commit проверяется возобновление опроса после просмотра. Остаётся описать обновление уже открытой карты после внешнего push, при потере связи и во время правки в редакторе."
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.run_id", "web/editor.js::mountEditor", "tools/service.py::Project.execute"],
+      "requirements": ["nav_workspace_refresh"]
     },
     {
       "id": "history",
       "title": "Переключаться между ветками, открыть прошлую версию и посмотреть разницу из истории (GET /api/history, GET /api/diff)",
-      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.workspace", "tools/service.py::compare"],
-      "gap": "В desk_review_commit видны порядок коммитов, разница с основной веткой и возврат к прежней версии. Остаётся описать выбор другой рабочей ветки и ограничения видимости истории по правам."
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.workspace", "tools/service.py::compare", "tools/service.py::redact"],
+      "requirements": ["nav_history"]
     },
     {
       "id": "compare_versions",
@@ -156,13 +156,13 @@
       "id": "search",
       "title": "Найти объект по имени, ID или тексту и раскрыть его группу в навигации",
       "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/model.js::indexModel"],
-      "gap": "В route_reading_navigation поиск по PAY-91 приводит к обработчику. В find_developer_test ищут тест. Остаётся описать поиск по имени, ID и тексту в остальных разделах дерева."
+      "requirements": ["nav_search"]
     },
     {
       "id": "sharing",
       "title": "Скопировать ссылку на выбранный экран или снимок и открыть её со своими правами",
-      "sources": ["web/app.js::copy", "web/app.js::render", "web/workspace.js::workspaceActions"],
-      "gap": "В map_reading_link готовая ссылка открывает выбранный шаг закреплённой версии. Остаётся описать копирование ссылки в рабочей ветке и её открытие пользователем с другими правами."
+      "sources": ["web/app.js::copy", "web/app.js::render", "web/workspace.js::workspaceActions", "web/workspace.js::start", "tools/service.py::redact"],
+      "requirements": ["nav_sharing"]
     },
     {
       "id": "architecture",
@@ -222,7 +222,7 @@
       "id": "run_credentials",
       "title": "Выдать или отозвать ключ отправки отчётов CI (tools.admin ci-token)",
       "sources": ["tools/admin.py::main", "tools/company.py::App.api"],
-      "gap": "Нет требования к смене ключа проекта и отклонению отчёта со старым ключом."
+      "requirements": ["admin_run_credentials"]
     },
     {
       "id": "run_report",
@@ -270,19 +270,19 @@
       "id": "audit",
       "title": "Просмотреть последние события журнала (tools.admin audit)",
       "sources": ["tools/admin.py::Store.audit", "tools/admin.py::main"],
-      "gap": "В save_tests есть ожидание записи о коммите. Для просмотра и ограничения выборки журнала отдельного требования нет."
+      "requirements": ["admin_audit"]
     },
     {
       "id": "backup",
       "title": "Создать резервную копию базы Atlas без активных сеансов (tools.admin backup)",
       "sources": ["tools/admin.py::main"],
-      "gap": "Нет правила создания копии, проверки отсутствия сеансов и защиты существующего файла назначения."
+      "requirements": ["admin_backup"]
     },
     {
       "id": "health",
       "title": "Проверить готовность сервера и доступность SQLite (GET или HEAD /healthz)",
       "sources": ["tools/company.py::App.__call__"],
-      "gap": "Не определены границы проверки готовности. Доступность Git проверяется отдельно."
+      "requirements": ["admin_health"]
     },
     {
       "id": "private_sources",
@@ -385,6 +385,36 @@
       "title": "Сопоставить ожидаемые вызовы сценария коммита с обезличенными наблюдениями OpenTelemetry",
       "sources": ["tools/observations.py::normalize_otlp", "tools/observations.py::compare_observations", "web/observations.js::renderTrace", "web/views.js::routeView"],
       "requirements": ["trace_comparison"]
+    },
+    {
+      "id": "route_deviation",
+      "title": "Найти первое расхождение отчёта с маршрутом и открыть соответствующий шаг",
+      "sources": ["tools/deviation.py::validate_deviation", "tools/pytest_atlas.py::Trace.step", "web/deviation.js::renderDeviation"],
+      "requirements": ["route_deviation"]
+    },
+    {
+      "id": "coverage_table",
+      "title": "Сопоставить требования, ожидания и результаты тестов в таблице с фильтрами",
+      "sources": ["web/coverage-table.js::coverageTable", "web/coverage-table.js::coverageRows", "web/coverage-table.js::mountCoverageTable", "web/coverage-table.js::revealCoverageCheck"],
+      "requirements": ["coverage_table"]
+    },
+    {
+      "id": "route_focus",
+      "title": "Выделить один шаг на неподвижной карте и вернуться к обзору маршрута",
+      "sources": ["web/playback-focus.js::focusStep", "web/playback.js::mountPlayback", "web/architecture-wires.js::drawConnections", "web/architecture.js::mountArchitecture"],
+      "requirements": ["route_focus"]
+    },
+    {
+      "id": "audit_lesson",
+      "title": "Сравнить успешный запуск и полноту проверок на двух снимках Atlas",
+      "sources": ["tools/seed.py::audit_report", "tools/seed.py::sample", "web/workspace.js::resolveTags", "web/views.js::testCoverage", "web/risk-model.js::compareRisks", "web/review.js::coverageGains"],
+      "requirements": ["audit_lesson"]
+    },
+    {
+      "id": "recheck_changes",
+      "title": "Найти проверки, которые стоит пересмотреть при изменении модели",
+      "sources": ["web/recheck-model.js::recheckChanges", "web/recheck.js::recheckPanel", "web/comparison.js::mountComparison"],
+      "requirements": ["recheck_changes"]
     }
   ]
 }

@@ -342,7 +342,7 @@ scenario map_reading_store "От обзора магазина до записи
 
 scenario map_reading_link "Найти шестой шаг коммита по ссылке на версию" {
   priority high
-  given "Разработчик получил ссылку на шаг save сценария save_tests с выбранным тестом qa_commit. В этой версии отчёта о запуске нет."
+  given "В учебной версии demo-v2.0 проверка журнала ещё не добавлена. Разработчик получил ссылку на шаг save сценария save_tests с выбранным тестом qa_commit. В этой версии отчёта о запуске нет."
   use view: Projection
   use map: MapReading
   step linked: view.select

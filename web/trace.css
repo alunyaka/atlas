@@ -438,3 +438,16 @@ section > .related-rules a {
   border-radius: 8px;
   font-size: 12px;
 }
+
+.tc-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 15px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.tc-coverage b { margin-left: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tc-coverage .tc-gap { display: inline-flex; gap: 5px; align-items: center; color: #95500b; font-weight: 600; }
+.tc-coverage .tc-gap:hover { text-decoration: underline; }
+.tc-gap .icon { flex: none; }

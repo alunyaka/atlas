@@ -1,4 +1,4 @@
-"""Контракт примера «Сам Atlas» с исходниками и двумя версиями демо."""
+"""Контракт примера «Сам Atlas» с исходниками и версиями демо."""
 
 import unittest
 from collections import Counter
@@ -43,12 +43,17 @@ class SelfDemoTests(unittest.TestCase):
                     self.assertTrue(edge["path"])
                     self.assertTrue(code["calls"])
 
-    def test_qa_commit_keeps_audit_gap_visible(self):
+    def test_qa_commit_has_separate_audit_proof(self):
         test = self.model["tests"]["qa_commit"]
         scenario = self.model["scenarios"][test["scenario"]]
         rule = self.model["requirements"]["qa_branch"]
         self.assertIn(scenario["id"], rule["scenarios"])
         self.assertEqual(set(scenario["expects"]) - set(test["covers"]), {"audit"})
+        audit = self.model["tests"]["qa_commit_audit"]
+        self.assertEqual(audit["scenario"], scenario["id"])
+        self.assertEqual(audit["covers"], ["audit"])
+        self.assertEqual(audit["marker"]["path"], "tests/test_company.py")
+        self.assertEqual(audit["marker"]["symbol"], "CompanyTests::test_qa_commit_writes_audit_once")
         for item in (rule, test):
             self.assertTrue(item["annotation"])
             self.assertTrue(item["link"].startswith("https://github.com/alunyaka/atlas/"))

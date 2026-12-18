@@ -72,7 +72,7 @@ def register_helpdesk(state):
 
 
 def atlas_versions(state):
-    sample(state, "atlas", "Сам Atlas")
+    sample(state, "atlas", "Сам Atlas", audit_demo=False)  # Exercise the original v1/v2 pair with an uncovered audit.
     repo = state.home / "samples/atlas.git"
     return tuple(git(repo, "rev-parse", tag) for tag in ("demo-v1.0", "demo-v2.0"))
 

@@ -120,11 +120,11 @@ class LocalDemoTests(unittest.TestCase):
         self.assertIn("tests:qa_commit", demo["source"]["sources"])
         self.assertTrue(demo["source"]["references"]["qa_commit"]["url"].endswith("#L380-L395"))
         versions = self.api.call("/api/history?project=atlas")
-        self.assertEqual({tag["name"] for tag in versions["tags"]}, {"demo-v1.0", "demo-v2.0"})
+        self.assertEqual({tag["name"] for tag in versions["tags"]}, {"demo-v1.0", "demo-v2.0", "demo-audit-before", "demo-audit-after"})
         diff = self.api.call("/api/compare?project=atlas&leftBranch=atlas/demo/baseline&rightBranch=main")
         baseline = diff["left"]["model"]["tests"]
         current = diff["right"]["model"]["tests"]
-        self.assertEqual(set(current), set(baseline) | {"report_by_sha"})
+        self.assertEqual(set(current), set(baseline) | {"report_by_sha", "qa_commit_audit"})
         self.assertNotIn("report_by_sha", baseline)
         self.assertTrue({"css_sources", "language_choice", "compare_browser", "annotation_reader"} <= current.keys())
         self.assertEqual(current.keys(), demo["source"]["references"].keys())

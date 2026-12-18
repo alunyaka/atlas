@@ -1,0 +1,91 @@
+atlas "0.1"
+
+test admin_accounts_integration for admin_reset_account {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_accounts - 42:65"
+  covers invalid, created, address, expired, refused, restored
+  group "Разработка / Интеграционные / Администрирование / Доступ"
+  annotation "Создаётся отдельный автор. Пароли на границах в 12 и 256 символов приняты, значения в 11 и 258 символов отклонены."
+}
+
+test admin_permissions_integration for admin_delegate_access {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_permissions - 67:94"
+  covers sessions, administrator, invalid, layers, demoted, revoked, other
+  group "Разработка / Интеграционные / Администрирование / Доступ"
+  annotation "Команды administrator и grant меняют права уже вошедшего участника. После каждой успешной команды проверяется ответ 401 для прежнего сеанса."
+}
+
+test admin_catalog_integration for admin_inspect_catalog {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_catalog - 96:120"
+  covers denied, projects, repositories, listed, rights, private
+  group "Разработка / Интеграционные / Администрирование / Источники"
+  annotation "Состав каталога проверяется через WSGI и команду list. Для сравнения с выдачей взяты временные секреты локальной базы."
+}
+
+test admin_repositories_integration for admin_disable_repository {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_repositories - 122:153"
+  covers denied, registered, invalid, settings, blocked, existing
+  group "Разработка / Интеграционные / Администрирование / Источники"
+  annotation "Недопустимый хост проверяется до обращения к Git. Для успешного подключения команда repository использует временный локальный репозиторий."
+}
+
+test admin_register_project_integration for admin_retry_registration {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_register_project - 155:182"
+  covers branch, manifest, retry, revision, opened
+  group "Разработка / Интеграционные / Администрирование / Источники"
+  annotation "В отдельном репозитории есть ветка с повреждённым манифестом и рабочая main. После обеих ошибок проверяются база и кэш проекта."
+}
+
+test admin_layer_credentials_integration for admin_rotate_layer_key {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_layer_credentials - 184:227"
+  covers issued, scope, stale, published, revoked, retained
+  group "Разработка / Интеграционные / Администрирование / Ключи"
+  annotation "Второй проект и другой слой имеют собственные ключи. Для нового ключа проверяется реальная публикация файлов аналитики из примера службы поддержки."
+}
+
+test admin_run_credentials_integration for admin_rotate_report_key {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_run_credentials - 229:259"
+  covers project, rotation, stale, accepted, revoked, retained
+  group "Разработка / Интеграционные / Администрирование / Ключи"
+  annotation "Отчёт передаётся через API с ключом команды ci-token. После отзыва проверены сохранность содержимого и идентификатора принятого запуска."
+}
+
+test admin_audit_integration for admin_recent_events {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_audit - 261:275"
+  covers size, newest, boundary, fields
+  group "Разработка / Интеграционные / Администрирование / Эксплуатация"
+  annotation "101 событие с одной отметкой времени создаётся через Store.audit. Тест проверяет выдачу команды audit. Запись при реальном коммите проверяется отдельно."
+}
+
+test admin_backup_integration for admin_backup_active {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_backup - 277:292"
+  covers data, sessions, live, protected
+  group "Разработка / Интеграционные / Администрирование / Эксплуатация"
+  annotation "Копия читается как SQLite. Перед повторной командой в рабочую базу добавляется запись, содержимое копии сравнивается побайтно."
+}
+
+test admin_health_integration for admin_probe_storage {
+  runner "unittest"
+  level integration
+  target "tests/test_administration.py::AdministrationTests::test_health - 294:320"
+  covers get, head, failed, private, recovery, local
+  group "Разработка / Интеграционные / Администрирование / Эксплуатация"
+  annotation "Временное переключение на базу без таблицы проектов воспроизводит отказ чтения. После возврата рабочей базы готовность проверяется повторно."
+}

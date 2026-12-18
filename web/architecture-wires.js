@@ -1,9 +1,11 @@
 import { esc } from './model.js'
+import { focusStep } from './playback-focus.js'
 
 // Anchor each end to a real DOM box, including when a system is expanding or
 // the mobile layout stacks the same components vertically.
 export function drawConnections(board, elements, bundles, state, level) {
   const bounds = board.getBoundingClientRect()
+  focusStep(board, elements, state.playback, level)
   for (const el of board.querySelectorAll('.pb-endpoint')) el.classList.remove('pb-endpoint')
   // A call inside a collapsed container has no visible line. Keep its
   // nearest visible endpoint marked even when both ends collapse into one.
@@ -141,7 +143,8 @@ export function drawConnections(board, elements, bundles, state, level) {
     }
     const current = state.step && state.show.scenarios && links.some(link =>
       state.playback?.wire ? link.id === state.playback.wire : link.refs.has(state.step.ref))
-    const prominent = current ? ' am-current' : ''
+    const onStep = state.playback?.focus && state.step && links.some(link => link.refs.has(state.step.ref))
+    const prominent = (current ? ' am-current' : '') + (onStep ? ' pb-step-wire' : '')
     const wire = `<path class="am-wire am-${style}${prominent}" d="${d}" marker-end="url(#am-${style})"/>`
     if (active) routeWires += wire
     else svg += wire

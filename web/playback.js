@@ -69,6 +69,7 @@ export function mountPlayback(page, {model, index, state, panel, render, redraw,
     cursor.wire = call?.id || null
     cursor.roots = new Set()
     const path = step && index.routes.get(data.scenario.id)[cursor.position].path
+    cursor.stepPath = path
     for (const edge of path || []) {
       if (cursor.wire && edge.id !== cursor.wire) continue
       for (let node of [edge.source, edge.target]) {
@@ -115,7 +116,7 @@ export function mountPlayback(page, {model, index, state, panel, render, redraw,
     data = frames()
     if (!data.frames.length) return
     const mode = link && requested.get('mode') === 'run' && data.report ? 'run' : 'model'
-    cursor = state.playback = {position:0, call:0, speed:1, mode}
+    cursor = state.playback = {position:0, call:0, speed:1, mode, focus:false}
     page.classList.add('is-playing')
     screen.hidden = false
     panel(true)
@@ -194,6 +195,13 @@ export function mountPlayback(page, {model, index, state, panel, render, redraw,
   function command(name) {
     switch (name) {
       case 'close': return close()
+      case 'whole':
+      case 'focus':
+        if (cursor.focus === (name === 'focus')) return
+        cursor.focus = name === 'focus'
+        renderPlayback(controls, body, data, cursor)
+        redraw(false)
+        return
       case 'toggle': return toggle()
       case 'previous': return seek(cursor.position - 1)
       case 'next': return seek(cursor.position + 1)
@@ -215,7 +223,13 @@ export function mountPlayback(page, {model, index, state, panel, render, redraw,
         checks.open = true
         const title = checks.querySelector('summary')
         title.focus({preventScroll:true})
-        title.scrollIntoView({block:'nearest'})
+        if (small.matches) title.scrollIntoView({block:'nearest'})
+        else {
+          const inset = controls.getBoundingClientRect().bottom + 8
+          const box = title.getBoundingClientRect()
+          if (box.top < inset || box.bottom > inspector.getBoundingClientRect().bottom)
+            inspector.scrollTop += box.top - inset
+        }
       }
     }
   }

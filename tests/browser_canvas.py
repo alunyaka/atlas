@@ -175,7 +175,7 @@ def edit(page, tab, create=False):
     page.click("[data-action=edit]")
     if create:
         page.click("[data-action=create]")
-    expect(page.locator(".ed-branch")).to_be_visible()
+    expect(page.locator(".ed-branch")).to_be_visible(timeout=15000)
     canvas(page, tab)
     source = read(page, "workspace")["source"]
     assert source["writable"] and source["branch"].startswith("atlas/")
@@ -620,7 +620,7 @@ def verify_published_branch(page, shot):
 def run(browser, work, widths, output):
     state = Store(work)
     shop = empty_shop(state)
-    sample(state, "atlas", "Сам Atlas")
+    sample(state, "atlas", "Сам Atlas", audit_demo=False)  # Exercise the original v1/v2 pair with an uncovered audit.
     atlas = state.home / "samples/atlas.git"
     passwords = {name: secrets.token_urlsafe(20) for name in ("analyst", "developer", "qa", "owner")}
     for role, password in passwords.items():

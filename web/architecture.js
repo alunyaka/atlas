@@ -7,6 +7,7 @@ import { architectureIndex, projectArchitecture } from './architecture-model.js'
 import { esc, icon } from './model.js'
 import { visible } from './trace.js'
 import { overviewLink } from './summary.js'
+import { revealCoverageCheck } from './coverage-table.js'
 import { drawConnections } from './architecture-wires.js'
 import { layers, details, properties } from './architecture-details.js'
 import { enableNavigation } from './architecture-navigation.js'
@@ -125,7 +126,9 @@ function parseState(model, index, links) {
   const node = index.nodes.get(p.get('local'))
   const local = node && node.kind !== 'actor'
     ? { id: node.id, depth: depthFor(node, Number(p.get('depth'))), camera: {} } : null
-  return { allowed, show, metric, scenario, chosenTest, step, view, rule, local, zoom: clamp(Number(p.get('zoom')) || 0) }
+  const check = view === 'tests' && show.tests && p.get('scenario') === scenario?.id
+    ? scenario.checks.find(c => c.id === p.get('check')) : null
+  return { allowed, show, metric, scenario, chosenTest, step, view, rule, local, check, zoom: clamp(Number(p.get('zoom')) || 0) }
 }
 
 function depthFor(node, value) {
@@ -138,6 +141,9 @@ function saveState(state) {
   if (state.chosenTest) p.set('test', state.chosenTest.id)
   else if (state.scenario) p.set('scenario', state.scenario.id)
   if (state.step) p.set('step', state.step.id)
+  if (state.check && state.view === 'tests' && state.show.tests && !state.chosenTest && state.scenario.checks.includes(state.check))
+    p.set('check', state.check.id)
+  else state.check = null
   if (state.playback) {
     p.set('play', '1')
     if (state.playback.number) p.set('call', state.playback.call + 1)
@@ -478,7 +484,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     if (viewport.hidden) return
     const focus = field.hidden
       ? find('.am-projection .pb-now') || find('.am-projection [data-p-step][aria-pressed=true]') || find('.ap-current')
-      : find('.am-board .pb-now') || find('.am-wire-label.am-current') || find('.pb-endpoint')
+      : find('.am-board .pb-now') || find('.am-wire-label.am-current') || find('.pb-endpoint') || find('.pb-anchor')
     // Reveal a clipped target once, on explicit navigation only. The clock
     // never takes the camera away from a reader who panned the map manually.
     if (focus) {
@@ -567,6 +573,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
   revealStep()
   playback.start()
   review.start()
+  revealCoverageCheck(page, state.check)
   const requestedNode = new URLSearchParams(location.hash.split('?')[1]).get('node')
   if (index.nodes.has(requestedNode)) {
     inspect(index.nodes.get(requestedNode))

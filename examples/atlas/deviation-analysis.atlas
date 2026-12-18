@@ -1,0 +1,87 @@
+atlas "0.1"
+
+input RecordRouteDifference "Записать первое отклонение от ожидаемого маршрута"
+input ValidateRouteDifference "Сверить отклонение с моделью ревизии"
+input ReadRouteDifference "Сопоставить начало запуска и следующий шаг"
+input FollowRouteDifference "Перейти к проблемному шагу"
+
+module RouteDifference "Первое расхождение прогона с маршрутом" {
+  initial Ready "Тест привязан к сценарию"
+  state Captured "Собраны разрешённые признаки отклонения"
+  state Compared "Видны совпавшие шаги и первое расхождение"
+  final Accepted "Запись соответствует модели"
+  final Rejected "Запись отклонена"
+  final Located "Открыт ожидаемый переход"
+  final Uncertain "Причина неизвестна"
+
+  transition capture Ready -> Captured on RecordRouteDifference path checkSelf
+  transition validate Ready -> Accepted on ValidateRouteDifference when "Запись указывает на первый шаг после подтверждённого начала" path sendResult
+  transition reject Ready -> Rejected on ValidateRouteDifference when "Формат, переход или позиция не соответствуют модели" path sendResult
+  transition compare Ready -> Compared on ReadRouteDifference when "В результате этого теста явно отмечено отклонение" path visit
+  transition locate Compared -> Located on FollowRouteDifference path visit
+  transition unknown Ready -> Uncertain on ReadRouteDifference when "Отчёта нет или он не объясняет обрыв маршрута" path visit
+}
+
+requirement route_deviation "Найти первое расхождение прогона с маршрутом" {
+  priority high
+  text "В карточке теста участник видит совпавшее начало маршрута, ожидаемый шаг и то, что зарегистрировано взамен. Пропуск шага требует явного указания в отчёте. По одному статусу теста, неполной записи шагов или ошибке операции определить причину нельзя."
+  transitions RouteDifference.capture, RouteDifference.validate, RouteDifference.reject, RouteDifference.compare, RouteDifference.locate, RouteDifference.unknown, RunEvidence.publish, RunEvidence.read, RunEvidence.replace
+  scenarios capture_deviation, validate_deviation, isolate_deviation, inspect_deviation
+  group "Качество / Отчёты CI"
+}
+
+scenario capture_deviation "Зафиксировать первое отклонение в запущенном тесте" {
+  priority high
+  given "Плагин pytest получает действия с именами экземпляров из модели и ссылками на шаги, вызвавшие событие."
+  use run: RouteDifference
+  step record: run.capture
+  expect first "При неверном действии сохраняются совпавшие шаги и первое зарегистрированное действие."
+  expect cause "Если переход совпал, но указан другой источник события, отчёт отличает это от подмены перехода."
+  expect private "Произвольные значения, неизвестные модели, не уходят в отчёт."
+  group "Запуски / Маршрут"
+}
+
+scenario validate_deviation "Проверить позицию и содержание расхождения" {
+  priority high
+  given "В CI подготовлен отчёт, сервер располагает моделью проверяемой версии."
+  use valid: RouteDifference
+  use invalid: RouteDifference
+  step accept: valid.validate
+  step reject: invalid.reject
+  expect kinds "Поддержаны другой переход, явное отсутствие наблюдения шага и другой источник события. Старый отчёт принимается без дополнения."
+  expect position "Отклонение вне первого несовпавшего шага, совпадающий переход и противоречивый итог теста отклоняются."
+  expect schema "При подготовке трассы и на сервере проверяются допустимые поля и типы значений."
+  group "Запуски / Маршрут"
+}
+
+scenario isolate_deviation "Ограничить расхождение одним запуском и его правами" {
+  priority high
+  given "Для одной версии принят отчёт с расхождением. Сервис получает повреждённую запись, затем новый отчёт без подробностей."
+  use run: RunEvidence
+  use invalid: RouteDifference
+  step validate: run.validate
+  step publish: run.publish
+  step reject: invalid.reject
+  step inspect: run.read
+  step replace: run.replace
+  step latest: run.read
+  expect access "Расхождение доступно с правом на тесты, для гостя отчёт скрыт."
+  expect refused "Недопустимая запись отклоняется без раскрытия данных и замены исходного результата."
+  expect current "Для другой ревизии и после повторной загрузки без подробностей старое расхождение не появляется."
+  group "Запуски / Доступ"
+}
+
+scenario inspect_deviation "Разобрать расхождение по карточке автотеста" {
+  priority high
+  given "Тестировщик открывает результат на выбранной ревизии, затем проверяет случай без достаточных сведений."
+  use route: RouteDifference
+  use partial: RouteDifference
+  step compare: route.compare
+  step jump: route.locate
+  step unknown: partial.unknown
+  expect difference "Карточка показывает совпавшее начало и первое отклонение с ожидаемым и зарегистрированным переходами."
+  expect jump "Предупреждение отмечает первый проблемный шаг. При переходе на него открываются подробности, фокус перемещается на шаг, рядом видны ожидаемый и наблюдаемый переходы. Следующий шаг остаётся без отметки успеха."
+  expect missing "Явное отсутствие наблюдения на первом шаге отличается от неполного отчёта."
+  expect uncertain "При нехватке сведений или отсутствии отчёта на выбранной версии причина не предполагается."
+  group "Карта / Автотесты"
+}

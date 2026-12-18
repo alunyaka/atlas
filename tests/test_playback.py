@@ -75,9 +75,9 @@ class PlaybackTests(unittest.TestCase):
         assert.equal(save.actor.id, 'Member')
         assert.equal(save.calls[1].to.id, 'Origin')
         assert.equal(save.states.find(item => item.instance === 'branch').state.id, 'Saved')
-        assert.deepEqual(data.coverage, {selected:4, covered:4, total:5})
+        assert.deepEqual(data.coverage, {selected:4, covered:5, total:5})
         assert.deepEqual(data.checks.filter(c => c.kind === 'selected').map(c => c.id), bound)
-        assert.deepEqual(data.checks.filter(c => c.kind === 'missing').map(c => c.id), ['audit'])
+        assert.deepEqual(data.checks.filter(c => c.kind === 'other').map(c => c.id), ['audit'])
         assert.deepEqual(commit(), data)
         """, "atlas")
 
@@ -190,7 +190,7 @@ class PlaybackTests(unittest.TestCase):
         assert.deepEqual(partial.report.checks, ['scope'])
         assert.deepEqual(commit({report:run({...row,checks:[]})}).report.checks, [])
         assert.equal(partial.frames[partial.report.steps.length].id, 'save')
-        assert.deepEqual(partial.coverage, {selected:4,covered:4,total:5})
+        assert.deepEqual(partial.coverage, {selected:4,covered:5,total:5})
         const empty = commit({report:run({...row, status:'skipped',steps:[],checks:[]})}).report
         assert.equal(empty.status, 'skipped')
         assert.equal(empty.partial, true)

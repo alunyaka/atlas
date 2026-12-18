@@ -1,0 +1,61 @@
+atlas "0.1"
+
+implement RouteDifference.capture {
+  status done
+  handler "Trace.step"
+  source "tools/pytest_atlas.py"
+  at Validator
+  call checkSelf "Сохранить первое расхождение при выполнении atlas.step"
+  group "CI / Маршрут теста"
+  annotation "При расхождении подтверждённая часть маршрута больше не пополняется. Trace.result передаёт серверу только известные идентификаторы первого отклонения."
+}
+
+implement RouteDifference.validate {
+  status done
+  handler "validate_deviation"
+  source "tools/deviation.py"
+  at Api
+  call sendResult "Сверить отклонение с ожидаемым шагом"
+  group "Сервер / Маршрут теста"
+  annotation "Шаг определяется по порядку зарегистрированных действий. Имя экземпляра отличает двух участников одного модуля. При проверке via допускается ссылка на один из уже пройденных шагов или внешнее событие."
+}
+
+implement RouteDifference.reject {
+  status done
+  handler "check_run"
+  source "tools/service.py"
+  at Api
+  call sendResult "Вернуть 422 при противоречии в отчёте"
+  group "Сервер / Маршрут теста"
+  annotation "enrich_run передаёт данные в validate_deviation до записи в базу. Импортёр локальной трассы проверяет формат тем же валидатором до выгрузки из CI."
+}
+
+implement RouteDifference.compare {
+  status done
+  handler "renderDeviation"
+  source "web/deviation.js"
+  at Workspace
+  call visit "Показать совпавшие шаги, ожидаемый переход и наблюдение"
+  group "Карта / Автотесты"
+  annotation "routeEvidence сверяет тест и ревизию. Карточка и полоса шагов используют один результат. Операции OpenTelemetry показаны отдельно."
+}
+
+implement RouteDifference.locate {
+  status done
+  handler "reveal"
+  source "web/app.js"
+  at Workspace
+  call visit "Раскрыть шаг маршрута и перевести фокус на него"
+  group "Карта / Автотесты"
+  annotation "В web/views.js функция routeTile ставит предупреждение на первом несовпавшем шаге. В строке этого шага stepDifference сохраняет сопоставление переходов после прокрутки."
+}
+
+implement RouteDifference.unknown {
+  status done
+  handler "renderObservations"
+  source "web/observations.js"
+  at Workspace
+  call visit "Различить отсутствие отчёта и обрыв без указания причины"
+  group "Карта / Автотесты"
+  annotation "Если отчёт содержит лишь начало маршрута, renderDeviation сообщает о недостатке данных. Следующий шаг остаётся без отметки расхождения."
+}

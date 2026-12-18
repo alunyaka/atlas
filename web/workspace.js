@@ -10,7 +10,7 @@ let layout = '',
   current = {}
 const $ = (s) => document.querySelector(s)
 const short = (sha) => sha.slice(0, 8)
-export const pinned = !!query.get('revision')
+export const pinned = !!query.get('revision') || query.has('tag')
 function link(params = {}, hash = location.hash) {
   const parts = new URLSearchParams({ ...current, ...params })
   if (!parts.get('revision')) parts.delete('revision')
@@ -78,6 +78,30 @@ function login() {
   }
 }
 
+// A local demo has different commit IDs on each installation. Resolve named
+// snapshots through the authenticated history, then keep the exact SHA in the URL.
+async function resolveTags() {
+  const compare = query.has('fromTag') || query.has('toTag')
+  if (!compare && !query.has('tag')) return location.hash
+  const unavailable = () => new Error(uiText('Тег недоступен. Проверьте проект, ветку и права на просмотр версии.'))
+  if (query.has('revision') || (compare && (query.has('tag') || location.hash !== '#/compare')))
+    throw unavailable()
+  const { tags } = await request('history')
+  function resolve(key) {
+    const tag = tags.find(item => item.name === query.get(key))
+    if (!tag) throw unavailable()
+    return tag.sha
+  }
+  if (compare) {
+    return '#/compare?' + new URLSearchParams({
+      leftBranch: current.branch, leftRevision: resolve('fromTag'),
+      rightBranch: current.branch, rightRevision: resolve('toTag'),
+    })
+  }
+  current.revision = resolve('tag')
+  return location.hash
+}
+
 export async function start() {
   try {
     session = await request('session')
@@ -97,7 +121,8 @@ export async function start() {
   const project = session.projects.find((p) => p.id === (query.get('project') || session.projects[0].id))
   if (!project) return problem(new Error(uiText('Нет доступа к проекту.')))
   current = { project: project.id, branch: query.get('branch') || project.base }
-  if (pinned) current.revision = query.get('revision')
+  if (query.get('revision')) current.revision = query.get('revision')
+  const route = await resolveTags()
   const result = await request('workspace')
   if (result.pending) {
     const waiting = result.missing.map((k) => layers[k][0]).join(' · ')
@@ -130,7 +155,7 @@ export async function start() {
   }
   result.source.projectTitle = project.title
   layout = result.source.layout || ''
-  history.replaceState(null, '', link())
+  history.replaceState(null, '', link({}, route))
   return result
 }
 

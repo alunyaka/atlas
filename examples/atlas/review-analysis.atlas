@@ -75,7 +75,7 @@ scenario inspect_risks "Сменить показатель и вернутьс�
 
 scenario compare_risks "Оценить выпуск по двум учебным версиям" {
   priority critical
-  given "Менеджер сравнивает учебные версии Atlas 1.0 и 2.0. Для новой версии нет отчёта."
+  given "В учебной версии demo-v2.0 проверка журнала ещё не добавлена. Менеджер сравнивает учебные версии Atlas 1.0 и 2.0. Для новой версии нет отчёта."
   use versions: Comparison
   use map: RiskMap
   step snapshots: versions.show
@@ -109,7 +109,7 @@ scenario hidden_risks "Различить отключённые и закрыт
 
 scenario risk_counts "Сосчитать проверки на свёрнутой карте" {
   priority high
-  given "Шаг повторяется. Несколько проверок связаны с одним ожиданием. Есть отчёт о запуске и критическое ожидание без теста."
+  given "В учебной версии demo-v2.0 проверка журнала ещё не добавлена. Шаг повторяется. Несколько проверок связаны с одним ожиданием. Есть отчёт о запуске и критическое ожидание без теста."
   use metric: RiskCount
   step collect: metric.index
   step count: metric.aggregate
@@ -156,7 +156,7 @@ requirement quality_summary "Перейти из сводки к конкрет�
 
 scenario review_summary "Понять готовность версии по сводке" {
   priority high
-  given "В версии Atlas есть переход без исполняемого обработчика и критическое ожидание без теста."
+  given "В учебной версии demo-v2.0 проверка журнала ещё не добавлена. В версии Atlas есть переход без исполняемого обработчика и критическое ожидание без теста."
   use map: RiskMap
   step metrics: map.summary
   step open: map.inspect

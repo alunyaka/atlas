@@ -1,6 +1,7 @@
 import { locale, uiText } from './i18n.js'
 import { esc, icon } from './model.js'
 import { visible } from './trace.js'
+import { renderDeviation, routeEvidence } from './deviation.js'
 
 const operationNames = {
   login: 'POST /api/login', create: 'POST /api/create', files: 'GET /api/files',
@@ -130,11 +131,10 @@ function ciLink(href) {
   }
 }
 
-export function renderObservations(model, test) {
+export function renderObservations(model, test, evidence = routeEvidence(model, test)) {
   if (!test || !visible(model, 'tests')) return ''
   const {report, revision} = model.source || {}
-  const result = revision && report?.revision === revision &&
-    report.results.find(row => row.test === test.id)
+  const result = evidence?.result
   if (!result) return `<div class="ob-empty" data-observations data-obs-report="unknown">
     ${icon('clock-3', 15)} ${uiText('Для этой версии нет данных о запуске')}</div>`
 
@@ -153,10 +153,11 @@ export function renderObservations(model, test) {
       <time datetime="${esc(report.created)}">${esc(created)}</time>
       ${ciLink(report.ciUrl)}
     </div>
+    ${renderDeviation(evidence, scenario.steps.length)}
     <details>
       <summary data-obs-open>
         <b>${trace ? uiText('Сопоставить с трассой') : uiText('Проверки сценария')}</b>
-        <span>${uiText('Шаги запуска')} · ${ratio(result.steps.length, scenario.steps.length)}</span>
+        ${evidence.count === null ? '' : `<span>${uiText('Шаги запуска')} · ${ratio(evidence.count, scenario.steps.length)}</span>`}
         ${visible(model, 'code') ? `<span>${trace ? 'OpenTelemetry' : uiText('Без трассы')}</span>` : ''}
         ${icon('chevron-down', 16)}
       </summary>

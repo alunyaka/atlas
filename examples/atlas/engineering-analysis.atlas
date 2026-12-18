@@ -928,7 +928,7 @@ scenario dev_self_demo_paths "Путь от перехода к исходник
   use subject: SelfDemoContractSpec
   step verify: subject.self_demo_paths
   expect result1 "У исполняемых переходов заданы путь и вызовы, а исходник входит в файлы компонента. Для проверки конфигурации сборки указан путь к compose.internal.yaml без вымышленного обработчика."
-  expect result2 "У qa_commit сохранены семь шагов и связь с Repo.commit. Из пяти ожиданий тест не связывает только audit."
+  expect result2 "У qa_commit сохранены семь шагов и связь с Repo.commit. Пятое ожидание audit связано с отдельной проверкой qa_commit_audit в CompanyTests."
   group "Разработка / Связность учебных версий Atlas"
 }
 

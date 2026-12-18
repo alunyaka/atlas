@@ -1,0 +1,265 @@
+atlas "0.1"
+
+implement LiveMap.revision {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call navHead "GET /api/head"
+  group "Проект / Обновление"
+  annotation "Функция poll сравнивает revision, run и layout с открытой картой. Перед перезагрузкой она снова проверяет, не открыл ли участник редактор, диалог или проигрыватель."
+}
+implement LiveMap.report {
+  status done
+  handler "Project.run_id"
+  source "tools/service.py"
+  at Api
+  call navHead "GET /api/head"
+  call navRun "SELECT coalesce(max(id),0) FROM runs"
+  group "Проект / Обновление"
+  annotation "Project._action запрашивает номер отчёта только при наличии права на тесты. Учитываются проект, конфигурация, версия и срок хранения."
+}
+implement LiveMap.layout {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call navHead "GET /api/head"
+  group "Проект / Обновление"
+  annotation "Поле layout содержит версию настроек слоёв. Смена путей может оставить прежний SHA Git."
+}
+implement LiveMap.reload {
+  status done
+  handler "start"
+  source "web/workspace.js"
+  at Workspace
+  call workspace "GET /api/workspace"
+  group "Проект / Обновление"
+  annotation "После location.reload браузер заново открывает проект с теми же параметрами ветки и экраном в адресной строке."
+}
+implement LiveMap.disconnect {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call navHead "GET /api/head"
+  group "Проект / Обновление"
+  annotation "При первом сетевом сбое poll устанавливает признак offline и выводит предупреждение без замены открытого экрана."
+}
+implement LiveMap.restore {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call navHead "GET /api/head"
+  group "Проект / Обновление"
+  annotation "Успешный запрос снимает признак offline и вызывает уведомление о восстановлении связи."
+}
+implement LiveMap.expired {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call navHead "GET /api/head"
+  group "Проект / Обновление"
+  annotation "Ответ 401 или 403 вызывает перезагрузку. При отсутствии действующего сеанса start показывает форму входа."
+}
+
+implement LiveEditor.update {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call navEditorHead "GET /api/head"
+  group "Редактор / Обновление ветки"
+  annotation "Вместо опроса карты работает таймер редактора. refresh проверяет идентификатор коммита."
+}
+implement LiveEditor.load {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call files "GET /api/files"
+  group "Редактор / Обновление ветки"
+  annotation "Если нет изменений и открытого диалога, loadHead заменяет базу и рабочие файлы, затем снова открывает выбранный объект."
+}
+implement LiveEditor.change {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call edit "Изменить название модуля в форме"
+  group "Редактор / Обновление ветки"
+}
+implement LiveEditor.detect {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call navEditorHead "GET /api/head"
+  group "Редактор / Обновление ветки"
+  annotation "После сохранения черновика редактор продолжает проверять версию ветки."
+}
+implement LiveEditor.preserve {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call files "GET /api/files"
+  group "Редактор / Обновление ветки"
+  annotation "При наличии правок refresh записывает ответ отдельно в remote. status отключает создание коммита и предлагает сравнить версии."
+}
+
+implement BranchHistory.switch {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call visit "Выбрать ветку в списке"
+  call workspace "GET /api/workspace"
+  group "Проект / История"
+  annotation "Основная ветка идёт первой. В список также входят доступные ветки atlas/. При выборе ветки workspaceActions снимает закрепление версии."
+}
+implement BranchHistory.full {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call visit "Открыть историю выбранной ветки"
+  call navHistory "GET /api/history"
+  call checkRepo "Repo.history и Repo.tags"
+  group "Проект / История"
+}
+implement BranchHistory.limited {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call visit "Открыть историю с ограниченной ролью"
+  call navHistory "GET /api/history"
+  call checkRepo "Repo.history"
+  group "Проект / История"
+  annotation "При значении none хотя бы для одного слоя сервер заменяет subject, ставит kind redacted и возвращает пустой список tags."
+}
+implement BranchHistory.compare {
+  status done
+  handler "compare"
+  source "tools/service.py"
+  at Api
+  call visit "Сравнить с основной веткой или выбранной версией"
+  call navDiff "GET /api/diff"
+  group "Проект / История"
+  annotation "Project._action получает оба снимка через Project.snapshot с правами текущего пользователя. compare возвращает изменения видимых объектов."
+}
+implement BranchHistory.back {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Вернуться к истории изменений"
+  call navHistory "GET /api/history"
+  call checkRepo "Repo.history"
+  group "Проект / История"
+}
+implement BranchHistory.pin {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Выбрать коммит в истории"
+  call workspace "GET /api/workspace"
+  group "Проект / История"
+  annotation "Ссылка содержит revision. Для закреплённой версии workspaceActions не устанавливает фоновый опрос."
+}
+implement BranchHistory.latest {
+  status done
+  handler "teamHeader"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Вернуться к последней версии ветки"
+  call workspace "GET /api/workspace"
+  group "Проект / История"
+}
+
+implement SharedScreen.copy {
+  status done
+  handler "copy"
+  source "web/app.js"
+  at Workspace
+  call visit "Скопировать адрес открытого экрана"
+  group "Проект / Ссылки"
+  annotation "Обработчик share передаёт location.href в navigator.clipboard.writeText через copy. На телефоне команда доступна из профиля."
+}
+implement SharedScreen.fallback {
+  status done
+  handler "copy"
+  source "web/app.js"
+  at Workspace
+  call visit "Выделить адрес для ручного копирования"
+  group "Проект / Ссылки"
+  annotation "При отказе браузера copy выводит адрес в поле readonly и выделяет его целиком."
+}
+implement SharedScreen.open {
+  status done
+  handler "redact"
+  source "tools/service.py"
+  at Api
+  call visit "Перейти по ссылке на шаг"
+  call workspace "GET /api/workspace"
+  group "Проект / Ссылки"
+  annotation "Project.snapshot оставляет только доступные получателю привязки. Клиент render раскрывает шаг сценария из адреса."
+}
+implement SharedScreen.deny {
+  status done
+  handler "render"
+  source "web/app.js"
+  at Workspace
+  call visit "Перейти по ссылке на тест"
+  call workspace "GET /api/workspace"
+  group "Проект / Ссылки"
+  annotation "Когда доступ к тестам закрыт, render не выбирает карточку по ID из ссылки и выводит страницу ошибки."
+}
+
+implement ProjectSearch.index {
+  status done
+  handler "indexModel"
+  source "web/model.js"
+  at Workspace
+  call visit "Подготовить дерево доступных объектов"
+  group "Карта / Навигация"
+  annotation "В группу реализации входят только привязки с group или at. Обработчики остальных переходов можно найти в результатах по переходам."
+}
+implement ProjectSearch.find {
+  status done
+  handler "navigation"
+  source "web/app.js"
+  at Workspace
+  call visit "Отобрать совпадения и раскрыть группы"
+  group "Карта / Навигация"
+  annotation "Проверяются ID, части пути группы, название, текст правила, исходные условия и ожидания. Для переходов проверяются также событие, условие, обработчик и номер задачи."
+}
+implement ProjectSearch.select {
+  status done
+  handler "render"
+  source "web/app.js"
+  at Workspace
+  call visit "Открыть выбранную карточку"
+  group "Карта / Навигация"
+  annotation "При смене экрана render обновляет дерево и открывает выбранный переход модуля. В поле поиска Enter выбирает первую ссылку через обработчик в sidebar."
+}
+implement ProjectSearch.miss {
+  status done
+  handler "navigation"
+  source "web/app.js"
+  at Workspace
+  call visit "Показать отсутствие совпадений"
+  group "Карта / Навигация"
+}
+implement ProjectSearch.reset {
+  status done
+  handler "events"
+  source "web/app.js"
+  at Workspace
+  call visit "Очистить запрос и восстановить дерево"
+  group "Карта / Навигация"
+}

@@ -160,6 +160,25 @@ export function riskPanel(metric, node, source) {
   </div>${detailList(metric, source)}`
 }
 
+function coverageGains({ gains, after }, query) {
+  if (!gains.length) return ''
+  const runs = new Map((after.report?.results || []).map(result => [result.test, result]))
+  const row = item => `<div class="rs-gain" data-coverage-gain="${esc(item.id)}">
+    <a href="${esc(query)}#/scenario/${esc(item.scenario)}/check/${esc(item.check)}">
+      + <code>${esc(item.id)}</code></a>
+    ${item.tests.map(id => {
+      const run = runs.get(id)
+      const status = run && statuses[run.status]
+      return `<a href="${esc(query)}#/test/${esc(id)}" data-gain-test="${esc(id)}">
+        ${icon('flask-conical', 14)}<code>${esc(id)}</code>
+        ${status ? `<span>${status}</span>` : ''}${icon('arrow-up-right', 14)}</a>`
+    }).join('')}</div>`
+  return `<div class="rs-gains"><b>${uiText('Впервые с тестами')} · ${gains.length}</b>
+    ${row(gains[0])}
+    ${gains.length > 1 ? `<details><summary>${uiText('Показать остальные')} · ${gains.length - 1}</summary>
+      ${gains.slice(1).map(row).join('')}</details>` : ''}</div>`
+}
+
 export function comparisonReadiness(comparison) {
   const result = compareRisks(comparison)
   const action = `<button class="rs-impact" type="button" data-review="impact">
@@ -174,8 +193,9 @@ export function comparisonReadiness(comparison) {
       ${ids.length > 3 ? '…' : ''}</div>` : ''
   return `<section class="rs-release" data-risk-delta>
     ${testList(added, '+') + testList(removed, '−')}
-    <div>${uiText('Ожидания с тестами')} <b data-risk-count data-delta="${delta}">${delta > 0 ? '+' : ''}${delta}</b>
+    <div>${uiText('Изменение покрытия')} <b data-risk-count data-delta="${delta}">${delta > 0 ? '+' : ''}${delta}</b>
     <span>${before.covered}/${before.total} → ${after.covered}/${after.total}</span></div>
+    ${coverageGains(result, query)}
     ${gaps.length ? gapLink(gaps[0], query) : ''}
     ${gaps.length > 1 ? `<details><summary>${uiText('Другие критические пробелы')} · ${gaps.length-1}</summary>
        ${gaps.slice(1).map(g => gapLink(g, query)).join('')}</details>` : ''}

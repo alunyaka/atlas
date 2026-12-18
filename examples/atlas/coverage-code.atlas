@@ -1,0 +1,87 @@
+atlas "0.1"
+
+implement CoverageTable.open {
+  status done
+  handler "coverageTable"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Раскрыть в сводке таблицу выбранной версии"
+  group "Качество / Таблица покрытия"
+  annotation "summaryView добавляет таблицу под метриками сводки. Строки собираются при первом раскрытии из уже загруженных данных."
+}
+implement CoverageTable.filter {
+  status done
+  handler "mountCoverageTable"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Оставить критические ожидания без привязок"
+  group "Качество / Таблица покрытия"
+  annotation "Для важности учитывается priority сценария. Ключ строки состоит из ID сценария и ожидания."
+}
+implement CoverageTable.map {
+  status done
+  handler "revealCoverageCheck"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Показать карточку ожидания в проекции тестов"
+  group "Качество / Таблица покрытия"
+  annotation "В web/architecture.js функция parseState ищет параметр check среди ожиданий явно указанного сценария. В проекции «Тесты» выбранная карточка получает фокус и обводку."
+}
+implement CoverageTable.back {
+  status done
+  handler "mountCoverageTable"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Восстановить выборку и прокрутку из истории браузера"
+  group "Качество / Таблица покрытия"
+}
+implement CoverageTable.read {
+  status done
+  handler "coverageRow"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Перейти из строки к точному ожиданию сценария"
+  group "Качество / Таблица покрытия"
+  annotation "Ссылка checkLink содержит локальный ID ожидания вместе с ID сценария. В web/app.js соответствующая строка получает выделение."
+}
+implement CoverageTable.results {
+  status done
+  handler "coverageRows"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Сопоставить результаты с тестами по версии и ID"
+  group "Качество / Таблица покрытия"
+  annotation "В строке перечислены все явно связанные со сценарием требования и все привязки covers для ожидания. При несовпадении версии отчёта результаты не используются."
+}
+implement CoverageTable.refine {
+  status done
+  handler "mountCoverageTable"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Найти ожидания без привязки независимо от результатов запуска"
+  group "Качество / Таблица покрытия"
+}
+implement CoverageTable.clear {
+  status done
+  handler "mountCoverageTable"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Сбросить оба фильтра при пустой выборке"
+  group "Качество / Таблица покрытия"
+}
+implement CoverageTable.card {
+  status done
+  handler "coverageTests"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Открыть связанный тест в той же версии"
+  group "Качество / Таблица покрытия"
+}
+implement CoverageTable.limited {
+  status done
+  handler "coverageTable"
+  source "web/coverage-table.js"
+  at Workspace
+  call visit "Проверить доступ к тестам перед выводом таблицы"
+  group "Качество / Видимость слоёв"
+}

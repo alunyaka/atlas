@@ -345,3 +345,150 @@
     border: 0;
   }
 }
+
+/* Review the rule behind a check without replacing the comparison map. */
+.cm-aside .rc-entry {
+  color: #2152b8;
+  font-weight: 600;
+  margin-top: 5px;
+  padding: 8px 12px;
+}
+.rc-entry > span {
+  flex: 1;
+  min-width: 0;
+}
+.rc-entry small,
+.rc-panel small {
+  display: block;
+  color: var(--secondary);
+  font-size: 11.5px;
+  font-weight: 450;
+}
+.rc-entry b,
+.rc-label {
+  background: #fff3dc;
+  color: #874b00;
+  padding: 2px 6px;
+  font-size: 12px;
+  border-radius: 5px;
+}
+.rc-entry b {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rc-panel {
+  line-height: 1.45;
+  font-size: 12.5px;
+}
+.rc-head,
+.rc-panel summary {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.rc-head h2 {
+  font-size: 14px;
+}
+.rc-head div,
+.rc-label,
+.rc-target a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rc-head div,
+.rc-head p,
+.rc-links p {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.rc-head div {
+  margin: 6px 0;
+}
+.rc-panel summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: 3px 6px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.rc-panel summary code {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.rc-panel summary .icon {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+}
+.rc-panel summary:hover,
+.rc-panel details[open] summary {
+  background: #f5f8fe;
+}
+.rc-panel details[open] summary .icon {
+  transform: rotate(90deg);
+}
+.rc-reason {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.rc-diff {
+  border-left: 2px solid #edbd6b;
+  padding-left: 9px;
+  margin-bottom: 10px;
+}
+.rc-diff > div {
+  display: grid;
+  grid-template-columns: 39px minmax(0, 1fr);
+  margin-top: 5px;
+}
+.rc-diff mark {
+  color: #763c00;
+  background: #ffe9ba;
+  font-weight: 650;
+  border-radius: 2px;
+}
+.cm-aside .rc-panel [data-rc-source] {
+  margin: -4px 0 10px -7px;
+  width: auto;
+  color: #2152b8;
+  font-weight: 550;
+}
+.rc-label {
+  width: max-content;
+}
+.rc-links {
+  margin-top: 8px;
+}
+.rc-old {
+  display: block;
+  color: var(--secondary);
+  margin-top: 12px;
+}
+.rc-target {
+  display: flex;
+  gap: 2px 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 12px;
+}
+.rc-target + .rc-target {
+  border-top: 1px solid var(--line);
+}
+.rc-target a {
+  color: #2152b8;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+}
+.rc-target a:hover {
+  text-decoration: underline;
+}
+.rc-panel :is(button, summary, a):focus-visible,
+.cm-aside :is(.rc-entry, [data-rc-return]):focus-visible {
+  outline: 2px solid #285bdc;
+  outline-offset: -2px;
+}

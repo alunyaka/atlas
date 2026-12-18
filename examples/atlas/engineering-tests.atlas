@@ -627,7 +627,7 @@ test dev_self_demo_paths_1 for dev_self_demo_paths {
 test dev_self_demo_paths_2 for dev_self_demo_paths {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_qa_commit_keeps_audit_gap_visible - 46:69"
+  target "tests/test_self_demo.py::SelfDemoTests::test_qa_commit_has_separate_audit_proof - 46:74"
   covers result2
   group "Разработка / Интеграционные / SelfDemoTests"
 }
@@ -635,7 +635,7 @@ test dev_self_demo_paths_2 for dev_self_demo_paths {
 test dev_self_demo_report_difference_1 for dev_self_demo_report_difference {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_report_feature_can_be_added_as_one_release - 71:93"
+  target "tests/test_self_demo.py::SelfDemoTests::test_report_feature_can_be_added_as_one_release - 76:98"
   covers result1
   group "Разработка / Интеграционные / SelfDemoTests"
 }
@@ -691,7 +691,7 @@ test dev_browser_entrypoints for dev_compare_test_declarations {
 test dev_discover_test_methods_1 for dev_discover_test_methods {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_unittest_discovery_matches_catalog - 95:114"
+  target "tests/test_self_demo.py::SelfDemoTests::test_unittest_discovery_matches_catalog - 100:119"
   covers result1
   group "Разработка / Интеграционные / SelfDemoTests"
 }

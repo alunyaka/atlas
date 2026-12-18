@@ -1,0 +1,59 @@
+atlas "0.1"
+
+connection auditTagsResolved "Доступные теги и ревизии" { from Api to Workspace }
+
+input SeedAuditPair "Установить две версии демо"
+input OpenAuditTag "Открыть ссылку на фиксированную версию"
+input CompareAuditTags "Сравнить покрытие двух версий"
+input OpenAuditProof "Перейти к результату нового теста"
+
+module AuditLesson "Коммит и запись в журнале" {
+  initial Fresh "Открыт новый пример"
+  state Ready "Учебные результаты закреплены за двумя версиями"
+  state Before "Автотест прошёл, одно ожидание без теста"
+  state Compared "Видно добавленное покрытие"
+  state After "Все пять ожиданий связаны с тестами"
+  final Current "Открыта ветка без учебного отчёта"
+  final Unavailable "Снимок недоступен"
+
+  transition prepare Fresh -> Ready on SeedAuditPair path checkSelf
+  transition first Ready -> Before on OpenAuditTag when "Тег доступен для выбранной ветки" path visit, navHistory, auditTagsResolved, workspace
+  transition compare Before -> Compared on CompareAuditTags path visit, navHistory, auditTagsResolved, compareQuery
+  transition follow Compared -> After on OpenAuditProof path visit, workspace
+  transition current After -> Current on OpenAuditTag when "У открытой версии нет отчёта" path visit, workspace
+  transition absent Ready -> Unavailable on OpenAuditTag when "Тега нет или пользователь не видит теги" path visit, navHistory
+}
+
+requirement audit_lesson "Отличить успешный запуск от полноты проверок" {
+  priority high
+  text "В учебных снимках один и тот же тест успешно выполняет четыре проверки. Для пятой нужен отдельный тест журнала. По ссылке на тег открывается конкретная ревизия. Если тег недоступен, подставлять текущую версию нельзя."
+  transitions AuditLesson.prepare, AuditLesson.first, AuditLesson.compare, AuditLesson.follow, AuditLesson.current, AuditLesson.absent
+  scenarios audit_change, audit_tag_missing
+  group "Качество / Сравнение версий"
+}
+
+scenario audit_change "Зелёный тест и пятое ожидание" {
+  priority high
+  given "Открыты учебные снимки demo-audit-before и demo-audit-after. В первом на маршруте save_tests есть только qa_commit."
+  use lesson: AuditLesson
+  step install: lesson.prepare
+  step before: lesson.first
+  step compare: lesson.compare
+  step after: lesson.follow
+  step live: lesson.current
+  expect before "В исходном снимке qa_commit пройден. Он проверяет четыре ожидания из пяти, у audit нет теста."
+  expect delta "Сравнение показывает добавленную привязку save_tests.audit и ссылку на qa_commit_audit во второй версии."
+  expect result "Во втором снимке отдельный тест проходит проверку записи в журнале. У сценария пять привязанных ожиданий, у qa_commit по-прежнему четыре."
+  expect isolation "Учебные отчёты относятся к разным SHA. На основной ветке без собственного запуска нет результата."
+  group "Качество / Сравнение версий"
+}
+
+scenario audit_tag_missing "Нет доступа к учебному снимку" {
+  priority high
+  given "Участник открывает отсутствующий тег или сравнение с недоступной версией."
+  use lesson: AuditLesson
+  step install: lesson.prepare
+  step refuse: lesson.absent
+  expect refusal "Atlas сообщает о недоступной версии. Тест или сравнение другой версии не появляется."
+  group "Качество / Сравнение версий"
+}

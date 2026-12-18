@@ -69,6 +69,13 @@ function setup(controls, body) {
       <button type="button" data-pb="next" ${label(uiText('Следующий шаг'))}>${glyph('next')}</button>
     </div>
     <input type="range" min="1" step="1" data-pb-position ${label(uiText('Шаг сценария'))}>
+    <div class="pb-map-tools">
+      <div class="pb-emphasis" role="group" aria-label="${uiText('Подсветка маршрута')}">
+        <button type="button" data-pb="whole">${uiText('Весь путь')}</button>
+        <button type="button" data-pb="focus">${uiText('Фокус на шаге')}</button>
+      </div>
+      <button type="button" data-pb="show-map" title="${uiText('Показать на карте')}">${uiText('К шагу')}${glyph('arrow', 14)}</button>
+    </div>
     <div class="pb-coverage"></div><div class="pb-gap"></div>`
   body.innerHTML = `<div class="pb-evidence"></div><div class="pb-current"></div>
     <div class="pb-extras"></div><div class="pb-checks"></div><div class="pb-route"></div>`
@@ -100,6 +107,10 @@ function controlsView(controls, data, cursor, frame, total, run) {
   find('[data-pb=previous]').disabled = cursor.position <= 0
   find('[data-pb=next]').disabled = cursor.position >= total - 1
   const range = find('[data-pb-position]')
+  find('.pb-map-tools').hidden = !frame
+  find('[data-pb=show-map]').hidden = !frame?.hasPath
+  find('[data-pb=whole]').setAttribute('aria-pressed', String(!cursor.focus))
+  find('[data-pb=focus]').setAttribute('aria-pressed', String(cursor.focus))
   range.hidden = !frame
   range.disabled = total < 2
   range.max = String(Math.max(total, 1))

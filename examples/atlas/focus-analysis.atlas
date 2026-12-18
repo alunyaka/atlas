@@ -1,0 +1,67 @@
+atlas "0.1"
+
+input FocusStep "Выделить текущий шаг на карте"
+input FocusLocate "Показать выбранный вызов на карте"
+input FocusRoute "Вернуться ко всему маршруту"
+
+module RouteFocus "Фокус на шаге" {
+  initial Route "Виден весь путь"
+  state Focused "Выделены участники и связи шага"
+  state Overview "Выделены системы на обзоре"
+  final Whole "Восстановлен вид всего пути"
+
+  transition focus Route -> Focused on FocusStep when "У шага есть путь на карте" path visit
+  transition move Focused -> Focused on MovePlayback path visit
+  transition pick Focused -> Focused on PickPlaybackCall path visit
+  transition locate Focused -> Focused on FocusLocate path visit
+  transition restore Focused -> Whole on FocusRoute path visit
+  transition overview Route -> Overview on FocusStep when "Компоненты свёрнуты до систем" path visit
+  transition advance Overview -> Overview on MovePlayback path visit
+  transition reset Overview -> Whole on FocusRoute path visit
+}
+
+requirement route_focus "Сосредоточиться на текущем шаге без перемещения карты" {
+  priority high
+  text "В проигрывателе участник выбирает весь маршрут или фокус на шаге. В фокусе выделены участники и связи шага, остальные элементы видны приглушёнными. Переход к соседнему шагу сохраняет масштаб и положение карты. Переместить карту к выбранному вызову можно отдельной командой."
+  transitions RouteFocus.focus, RouteFocus.move, RouteFocus.pick, RouteFocus.locate, RouteFocus.restore, RouteFocus.overview, RouteFocus.advance, RouteFocus.reset
+  scenarios focus_commit, focus_overview
+  group "Карта / Проигрывание"
+  annotation "Фокус относится к архитектурной карте. Он показывает путь в модели. Подтверждение фактического вызова доступно отдельно при наличии наблюдений запуска."
+}
+
+scenario focus_commit "Проследить сохранение коммита на плотной карте" {
+  priority high
+  given "Участник открыл qa_commit на отказе 5.1 и вручную сдвинул карту на уровне вызовов."
+  use view: RouteFocus
+  step focus: view.focus
+  step save: view.move
+  step push: view.pick
+  step retry: view.move
+  step locate: view.locate
+  step restore: view.restore
+  expect initial_route "При открытии проигрывателя выбран весь путь."
+  expect denied "На пятом шаге выделены редактор и API, репозиторий и связь публикации приглушены."
+  expect participants "На шестом шаге среди участников появляется репозиторий. Видны обе связи сохранения и публикации."
+  expect occurrence "На общей связи сохранения выделен номер 6.1."
+  expect call "После выбора 6.2 меняется текущий вызов, оба вызова шага остаются в фокусе."
+  expect retry "На седьмом шаге выделен номер 7.1, репозиторий снова приглушён."
+  expect layout "Места и размеры узлов и линии связей сохраняются при смене шага и вызова."
+  expect camera "До явной команды перехода карта сохраняет масштаб и ручное смещение."
+  expect locate "Команда «Показать на карте» и её короткий вариант «К шагу» над картой на узком экране возвращают текущий вызов в видимую область без смены масштаба."
+  expect restore "После выбора «Весь путь» остаются выбранными save_tests, qa_commit и седьмой шаг. Приглушение остальных шагов снимается."
+  group "Карта / Проигрывание"
+}
+
+scenario focus_overview "Разобрать маршрут на уровне систем с правами гостя" {
+  priority high
+  given "Гость на обзоре save_tests видит аналитику, а слои кода и тестов ему недоступны."
+  use view: RouteFocus
+  step focus: view.overview
+  step save: view.advance
+  step exit: view.reset
+  expect systems "Для пятого шага на обзоре выделены клиенты и сервер, система Git приглушена."
+  expect git "При переходе на шестой шаг в фокус входит система Git."
+  expect access "В фокусе гостю недоступны имена тестов, обработчики и номера вызовов."
+  expect exit "При возврате ко всему пути остаются выбранными шестой шаг и уровень обзора."
+  group "Карта / Видимость слоёв"
+}

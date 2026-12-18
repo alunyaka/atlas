@@ -461,6 +461,32 @@ class CompanyTests(CompanyCase):
             "login", self.credentials, status=413, headers=APP_HEADER | {"CONTENT_LENGTH": str(LIMIT + 1)}
         )
 
+    def test_qa_commit_writes_audit_once(self):
+        self.login()
+        self.request("files", project="desk", status=403)
+        branch = self.authenticated("create", {"revision": self.sha}, project="desk")["branch"]
+        target = {"project": "desk", "branch": branch}
+        editor = self.request("files", **target)
+        message = {"revision": self.sha, "message": "QA audit"}
+
+        def commits():
+            with self.state.db() as db:
+                return [tuple(row) for row in db.execute(
+                    "SELECT user,project,branch,revision FROM audit WHERE action='commit' ORDER BY id"
+                )]
+
+        forbidden = message | {"changes": {"domain.atlas": "forbidden"}}
+        self.authenticated("commit", forbidden, status=403, **target)
+        self.assertEqual(commits(), [])
+        patch = message | {"changes": {"tests.atlas": editor["files"]["tests.atlas"] + "\n# QA audit\n"}}
+        revision = self.authenticated("commit", patch, **target)["revision"]
+        self.assertNotEqual(revision, self.sha)
+        self.assertEqual(self.request("head", **target)["revision"], revision)
+        expected = [(self.credentials["name"], "desk", branch, revision)]
+        self.assertEqual(commits(), expected)
+        self.authenticated("commit", patch, status=409, **target)
+        self.assertEqual(commits(), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

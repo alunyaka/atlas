@@ -1,0 +1,10 @@
+atlas "0.1"
+
+test qa_commit_audit for save_tests {
+  runner "unittest"
+  level integration
+  target "tests/test_company.py::CompanyTests::test_qa_commit_writes_audit_once - 464:488"
+  covers audit
+  group "API / Редактор"
+  annotation "Тест читает таблицу audit в отдельной SQLite после реального коммита через WSGI. Проверяет автора, проект, ветку, новую ревизию и ровно одну запись. При отказе 403 записи нет, при повторе с ответом 409 дубля нет."
+}

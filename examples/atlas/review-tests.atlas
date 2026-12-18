@@ -75,7 +75,7 @@ test risk_distinct_objects for risk_counts {
 test risk_results_and_critical_gap for risk_counts {
   runner "unittest"
   level integration
-  target "tests/test_risk_metrics.py::RiskMetricsTests::test_results_and_critical_gap - 87:106"
+  target "tests/test_risk_metrics.py::RiskMetricsTests::test_results_and_critical_gap - 87:107"
   covers results, criticalGap
   group "Разработка / Риски выпуска"
   annotation "Для выбранной версии тест сравнивает число успешных, ошибочных, неполных и пропущенных проверок, а также проверок без данных. Успешный qa_commit не закрывает ожидание save_tests.audit."
@@ -91,7 +91,7 @@ test risk_no_evidence_is_not_zero for risk_access {
 test risk_evidence_by_area for risk_sources {
   runner "unittest"
   level integration
-  target "tests/test_risk_metrics.py::RiskMetricsTests::test_evidence_by_area - 108:133"
+  target "tests/test_risk_metrics.py::RiskMetricsTests::test_evidence_by_area - 109:134"
   covers area, period, history
   group "Разработка / Риски выпуска"
   annotation "Тест сравнивает перечень функций по всей карте и в Catalog, проверяет привязку дефекта, актуальность файлов и периоды с семью и нулём изменений."

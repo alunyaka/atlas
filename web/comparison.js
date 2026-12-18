@@ -5,6 +5,8 @@ import { icon, esc, count } from './model.js'
 import { mountGraph } from './graph.js'
 import { markerLink } from './trace.js'
 import { changesForMap, projectChanges } from './comparison-model.js'
+import { recheckChanges } from './recheck-model.js'
+import { recheckEntry, recheckPanel } from './recheck.js'
 
 const labels = {
   components: uiText('Компоненты'),
@@ -92,7 +94,7 @@ function summary(data, graph) {
       ${haveTests ? countChanges(changes.filter((r) => r.kind === 'tests')) : ''}</div>`
     }
     ${haveTests ? `<p class="cm-gaps">${uiText('Критические проверки без теста')} <b>${criticalGaps(left.model)} → ${criticalGaps(right.model)}</b></p>` : ''}
-    ${comparisonReadiness(data)}</div>`
+    ${comparisonReadiness(data)}${recheckEntry(data.rechecks)}</div>`
 }
 
 function changeList(data, indices = null) {
@@ -168,7 +170,7 @@ const fields = {
   events: uiText('События'),
   states: uiText('Состояния'),
 }
-function detail(data, row) {
+function detail(data, row, fromRecheck = false) {
   const blocks = Object.entries(sideLabels).map(([side, label]) => {
     const value = side === 'left' ? row.before : row.after
     const other = side === 'left' ? row.after : row.before
@@ -184,7 +186,8 @@ function detail(data, row) {
         })
         .join('')}</section>`
   })
-  return `<button type="button" class="cm-back" data-back>${icon('arrow-left', 15)}${uiText('Все изменения')}</button>
+  const back = fromRecheck ? uiText('К списку перепроверки') : uiText('Все изменения')
+  return `<button type="button" class="cm-back" ${fromRecheck ? 'data-rc-return' : 'data-back'}>${icon('arrow-left', 15)}${back}</button>
     <div class="cm-object">${opLabel(row.op)}${operations[row.op]} · ${labels[row.kind]}<h2>${esc(caption(row))}</h2><code>${esc(row.id)}</code></div>${blocks.join('')}`
 }
 
@@ -269,6 +272,36 @@ export function mountComparison(main, model, request, openFile) {
     else aside.innerHTML = summary(comparison, graph) + changeList(comparison)
     aside.scrollTop = 0
   }
+  function showRechecks() {
+    const top = aside.scrollTop
+    const list = document.createElement('section')
+    list.className = 'rc-panel'
+    list.innerHTML = recheckPanel(comparison)
+    const focus = (button, offset = 0) => {
+      aside.scrollTop = offset
+      button.focus({ preventScroll: true })
+      if (matchMedia('(max-width:760px)').matches) button.scrollIntoView({ block: 'start' })
+    }
+    list.querySelector('[data-rc-close]').onclick = () => {
+      inspect([])
+      focus(find('[data-review="recheck"]'), top)
+    }
+    list.addEventListener('click', (event) => {
+      const source = event.target.closest('[data-rc-source]')
+      if (!source) return
+      const offset = aside.scrollTop
+      aside.innerHTML = detail(comparison, comparison.changes[source.dataset.rcSource], true)
+      const back = find('[data-rc-return]')
+      back.onclick = () => {
+        // Keep disclosure state and focus on the exact link that opened this change.
+        aside.replaceChildren(list)
+        focus(source, offset)
+      }
+      focus(back)
+    })
+    aside.replaceChildren(list)
+    focus(list.querySelector('[data-rc-close]'))
+  }
   function display() {
     clean?.()
     plot.replaceChildren()
@@ -308,6 +341,7 @@ export function mountComparison(main, model, request, openFile) {
       const result = await request('compare', undefined, { ...state, revision: '' })
       if (current !== sequence) return
       comparison = changesForMap(result)
+      comparison.rechecks = recheckChanges(comparison)
       display()
     } catch (error) {
       if (current !== sequence) return
@@ -319,6 +353,7 @@ export function mountComparison(main, model, request, openFile) {
     const button = e.target.closest('button')
     if (!button) return
     const d = button.dataset
+    if (d.review === 'recheck') return showRechecks()
     if (d.review === 'impact') {
       const top = aside.scrollTop
       const host = document.createElement('section')

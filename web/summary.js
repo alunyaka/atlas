@@ -1,6 +1,7 @@
 import { uiText, locale } from './i18n.js'
 import { languageSummary } from './code-filter.js'
 import { renderTestSummary } from './test-catalog.js'
+import { coverageTable } from './coverage-table.js'
 import { icon, esc, count } from './model.js'
 import { visible, priorityPill, checkLink } from './trace.js'
 import { crumb } from './views.js'
@@ -166,6 +167,7 @@ export function summaryView(model) {
           : ''
       }
     </div>
+    ${coverageTable(model)}
     <h2>${uiText('Требуют внимания ·')} ${entries.length}</h2>
     ${!tests || !code ? `<p class="rs-access">${icon('info',16)}${uiText('Сводка ограничена вашими правами. Закрытые слои не проверялись.')}</p>` : ''}
     <p class="intro">${uiText('Здесь собраны пробелы в модели и незавершённые работы в доступных слоях.')}${tests ? ` ${uiText('Ошибки и пропуски из отчёта показаны отдельно от отсутствующих результатов.')}` : ''}</p>

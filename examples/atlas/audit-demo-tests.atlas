@@ -1,0 +1,17 @@
+atlas "0.1"
+
+test audit_demo_change for audit_change {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit_demo.py::verify_audit_change - 32:78"
+  covers before, delta, result, isolation
+  group "Браузер / Сравнение версий"
+}
+
+test audit_demo_unavailable for audit_tag_missing {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit_demo.py::verify_missing_tag - 81:90"
+  covers refusal
+  group "Браузер / Сравнение версий"
+}

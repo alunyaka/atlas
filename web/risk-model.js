@@ -142,7 +142,18 @@ export function compareRisks({ left, right }) {
   if ([left, right].some(v => availability(v.source, 'tests') || availability(v.source, 'analysis'))) return null
   const before = releaseSummary(left)
   const after = releaseSummary(right)
+  const wasCovered = new Set(values(left.model.tests).flatMap(t => t.covers.map(c => t.scenario + '.' + c)))
+  const gains = new Map()
+  for (const test of values(right.model.tests)) {
+    for (const check of test.covers) {
+      const id = test.scenario + '.' + check
+      if (wasCovered.has(id)) continue
+      if (!gains.has(id)) gains.set(id, { id, scenario: test.scenario, check, tests: [] })
+      gains.get(id).tests.push(test.id)
+    }
+  }
   return {
+    gains: [...gains.values()],
     before, after, delta: after.covered - before.covered, gaps: after.gaps,
     added: Object.keys(right.model.tests).filter(key => !Object.hasOwn(left.model.tests, key)),
     removed: Object.keys(left.model.tests).filter(key => !Object.hasOwn(right.model.tests, key)),

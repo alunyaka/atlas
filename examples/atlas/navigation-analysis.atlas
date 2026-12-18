@@ -1,0 +1,286 @@
+atlas "0.1"
+
+connection navHead "Версия открытой карты" { from Workspace to Api }
+connection navRun "Номер последнего отчёта" { from Api to Storage }
+connection navEditorHead "Версия в редакторе" { from Editor to Api }
+connection navHistory "История ветки" { from Workspace to Api }
+connection navDiff "Разница с открытой версией" { from Workspace to Api }
+
+input NavPoll "Проверить обновления открытой ветки"
+input NavReload "Загрузить изменившуюся карту"
+input NavEditorPoll "Проверить рабочую ветку в редакторе"
+input NavEdit "Изменить файл в редакторе"
+
+module LiveMap "Обновление открытой карты" {
+  initial Live "Открыта последняя загруженная версия ветки"
+  state Offline "Связь прервана"
+  state Changed "Обнаружено обновление"
+  final Login "Нужен новый вход"
+
+  transition revision Live -> Changed on NavPoll when "Ветка указывает на другой коммит" path navHead
+  transition report Live -> Changed on NavPoll when "Доступны тесты и изменился номер отчёта" path navHead, navRun
+  transition layout Live -> Changed on NavPoll when "Изменилась конфигурация слоёв" path navHead
+  transition reload Changed -> Live on NavReload when "Участник по-прежнему просматривает карту без открытого диалога и проигрывателя" path workspace
+  transition disconnect Live -> Offline on NavPoll when "Нет ответа от сервера" path navHead
+  transition restore Offline -> Live on NavPoll when "Сервер ответил, версия не менялась" path navHead
+  transition expired Live -> Login on NavPoll when "После отзыва роли сервер вернул 401" path navHead
+}
+
+module LiveEditor "Обновление во время правки" {
+  initial Clean "Редактор открыт без правок"
+  state Incoming "Изменилась версия файлов"
+  state Editing "Есть локальная правка"
+  state Pending "Проверяется новая версия поверх правки"
+  final Compare "Требуется сравнение версий"
+
+  transition update Clean -> Incoming on NavEditorPoll when "Ветка изменилась, в редакторе нет правок и открытого диалога" path navEditorHead
+  transition load Incoming -> Clean on NavReload path files
+  transition change Clean -> Editing on NavEdit path edit
+  transition detect Editing -> Pending on NavEditorPoll when "Ветка изменилась после сохранения черновика" path navEditorHead
+  transition preserve Pending -> Compare on NavReload path files
+}
+
+requirement nav_workspace_refresh "Подхватить изменения ветки и сохранить незавершённую правку" {
+  priority critical
+  text "Карта ветки обновляется при смене коммита, конфигурации слоёв или доступного отчёта. При потере связи участник видит предупреждение и последнюю загруженную карту. Если сеанс отозван, нужен новый вход. Редактор отдельно следит за коммитом. При наличии правок он сохраняет их и предлагает сравнение."
+  transitions LiveMap.revision, LiveMap.report, LiveMap.layout, LiveMap.reload, LiveMap.disconnect, LiveMap.restore, LiveMap.expired, LiveEditor.update, LiveEditor.load, LiveEditor.change, Draft.save, LiveEditor.detect, LiveEditor.preserve
+  scenarios nav_follow_branch, nav_report_layout, nav_connection, nav_editor_changes
+  group "Проект / Обновление"
+  annotation "Карта проверяет ветку раз в 10 секунд и при возвращении во вкладку. Опрос карты приостановлен в скрытой вкладке, открытом диалоге, проигрывателе и редакторе. У закреплённой версии фонового опроса карты нет."
+}
+
+scenario nav_follow_branch "Коллега обновил открытую ветку" {
+  priority high
+  given "Открыто требование о таймере в рабочей ветке. Пока участник читает список веток, коллега меняет название требования в Git."
+  use map: LiveMap
+  step detect: map.revision
+  step refresh: map.reload
+  expect dialog "Пока открыт список веток, за интервал опроса карта не запрашивает версию и остаётся на прежнем коммите."
+  expect latest "После закрытия списка следующий опрос открывает то же требование с новым названием и коммитом в той же ветке."
+  group "Проект / Обновление"
+}
+
+scenario nav_report_layout "Новый отчёт и смена источников при том же коммите" {
+  priority high
+  given "Открыт тест timeout в main. Приходит отчёт о пропуске теста. Затем администратор задаёт пути трёх слоёв к тем же файлам Git и меняет порядок путей в аналитике."
+  use map: LiveMap
+  step result: map.report
+  step report: map.reload
+  step settings: map.layout
+  step layers: map.reload
+  step reorder: map.layout
+  step updated: map.reload
+  expect result "Без смены коммита в открытой карточке появился статус «Пропущен» из нового отчёта."
+  expect layout "Карта открывает тот же тест с новой конфигурацией. Видны сведения о слоях Git. Отчёт прежней конфигурации исчезает. При смене порядка путей карта обновляется даже без изменения коммита и номера отчёта."
+  group "Проект / Обновление"
+}
+
+scenario nav_connection "Сетевой сбой и отзыв доступа" {
+  priority critical
+  given "Гость читает требование в main. Один запрос обновлений не доходит до сервера. После восстановления связи администратор отзывает роль гостя."
+  use map: LiveMap
+  step offline: map.disconnect
+  step online: map.restore
+  step revoked: map.expired
+  expect offline "При сетевом сбое Atlas предупреждает о недоступности синхронизации, оставляя прежнее требование на экране."
+  expect online "Следующий успешный опрос сообщает о восстановлении соединения. Версия осталась прежней."
+  expect expired "После ответа 401 вместо карты открывается форма входа."
+  group "Проект / Обновление"
+}
+
+scenario nav_editor_changes "Два обновления ветки до и после правки" {
+  priority critical
+  given "Владелец открыл редактор в рабочей ветке. Коллега сначала переименовал модуль в Git, а после сохранения личного черновика снова изменил его название."
+  use editor: LiveEditor
+  use draft: Draft
+  step check: editor.update
+  step read: editor.load
+  step rename: editor.change
+  step save: draft.save
+  step incoming: editor.detect
+  step conflict: editor.preserve
+  expect clean "До начала правки редактор подхватил новый коммит и название модуля."
+  expect saved "После второго обновления в редакторе и сохранённом личном черновике осталось локальное название, базой служит первый коммит коллеги."
+  expect blocked "Виден номер второго коммита и предложение сравнить версии. Создать коммит без сравнения нельзя."
+  group "Редактор / Обновление ветки"
+}
+
+input NavChooseBranch "Выбрать рабочую ветку"
+input NavListCommits "Открыть историю изменений"
+input NavShowDiff "Запросить изменения в доступных слоях"
+input NavPin "Открыть прошлый коммит"
+input NavLatest "Вернуться к последней версии"
+
+module BranchHistory "История рабочей ветки" {
+  initial Main "Открыта основная ветка"
+  state Working "Открыта рабочая ветка"
+  state History "Открыта история изменений"
+  state Difference "Видны изменения"
+  state Pinned "Открыта закреплённая версия"
+
+  transition switch Main -> Working on NavChooseBranch when "В меню выбрана опубликованная ветка atlas/" path visit, workspace
+  transition full Working -> History on NavListCommits when "Доступны все три слоя" path visit, navHistory, checkRepo
+  transition limited Working -> History on NavListCommits when "Хотя бы один слой скрыт" path visit, navHistory, checkRepo
+  transition compare History -> Difference on NavShowDiff path visit, navDiff
+  transition back Difference -> History on NavListCommits path visit, navHistory, checkRepo
+  transition pin History -> Pinned on NavPin path visit, workspace
+  transition latest Pinned -> Working on NavLatest path visit, workspace
+}
+
+requirement nav_history "Открыть другую ветку и проверить историю с учётом прав" {
+  priority high
+  text "Участник выбирает основную ветку или опубликованную ветку atlas/, сравнивает доступные изменения, открывает прежнюю версию для чтения и возвращается к последней. Если хотя бы один слой скрыт, история заменяет заголовки коммитов общим описанием и не возвращает теги."
+  transitions BranchHistory.switch, BranchHistory.full, BranchHistory.limited, BranchHistory.compare, BranchHistory.back, BranchHistory.pin, BranchHistory.latest
+  scenarios nav_working_history, nav_guest_history
+  group "Проект / История"
+  annotation "Для проекта с одним репозиторием показаны до 60 последних коммитов выбранной ветки. При ограниченных правах в истории остаются идентификаторы коммитов, авторы и даты."
+}
+
+scenario nav_working_history "От основной ветки до прошлого коммита другой ветки и обратно" {
+  priority high
+  given "В Git есть основная ветка, рабочие ветки Atlas и служебная ветка вне atlas/. В ветке коллеги изменены требование, привязка обработчика и тест."
+  use versions: BranchHistory
+  step branch: versions.switch
+  step history: versions.full
+  step main: versions.compare
+  step list: versions.back
+  step previous: versions.compare
+  step history_again: versions.back
+  step pinned: versions.pin
+  step head: versions.latest
+  expect branch "Список включает main и рабочие ветки Atlas, без служебной ветки. При смене ветки остаётся открытым то же требование."
+  expect subjects "История выбранной ветки начинается коммитом коллеги с его заголовком. В ответе сервера есть тег этой версии."
+  expect changes "Сравнение с main и с предыдущим коммитом показывает правки требования, реализации и теста."
+  expect pinned "Ссылка на предыдущую версию содержит её SHA. Видно прежнее название, редактирование и опрос ветки недоступны."
+  expect latest "Возврат к последней версии снимает закрепление в выбранной рабочей ветке и возвращает возможность правки."
+  group "Проект / История"
+}
+
+scenario nav_guest_history "История той же ветки для гостя" {
+  priority critical
+  given "Гость выбирает ветку коллеги с изменениями во всех трёх слоях. Гостю разрешено читать только аналитику."
+  use versions: BranchHistory
+  step branch: versions.switch
+  step history: versions.limited
+  step diff: versions.compare
+  expect hidden "В ответе сервера и окне истории вместо исходных заголовков показано «Изменения в репозитории». Список тегов пуст."
+  expect visible "В истории виден SHA выбранного коммита. В разнице с main видна только правка требования."
+  group "Проект / История"
+}
+
+input NavShare "Поделиться текущим экраном"
+input NavFollow "Перейти по ссылке участника"
+
+module SharedScreen "Ссылка на экран" {
+  initial Selected "Экран выбран"
+  state Copied "Адрес скопирован"
+  final Manual "Адрес выделен для ручного копирования"
+  final Visible "Открыта доступная часть экрана"
+  final Missing "Запрошенная карточка недоступна"
+
+  transition copy Selected -> Copied on NavShare when "Браузер разрешает запись в буфер" path visit
+  transition fallback Selected -> Manual on NavShare when "Браузер запретил запись в буфер" path visit
+  transition open Copied -> Visible on NavFollow when "Получателю доступен сценарий" path visit, workspace
+  transition deny Copied -> Missing on NavFollow when "Ссылка ведёт на тест, а получателю доступна только аналитика" path visit, workspace
+}
+
+requirement nav_sharing "Передать экран ветки или закреплённой версии" {
+  priority high
+  text "Команда «Поделиться» копирует адрес с проектом, веткой, открытым экраном и выбранным шагом. В адрес снимка также входит версия. Если буфер недоступен, адрес можно скопировать вручную. Получатель видит только разрешённые ему слои."
+  transitions SharedScreen.copy, SharedScreen.fallback, SharedScreen.open, SharedScreen.deny
+  scenarios nav_share_step, nav_share_test
+  group "Проект / Ссылки"
+}
+
+scenario nav_share_step "Гость открывает шаг сценария из ссылки разработчика" {
+  priority critical
+  given "Разработчик открыл шаг эскалации в ветке коллеги. Он делится шагом на вершине ветки и в более раннем снимке. Гость входит в отдельном сеансе."
+  use branch: SharedScreen
+  use snapshot: SharedScreen
+  step copy: branch.copy
+  step open: branch.open
+  step fixed: snapshot.copy
+  step read: snapshot.open
+  expect address "Скопирован точный адрес шага в рабочей ветке без закрепления коммита."
+  expect expanded "Гость видит раскрытый шаг в нужной ветке. Ответ проекта и экран не содержат привязок реализации и тестов."
+  expect snapshot "Адрес снимка содержит прежний SHA. У гостя открыт тот же шаг именно в этой версии."
+  group "Проект / Ссылки"
+}
+
+scenario nav_share_test "Ссылка на тест и запрет записи в буфер" {
+  priority critical
+  given "Участник делится открытым тестом timeout с гостем. При повторном копировании браузер блокирует доступ к буферу."
+  use shared: SharedScreen
+  use manual: SharedScreen
+  step copy: shared.copy
+  step restricted: shared.deny
+  step fallback: manual.fallback
+  expect private "Для гостя открывается «Страница не найдена». Карточка теста, маркер и исходник скрыты."
+  expect manual "После запрета записи в буфер весь адрес теста выделен в поле только для чтения."
+  group "Проект / Ссылки"
+}
+
+input NavIndex "Открыть дерево проекта"
+input NavFind "Ввести запрос"
+input NavSelect "Открыть совпадение"
+input NavReset "Очистить запрос клавишей Esc"
+
+module ProjectSearch "Поиск по дереву проекта" {
+  initial Project "Проект загружен"
+  state Ready "Доступно дерево проекта"
+  state Matches "Раскрыты совпадения"
+  state Empty "Ничего не найдено"
+
+  transition index Project -> Ready on NavIndex path visit
+  transition find Ready -> Matches on NavFind when "Найден доступный объект" path visit
+  transition select Matches -> Ready on NavSelect when "Выбрано требование, модуль, сценарий или переход" path visit
+  transition miss Ready -> Empty on NavFind when "В доступных данных совпадений нет" path visit
+  transition reset Empty -> Ready on NavReset path visit
+}
+
+requirement nav_search "Найти объект в дереве проекта" {
+  priority high
+  text "Участник находит объект по части названия, идентификатору, группе или тексту без учёта регистра и крайних пробелов. Поиск раскрывает совпадения. Можно открыть найденную карточку, перейти к обработчику или очистить пустой результат. Скрытые привязки не участвуют в поиске."
+  transitions ProjectSearch.index, ProjectSearch.find, ProjectSearch.select, ProjectSearch.miss, ProjectSearch.reset
+  scenarios nav_find_objects, nav_find_code
+  group "Карта / Навигация"
+}
+
+scenario nav_find_objects "Поиск требования, модуля и сценария о таймере" {
+  priority high
+  given "Открыта карта поддержки. Участник ищет одно и то же правило разными словами, затем модуль и сценарий."
+  use tree: ProjectSearch
+  step open: tree.index
+  step rule: tree.find
+  step requirement: tree.select
+  step by_module: tree.find
+  step details: tree.select
+  step example: tree.find
+  step by_case: tree.select
+  step none: tree.miss
+  step clear: tree.reset
+  expect rule "Клавиша / открывает поиск. По названию, ID и фрагменту текста требования раскрывается группа с одним и тем же правилом. Enter открывает его карточку."
+  expect transitions_visible "Название и ID находят один модуль, выбор открывает его переходы."
+  expect example "Название, ID, фрагмент исходных условий и текст ожидания находят один сценарий. Его можно открыть из результатов."
+  expect empty "Для запроса без совпадений показано «Ничего не найдено». Esc возвращает дерево без смены открытого сценария."
+  group "Карта / Навигация"
+}
+
+scenario nav_find_code "Поиск обработчика по группе и перехода по событию" {
+  priority high
+  given "Обработчик Work.escalate помещён в группу «Дежурство / Таймеры» и связан с задачей NAV-91. Разработчику доступен код, гостю только аналитика."
+  use developer: ProjectSearch
+  use guest: ProjectSearch
+  step open: developer.index
+  step group: developer.find
+  step binding: developer.select
+  step trigger: developer.find
+  step edge: developer.select
+  step limited: guest.index
+  step hidden: guest.miss
+  step reset: guest.reset
+  expect code "Группа, имя обработчика и ID перехода раскрывают одну привязку в «Реализации». Выбор ведёт к раскрытому Work.escalate."
+  expect trigger "Условие, название события и номер задачи находят тот же переход. В нём видны обработчик и номер задачи."
+  expect guest "У гостя нет раздела реализации. Имя обработчика и номер задачи не дают результатов."
+  group "Карта / Навигация"
+}

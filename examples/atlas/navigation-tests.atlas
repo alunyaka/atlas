@@ -1,0 +1,81 @@
+atlas "0.1"
+
+test navigation_working_history for nav_working_history {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_working_history - 106:135"
+  covers branch, subjects, changes, pinned, latest
+  group "Браузер / Навигация / История"
+}
+
+test navigation_guest_history for nav_guest_history {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_guest_history - 138:155"
+  covers hidden, visible
+  group "Браузер / Навигация / История"
+}
+
+test navigation_share_step for nav_share_step {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_share_step - 170:188"
+  covers address, expanded, snapshot
+  group "Браузер / Навигация / Ссылки"
+}
+
+test navigation_share_test for nav_share_test {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_share_test - 191:214"
+  covers private, manual
+  group "Браузер / Навигация / Ссылки"
+}
+
+test navigation_find_objects for nav_find_objects {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_find_objects - 234:260"
+  covers rule, transitions_visible, example, empty
+  group "Браузер / Навигация / Поиск"
+}
+
+test navigation_find_code for nav_find_code {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_find_code - 263:292"
+  covers code, trigger, guest
+  group "Браузер / Навигация / Поиск"
+}
+
+test navigation_follow_branch for nav_follow_branch {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_follow_branch - 311:330"
+  covers dialog, latest
+  group "Браузер / Навигация / Обновление"
+}
+
+test navigation_connection for nav_connection {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_connection - 333:353"
+  covers offline, online, expired
+  group "Браузер / Навигация / Обновление"
+}
+
+test navigation_report_layout for nav_report_layout {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_report_layout - 356:400"
+  covers result, layout
+  group "Браузер / Навигация / Обновление"
+}
+
+test navigation_editor_changes for nav_editor_changes {
+  runner "playwright"
+  level e2e
+  target "tests/browser_navigation.py::verify_editor_changes - 403:442"
+  covers clean, saved, blocked
+  group "Браузер / Навигация / Обновление"
+}

@@ -1,0 +1,34 @@
+atlas "0.1"
+
+test coverage_missing for coverage_gap {
+  runner "playwright"
+  level e2e
+  target "tests/browser_coverage.py::verify_gap - 35:86"
+  covers unique, distinction, filters, location, restore, text
+  group "Браузер / Таблица покрытия"
+  annotation "В demo-audit-before тест qa_commit прошёл. В таблице проверяются все пары сценарий и ожидание, два требования в строке save_tests.audit и отсутствие её привязки. После перехода на карту и возврата проверяется сохранение обоих фильтров и прокрутки."
+}
+test coverage_revision for coverage_report {
+  runner "playwright"
+  level e2e
+  target "tests/browser_coverage.py::verify_report - 89:108"
+  covers version, open
+  group "Браузер / Таблица покрытия"
+  annotation "В main видна привязка без отчёта. В demo-audit-after для qa_commit_audit есть результат. Проверяются итог и версия в строке и карточке теста."
+}
+test coverage_results for coverage_partial {
+  runner "playwright"
+  level e2e
+  target "tests/browser_coverage.py::verify_partial - 111:143"
+  covers pairs, gaps, reset
+  group "Браузер / Таблица покрытия"
+  annotation "Во временной копии магазина второй тест корзины добавлен в модель. Для первого отправлен отчёт с ошибкой. Проверяются две привязки в одной строке, два ожидания без теста у sold_out и сброс пустой выборки."
+}
+test coverage_permissions for coverage_guest {
+  runner "playwright"
+  level e2e
+  target "tests/browser_coverage.py::verify_guest - 146:156"
+  covers hidden
+  group "Браузер / Видимость слоёв"
+  annotation "Проверяется ограничение в сводке, отсутствие таблицы и счётчика для гостя. По прямой ссылке на карту скрытая проекция и адрес выбранного ожидания не восстанавливаются."
+}

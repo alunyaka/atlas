@@ -32,6 +32,29 @@
 }
 .ap-call > b[data-pb-number] { cursor: pointer; }
 
+/* Dim each inactive branch once, including its annotations. Keep pointer and
+   keyboard access to the rest of the map without changing any box metrics. */
+.am-board.pb-focused .pb-muted { opacity: .35; }
+.am-board.pb-focused .pb-muted .pb-muted,
+.am-board.pb-focused .pb-muted:is(:focus-within,:hover) { opacity: 1; }
+.am-board.pb-focused :is(.am-component,.am-system).pb-part {
+  border-color: #4277d3;
+  box-shadow: inset 0 0 0 1px #4277d3;
+}
+.am-board.pb-focused .am-component.pb-part,
+.am-board.pb-focused[data-level="0"] .am-system.pb-part { background: #f3f8ff; }
+.am-board.pb-focused .am-actor.pb-part i,
+.am-board.pb-focused .am-table.pb-part,
+.am-board.pb-focused .am-noted.pb-part > .am-actor i,
+.am-board.pb-focused .am-noted.pb-part > .am-table {
+  box-shadow: inset 0 0 0 2px #4277d3;
+}
+.am-board.pb-focused .am-wire:not(.pb-step-wire) { opacity: .2; }
+.am-board.pb-focused .am-wire-label:not(.pb-step-wire,:hover,:focus-visible) { opacity: .34; }
+.am-board.pb-focused .am-wire.pb-step-wire { stroke-width: 2.5; }
+.am-board.pb-focused .am-wire.pb-step-wire.am-current { stroke: #1b55c6; stroke-width: 3.5; }
+.am-board.pb-focused .am-wire-label.pb-step-wire:not(.am-current) { border-color: currentColor; }
+
 .pb-screen, .pb-controls {
   min-width: 0;
   background: white;
@@ -50,6 +73,7 @@
   grid-template-areas:
     "source count speed close"
     "motion scale scale scale"
+    "emphasis emphasis emphasis emphasis"
     "checks checks checks checks"
     "gap gap gap gap";
   gap: 5px;
@@ -104,6 +128,32 @@
 .pb-controls button:disabled { color: #a7b3c6; }
 .pb-controls .pb-toggle { color: white; background: var(--blue); }
 .pb-controls .pb-toggle:hover:enabled { color: white; background: #124dc4; }
+.am-page[data-projection="architecture"]:has(.am-field:not([hidden])) .pb-map-tools:not([hidden]) {
+  display: flex;
+}
+.pb-map-tools {
+  grid-area: emphasis;
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+.pb-map-tools [data-pb=show-map] { display: none; }
+.pb-emphasis {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: #eff3fb;
+}
+.pb-emphasis button { color: #475b7d; font-size: 12px; font-weight: 580; }
+.pb-emphasis button[aria-pressed=true] {
+  color: #184dbd;
+  background: white;
+  box-shadow: 0 1px 3px #334c7930;
+}
+.pb-emphasis button:focus-visible { outline: 2px solid #1858d6; outline-offset: -2px; }
 .pb-controls [data-pb-position] {
   grid-area: scale;
   width: 100%;
@@ -263,6 +313,7 @@
     grid-template-areas:
       "count motion speed close"
       "source scale scale scale"
+      "emphasis emphasis emphasis emphasis"
       "checks checks gap gap";
     padding: 5px 10px;
     gap: 3px;
@@ -271,6 +322,13 @@
   .pb-motion { gap: 1px; }
   .pb-controls button, .pb-body button, .pb-body summary { min-height: 40px; }
   .pb-controls button { min-width: 40px; }
+  .pb-map-tools [data-pb=show-map]:not([hidden]) {
+    display: flex;
+    color: #204fb7;
+    font-size: 12px;
+    font-weight: 580;
+    padding-inline: 5px;
+  }
   .pb-controls select[data-pb-speed], .pb-controls select[data-pb-mode] { height: 40px; }
   .pb-controls [data-pb=jump-details] { min-height: 35px; }
   .pb-controls .pb-coverage { grid-column: 1 / -1; min-width: 0; }

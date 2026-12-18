@@ -1,0 +1,37 @@
+atlas "0.1"
+
+test pytest_first_deviation for capture_deviation {
+  runner "unittest"
+  level integration
+  target "tests/test_results.py::ResultsTests::test_export_first_deviation - 194:229"
+  covers first, cause, private
+  group "CI / Маршрут теста"
+  annotation "Проверка запускает pytest во временной копии пилота поддержки. Повторный вызов после перехвата ошибки не дополняет начало маршрута."
+}
+
+test deviation_contract for validate_deviation {
+  runner "unittest"
+  level unit
+  target "tests/test_deviation.py::DeviationTests::test_validate_deviation - 24:72"
+  covers kinds, position, schema
+  group "Разработка / Маршрут теста"
+  annotation "Сверяются проверки полей перед импортом OTLP и серверная сверка с моделью пилота поддержки."
+}
+
+test deviation_visibility for isolate_deviation {
+  runner "unittest"
+  level integration
+  target "tests/test_deviation.py::DeviationApiTests::test_deviation_scope - 76:103"
+  covers access, refused, current
+  group "Сервер / Маршрут теста"
+  annotation "WSGI, Git и SQLite. Сравниваются ревизии и права. Отклонённая запись не замещает принятый отчёт."
+}
+
+test deviation_card for inspect_deviation {
+  runner "playwright"
+  level e2e
+  target "tests/browser_audit.py::verify_deviation - 278:352"
+  covers difference, jump, missing, uncertain
+  group "Браузер / Маршрут теста"
+  annotation "Временный сервер принимает другой переход, неверный источник события, отсутствие наблюдения и отчёт без этих полей. Пользователь открывает шаг 3 и переключается на другую версию."
+}

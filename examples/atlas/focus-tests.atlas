@@ -1,0 +1,18 @@
+atlas "0.1"
+
+test focus_commit_route for focus_commit {
+  runner "playwright"
+  level e2e
+  target "tests/browser_focus.py::verify_focus_commit - 44:110"
+  covers initial_route, denied, participants, occurrence, call, retry, layout, camera, locate, restore
+  group "Браузер / Проигрывание"
+  annotation "На уровне вызовов браузер сравнивает координаты и размеры узлов, линии связей и прокрутку карты при смене номеров 5.1, 6.1, 6.2 и 7.1. После ручной прокрутки на узком экране браузер нажимает «К шагу» и проверяет видимость 5.1. Перед выходом на каждом экране проверяется команда «Показать на карте»."
+}
+test focus_guest_overview for focus_overview {
+  runner "playwright"
+  level e2e
+  target "tests/browser_focus.py::verify_focus_overview - 113:132"
+  covers systems, git, access, exit
+  group "Браузер / Проигрывание"
+  annotation "Гость остаётся на уровне систем. Фокус выделяет систему Git на шаге save, сохраняя ограничения просмотра кода и тестов."
+}

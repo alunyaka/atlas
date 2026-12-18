@@ -1,0 +1,406 @@
+atlas "0.1"
+
+component AdminCli "Администрирование Atlas" { kind service parent Server }
+connection adminCommand "Команда администратора" { from Member to AdminCli }
+connection adminStorage "Данные администрирования" { from AdminCli to Storage }
+connection adminGit "Проверка источника Git" { from AdminCli to GitAdapter }
+connection adminData "Данные сервера и доступа" { from Api to Storage }
+
+input AdminSetAccount "Задать пароль и адрес автора"
+input AdminSignIn "Войти в проект"
+input AdminCheckSession "Проверить открытый сеанс"
+input AdminSetRole "Изменить права на проект"
+input AdminSetOperator "Изменить права администратора"
+
+module AdminAccount "Учётная запись автора" {
+  initial New "Автор ещё не зарегистрирован"
+  state Ready "Учётная запись создана"
+  state Active "Автор вошёл в Atlas"
+  state Reset "Пароль и адрес изменены"
+  final Restored "Автор вошёл с новым паролем"
+  transition invalid New -> New on AdminSetAccount when "Пароль короче 12 символов или адрес автора некорректен" path adminCommand
+  transition create New -> Ready on AdminSetAccount when "Данные корректны" path adminCommand, adminStorage
+  transition open Ready -> Active on AdminSignIn path callProject, sessions
+  transition reset Active -> Reset on AdminSetAccount when "Для того же имени указаны новые данные" path adminCommand, adminStorage
+  transition expired Reset -> Reset on AdminCheckSession when "Используется прежний сеанс" path callProject, sessions
+  transition refused Reset -> Reset on AdminSignIn when "Предъявлен старый пароль" path callProject
+  transition restore Reset -> Restored on AdminSignIn when "Предъявлен новый пароль" path callProject, sessions
+}
+
+requirement admin_accounts "Смена пароля и адреса автора" {
+  priority high
+  text "Оператор создаёт учётную запись командой user. Пароль должен содержать от 12 до 256 символов, адрес автора должен быть корректным. Повторная команда обновляет данные того же пользователя и завершает его прежние сеансы."
+  transitions AdminAccount.invalid, AdminAccount.create, AdminAccount.open, AdminAccount.reset, AdminAccount.expired, AdminAccount.refused, AdminAccount.restore
+  scenarios admin_reset_account
+  group "Администрирование / Доступ"
+}
+
+scenario admin_reset_account "Автор возвращается в Atlas после смены пароля" {
+  priority high
+  given "Оператор регистрирует нового автора. Позже автор просит заменить пароль и адрес для коммитов."
+  use account: AdminAccount
+  step invalid: account.invalid
+  step create: account.create
+  step open: account.open
+  step change: account.reset
+  step expired: account.expired
+  step denied: account.refused
+  step restore: account.restore
+  expect invalid "Короткий пароль и неверный адрес отклоняются без создания учётной записи."
+  expect created "Автор может войти с паролем длиной 12 символов."
+  expect address "Под тем же именем записан новый адрес автора."
+  expect expired "После смены пароля запрос с прежним сеансом получает 401."
+  expect refused "Старый пароль больше не подходит."
+  expect restored "С новым паролем автор получает действующий сеанс."
+  group "Администрирование / Доступ"
+}
+
+module AdminPermissions "Полномочия участника" {
+  initial Member "Участник имеет доступ к проекту"
+  state Operator "Доступно управление каталогом"
+  state Limited "Права на слои заданы вручную"
+  state Regular "Управление каталогом отозвано"
+  final Removed "Доступ к проекту отозван"
+  transition promote Member -> Operator on AdminSetOperator path adminCommand, adminStorage
+  transition invalid Operator -> Operator on AdminSetRole when "Закрыта обязательная аналитика" path adminCommand
+  transition assign Operator -> Limited on AdminSetRole when "Указаны права трёх слоёв с доступом к аналитике" path adminCommand, adminStorage
+  transition demote Limited -> Regular on AdminSetOperator path adminCommand, adminStorage
+  transition revoke Regular -> Removed on AdminSetRole when "Выбрано revoke" path adminCommand, adminStorage
+}
+
+requirement admin_permissions "Управление каталогом и права на слои проекта" {
+  priority critical
+  text "Оператор назначает администраторов каталога независимо от доступа к проектам. Команда grant принимает роль или три права в порядке аналитика, код, тесты. Доступ к аналитике обязателен. Изменение полномочий завершает сеансы участника."
+  transitions AdminPermissions.promote, AdminPermissions.invalid, AdminPermissions.assign, AdminPermissions.demote, AdminPermissions.revoke
+  scenarios admin_delegate_access
+  group "Администрирование / Доступ"
+}
+
+scenario admin_delegate_access "Дать право редактировать код и отдельно отозвать управление каталогом" {
+  priority critical
+  given "Участник уже вошёл в Atlas. Оператор даёт ему управление каталогом и меняет только права проекта поддержки."
+  use rights: AdminPermissions
+  step promote: rights.promote
+  step invalid: rights.invalid
+  step assign: rights.assign
+  step demote: rights.demote
+  step revoke: rights.revoke
+  expect sessions "После каждого успешного изменения полномочий старый сеанс недействителен."
+  expect administrator "Назначенный администратор получает доступ к каталогу."
+  expect invalid "Сочетание none,edit,read отклонено, действующие права сохранены."
+  expect layers "Сочетание read,edit,none разрешает читать аналитику, редактировать код и скрывает тесты."
+  expect demoted "После отзыва администрирования каталог закрыт, проект остаётся доступен."
+  expect revoked "После отзыва доступа проект поддержки закрыт."
+  expect other "Права на маркетплейс сохранены."
+  group "Администрирование / Доступ"
+}
+
+input AdminOpenCatalog "Запросить каталог подключений"
+input AdminList "Вывести список локальной командой list"
+
+module AdminCatalog "Каталог сервера" {
+  initial Requested "Выбран сервер Atlas"
+  state Visible "Доступны подключения и проекты"
+  final Listed "Перечень сверен с локальными настройками"
+  transition forbidden Requested -> Requested on AdminOpenCatalog when "Пользователь не управляет каталогом" path callProject
+  transition open Requested -> Visible on AdminOpenCatalog when "Пользователь назначен администратором" path callProject, adminData
+  transition list Visible -> Listed on AdminList path adminCommand, adminStorage
+}
+
+requirement admin_catalog "Состав каталога для администратора и оператора сервера" {
+  priority high
+  text "Каталог API показывает администратору все подключения и проекты сервера. Для сверки прав локальная команда list дополнительно выводит администраторов, пользователей и назначения. Пароли и ключи CI в выдачу не входят."
+  transitions AdminCatalog.forbidden, AdminCatalog.open, AdminCatalog.list
+  scenarios admin_inspect_catalog
+  group "Администрирование / Источники"
+}
+
+scenario admin_inspect_catalog "Сверить проекты и назначения на сервере" {
+  priority high
+  given "На сервере три проекта. Участник видит два из них. Оператор назначает его администратором каталога."
+  use catalog: AdminCatalog
+  step forbidden: catalog.forbidden
+  step open: catalog.open
+  step local: catalog.list
+  expect denied "До назначения участник получает 403 при запросе каталога."
+  expect projects "Администратор видит в каталоге все три проекта, включая проект без личного доступа."
+  expect repositories "В API перечислены все три подключения с основной веткой и доступностью."
+  expect listed "Команда list выводит все три подключения и проекта."
+  expect rights "В локальном списке видны назначенный администратор, адрес участника и его права в двух проектах."
+  expect private "В выдаче API и list отсутствуют пароль, ключ CI и их хранимые хеши."
+  group "Администрирование / Источники"
+}
+
+input AdminAddRepository "Подключить репозиторий"
+input AdminUpdateRepository "Изменить сайт и доступность подключения"
+input AdminSelectRepository "Выбрать источник для нового проекта"
+input AdminExistingProject "Открыть ранее подключённый проект"
+input AdminImportManifest "Подключить проект по манифесту"
+
+module AdminRepository "Допуск источника Git" {
+  initial Candidate "Выбран источник Git"
+  state Connected "Репозиторий зарегистрирован"
+  state InUse "Создан проект службы поддержки"
+  state Disabled "Подключение отключено для новых настроек"
+  final Existing "Ранее созданный проект читается"
+  transition denied Candidate -> Candidate on AdminAddRepository when "Адрес вне разрешённых хостов веб-интерфейса" path callProject
+  transition register Candidate -> Connected on AdminAddRepository when "Оператор проверил локальный источник через команду repository" path adminCommand, adminGit
+  transition connect Connected -> InUse on AdminSelectRepository when "Репозиторий доступен" path callProject, adminData
+  transition invalid InUse -> InUse on AdminUpdateRepository when "Адрес сайта содержит параметры запроса" path callProject
+  transition disable InUse -> Disabled on AdminUpdateRepository when "Выбран сайт GitLab и отключено использование в новых проектах" path callProject, adminData
+  transition blocked Disabled -> Disabled on AdminSelectRepository when "Отключённый источник выбран для нового проекта" path callProject, adminData
+  transition read Disabled -> Existing on AdminExistingProject path visit, workspace
+}
+
+requirement admin_repositories "Разрешённые репозитории и отключение подключения" {
+  priority high
+  text "Для регистрации через API хост Git должен входить в список разрешённых. Оператор сервера также может зарегистрировать локальный источник командой repository. Для ссылок на файлы задают сайт GitHub или GitLab по HTTPS без параметров. Отключение запрещает новые подключения, сохраняя чтение действующих проектов."
+  transitions AdminRepository.denied, AdminRepository.register, AdminRepository.connect, AdminRepository.invalid, AdminRepository.disable, AdminRepository.blocked, AdminRepository.read
+  scenarios admin_disable_repository
+  group "Администрирование / Источники"
+}
+
+scenario admin_disable_repository "Отключить источник после подключения службы поддержки" {
+  priority high
+  given "Оператор располагает локальным Git службы поддержки. Администратор использует это подключение для одного проекта, затем закрывает его для новых проектов."
+  use repo: AdminRepository
+  step denied: repo.denied
+  step register: repo.register
+  step connect: repo.connect
+  step invalid: repo.invalid
+  step disable: repo.disable
+  step blocked: repo.blocked
+  step read: repo.read
+  expect denied "API отклоняет адрес Git с неразрешённым хостом."
+  expect registered "После команды repository локальное подключение с веткой main доступно для создания проекта."
+  expect invalid "Сайт с параметрами запроса отклонён без изменения подключения."
+  expect settings "У отключённого источника сохранены новый HTTPS-адрес и тип GitLab."
+  expect blocked "Создать ещё один проект с отключённым источником нельзя."
+  expect existing "У ранее созданного проекта открывается прежняя версия карты."
+  group "Администрирование / Источники"
+}
+
+module AdminProject "Регистрация по манифесту" {
+  initial Pending "Идентификатор проекта свободен"
+  state Valid "Основная ветка и манифест проверены"
+  final Registered "Проект доступен по заданному имени"
+  transition missing Pending -> Pending on AdminImportManifest when "Основной ветки нет" path adminCommand, adminGit
+  transition malformed Pending -> Pending on AdminImportManifest when "Файл atlas.project.json повреждён" path adminCommand, adminGit
+  transition inspect Pending -> Valid on AdminImportManifest when "В выбранной ветке найден корректный манифест" path adminCommand, adminGit
+  transition save Valid -> Registered on AdminImportManifest path adminStorage
+}
+
+requirement admin_register_project "Проверка Git и манифеста до регистрации проекта" {
+  priority high
+  text "Команда project проверяет выбранную ветку и загружает модель по atlas.project.json до сохранения проекта. После отказа оператор может повторить подключение с тем же идентификатором."
+  transitions AdminProject.missing, AdminProject.malformed, AdminProject.inspect, AdminProject.save
+  scenarios admin_retry_registration
+  group "Администрирование / Источники"
+}
+
+scenario admin_retry_registration "Подключить службу поддержки после двух ошибок настройки" {
+  priority high
+  given "В локальном Git ветка main содержит модель службы поддержки, в другой ветке повреждён манифест."
+  use project: AdminProject
+  step missing: project.missing
+  step malformed: project.malformed
+  step inspect: project.inspect
+  step save: project.save
+  expect branch "При отсутствии основной ветки команда сообщает об ошибке."
+  expect manifest "Некорректный манифест блокирует регистрацию."
+  expect retry "Оба отказа оставляют идентификатор проекта и каталог его кэша свободными."
+  expect revision "После успешного подключения выведен коммит ветки main."
+  expect opened "При открытии проекта загружена модель службы поддержки из заданного подкаталога."
+  group "Администрирование / Источники"
+}
+
+input AdminLayerKey "Изменить ключ публикации слоя"
+input AdminPublishLayer "Опубликовать слой из пайплайна"
+input AdminCiKey "Изменить ключ отчётов CI"
+input AdminRun "Отправить отчёт по коммиту"
+
+module AdminLayerKeyring "Ключ публикации слоя" {
+  initial Empty "Ключ ещё не выпускался"
+  state Issued "Ключ выдан для одного слоя проекта"
+  state Rotated "Ключ заменён"
+  state Revoked "Ключ публикации отозван"
+  final Protected "Повторная публикация отклонена"
+  transition issue Empty -> Issued on AdminLayerKey path callProject, adminData
+  transition wrong Issued -> Issued on AdminPublishLayer when "Выбран другой слой или проект" path sourceSetupUpload, adminData
+  transition rotate Issued -> Rotated on AdminLayerKey path callProject, adminData
+  transition stale Rotated -> Rotated on AdminPublishLayer when "Предъявлен прежний ключ" path sourceSetupUpload, adminData
+  transition publish Rotated -> Rotated on AdminPublishLayer when "Предъявлен новый ключ нужного слоя" path sourceSetupUpload, adminData
+  transition revoke Rotated -> Revoked on AdminLayerKey path callProject, adminData
+  transition blocked Revoked -> Protected on AdminPublishLayer when "Предъявлен отозванный ключ" path sourceSetupUpload, adminData
+}
+
+requirement admin_layer_credentials "Смена ключа публикации отдельного слоя" {
+  priority critical
+  text "Администратор выпускает ключ для одного слоя API в одном проекте. После замены прежний ключ сразу теряет силу. Отзыв закрывает публикацию и сохраняет последний принятый снимок слоя."
+  transitions AdminLayerKeyring.issue, AdminLayerKeyring.wrong, AdminLayerKeyring.rotate, AdminLayerKeyring.stale, AdminLayerKeyring.publish, AdminLayerKeyring.revoke, AdminLayerKeyring.blocked
+  scenarios admin_rotate_layer_key
+  group "Администрирование / Ключи"
+}
+
+scenario admin_rotate_layer_key "Передать публикацию аналитики новому пайплайну" {
+  priority critical
+  given "Два проекта принимают слои через API. Администратор выдаёт ключ аналитики для первого проекта."
+  use keys: AdminLayerKeyring
+  step issue: keys.issue
+  step wrong: keys.wrong
+  step rotate: keys.rotate
+  step stale: keys.stale
+  step publish: keys.publish
+  step revoke: keys.revoke
+  step blocked: keys.blocked
+  expect issued "При выдаче возвращается ключ. В каталоге виден только факт выдачи."
+  expect scope "Ключ аналитики отклонён для другого слоя и другого проекта."
+  expect stale "После замены прежний ключ получает 401."
+  expect published "С новым ключом принята аналитика выбранного коммита."
+  expect revoked "После отзыва новый ключ получает 401."
+  expect retained "В каталоге остаётся последний принятый коммит аналитики."
+  group "Администрирование / Ключи"
+}
+
+module AdminReportKey "Ключ отчётов проекта" {
+  initial Empty "Нужен ключ приёма отчётов"
+  state Issued "Ключ проекта выдан"
+  state Rotated "Ключ проекта заменён"
+  state Recorded "Принят отчёт с новым ключом"
+  state Revoked "Ключ CI отозван"
+  final Protected "Повторный отчёт отклонён"
+  transition issue Empty -> Issued on AdminCiKey path adminCommand, adminStorage
+  transition wrong Issued -> Issued on AdminRun when "Выбран другой проект" path sendResult, adminData
+  transition rotate Issued -> Rotated on AdminCiKey path adminCommand, adminStorage
+  transition stale Rotated -> Rotated on AdminRun when "Предъявлен прежний ключ" path sendResult, adminData
+  transition save Rotated -> Recorded on AdminRun when "Проект и новый ключ совпадают" path sendResult, adminData
+  transition revoke Recorded -> Revoked on AdminCiKey path adminCommand, adminStorage
+  transition blocked Revoked -> Protected on AdminRun when "Предъявлен отозванный ключ" path sendResult, adminData
+}
+
+requirement admin_run_credentials "Выдача и отзыв ключа отчётов CI" {
+  priority critical
+  text "Оператор выпускает ключ ci-token для проекта. Повторная выдача заменяет секрет. Команда с --revoke закрывает приём отчётов по отозванному ключу и сохраняет ранее принятый результат."
+  transitions AdminReportKey.issue, AdminReportKey.wrong, AdminReportKey.rotate, AdminReportKey.stale, AdminReportKey.save, AdminReportKey.revoke, AdminReportKey.blocked
+  scenarios admin_rotate_report_key
+  group "Администрирование / Ключи"
+}
+
+scenario admin_rotate_report_key "Заменить ключ CI службы поддержки" {
+  priority critical
+  given "CI передаёт отчёт о запуске проверки для коммита службы поддержки. Оператор меняет ключ и затем отзывает его."
+  use keys: AdminReportKey
+  step issue: keys.issue
+  step wrong: keys.wrong
+  step rotate: keys.rotate
+  step stale: keys.stale
+  step save: keys.save
+  step revoke: keys.revoke
+  step blocked: keys.blocked
+  expect project "Отправка отчёта с этим ключом в маркетплейс получает 401."
+  expect rotation "Повторная выдача возвращает другой секрет."
+  expect stale "Прежний ключ больше не позволяет загрузить отчёт."
+  expect accepted "Отчёт с новым ключом доступен на выбранном коммите."
+  expect revoked "После отзыва нельзя заменить результат новым отчётом."
+  expect retained "Пользователь по-прежнему видит последний принятый отчёт."
+  group "Администрирование / Ключи"
+}
+
+input AdminAuditRecord "Записать событие журнала"
+input AdminAuditRead "Посмотреть события командой audit"
+input AdminBackupCreate "Скопировать базу командой backup"
+input AdminProbe "Проверить готовность сервера"
+
+module AdminAudit "Последние события сервера" {
+  initial Active "В журнале есть события"
+  state Filled "Накоплено больше ста событий"
+  final Reviewed "Последние события доступны оператору"
+  transition record Active -> Filled on AdminAuditRecord path adminData
+  transition read Filled -> Reviewed on AdminAuditRead path adminCommand, adminStorage
+}
+
+requirement admin_audit "Последние сто событий журнала" {
+  priority normal
+  text "Оператор получает командой audit до ста последних записей. Самая новая запись выводится первой даже при одинаковом времени событий. Выборка сохраняет пользователя, действие, проект, ветку и коммит."
+  transitions AdminAudit.record, AdminAudit.read
+  scenarios admin_recent_events
+  group "Администрирование / Эксплуатация"
+}
+
+scenario admin_recent_events "Найти последние события на границе выборки" {
+  priority normal
+  given "Оператор просматривает журнал после серии из 101 события с одинаковой отметкой времени."
+  use journal: AdminAudit
+  step record: journal.record
+  step read: journal.read
+  expect size "В выдаче ровно сто записей."
+  expect newest "События расположены в обратном порядке записи."
+  expect boundary "Самое старое событие серии не вошло в выдачу, но сохранилось в базе."
+  expect fields "В первой строке видны пользователь, действие, проект, ветка, коммит и время последнего события."
+  group "Администрирование / Эксплуатация"
+}
+
+module AdminBackup "Копия SQLite" {
+  initial Live "В проекте есть действующий сеанс"
+  state Saved "Копия создана без сеансов"
+  final Protected "Существующая копия сохранена"
+  transition create Live -> Saved on AdminBackupCreate when "Выбран новый файл" path adminCommand, adminStorage
+  transition exists Saved -> Protected on AdminBackupCreate when "Файл назначения уже существует" path adminCommand
+}
+
+requirement admin_backup "Защита активных сеансов и существующей резервной копии" {
+  priority high
+  text "Команда backup создаёт отдельную копию базы SQLite без активных сеансов, сохраняя их в рабочей базе. Если путь уже занят, команда завершается ошибкой и оставляет файл неизменным."
+  transitions AdminBackup.create, AdminBackup.exists
+  scenarios admin_backup_active
+  group "Администрирование / Эксплуатация"
+}
+
+scenario admin_backup_active "Скопировать базу во время работы участника" {
+  priority high
+  given "Участник вошёл в Atlas. Оператор создаёт копию и случайно повторяет команду с тем же путём."
+  use copy: AdminBackup
+  step create: copy.create
+  step repeat: copy.exists
+  expect data "Копия содержит исходные проекты и права пользователей."
+  expect sessions "Таблица сеансов в копии пуста."
+  expect live "Участник по-прежнему авторизован в рабочей базе."
+  expect protected "Повторная команда отклонена, содержимое копии осталось прежним."
+  group "Администрирование / Эксплуатация"
+}
+
+module AdminHealth "Готовность HTTP и SQLite" {
+  initial Running "Сервер принимает HTTP-запросы"
+  state Ready "Каталог проектов доступен"
+  state Unavailable "Чтение SQLite завершилось ошибкой"
+  final Restored "Каталог снова доступен"
+  transition get Running -> Ready on AdminProbe when "GET и доступна таблица проектов" path callProject, adminData
+  transition head Ready -> Ready on AdminProbe when "HEAD и доступна таблица проектов" path callProject, adminData
+  transition fail Ready -> Unavailable on AdminProbe when "SQLite не может прочитать каталог" path callProject, adminData
+  transition recover Unavailable -> Restored on AdminProbe when "Чтение восстановлено" path callProject, adminData
+}
+
+requirement admin_health "Проверка готовности сервера без обращения к Git" {
+  priority high
+  text "Без входа в Atlas оператор проверяет через /healthz возможность прочитать каталог проектов SQLite. GET возвращает признак готовности, HEAD возвращает тот же статус без тела. Ошибка чтения базы даёт 500. Доступность удалённых репозиториев требует отдельной проверки."
+  transitions AdminHealth.get, AdminHealth.head, AdminHealth.fail, AdminHealth.recover
+  scenarios admin_probe_storage
+  group "Администрирование / Эксплуатация"
+}
+
+scenario admin_probe_storage "Проверить готовность при сбое чтения базы и после восстановления" {
+  priority high
+  given "Мониторинг обращается к /healthz без сеанса. В ходе проверки таблица проектов временно недоступна."
+  use probe: AdminHealth
+  step get: probe.get
+  step head: probe.head
+  step fail: probe.fail
+  step recover: probe.recover
+  expect get "При доступном каталоге GET возвращает 200 и признак ok."
+  expect head "Ответ HEAD имеет статус 200 и ту же длину содержимого в заголовке, тело пусто."
+  expect failed "При ошибке чтения базы запросы GET и HEAD возвращают 500."
+  expect private "Ответ об ошибке не раскрывает имя таблицы или путь к базе."
+  expect recovery "После восстановления каталога GET снова возвращает 200."
+  expect local "Проверка готовности не запрашивает обновление репозитория Git."
+  group "Администрирование / Эксплуатация"
+}

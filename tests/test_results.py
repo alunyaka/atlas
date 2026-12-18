@@ -94,9 +94,9 @@ class ResultsTests(unittest.TestCase):
             "elapsed_minutes < SLA_MINUTES", "elapsed_minutes <= SLA_MINUTES"
         ), encoding="utf-8")
         result, = self.run_pytest("-k", "test_timeout", expected=1)["results"]
-        self.assertEqual(result, {"test": "timeout", "status": "failed",
+        self.assertEqual(result, {"test": "timeout", "status": "failed", "checks": ["before"],
                                   "steps": ["received", "ranked", "assigned", "waiting"],
-                                  "checks": ["before"]})
+                                  "deviation": {"step": "escalated", "kind": "transition", "observed": "job.wait"}})
 
     def test_declaration_or_partial_trace_cannot_pass_even_when_pytest_is_green(self):
         self.tests.write_text('''
@@ -190,3 +190,40 @@ def test_missing_description(atlas):
 
     def test_invalid_revision_is_not_exported(self):
         self.run_pytest(expected=4, sha="1234")
+
+    def test_export_first_deviation(self):
+        self.tests.write_text('''
+import pytest
+
+def test_regular(atlas):
+    received = atlas.step("form.accept")
+    ranked = atlas.step("triage.standard", via=received)
+    with pytest.raises(AssertionError):
+        atlas.step("job.expedite", via=ranked)
+    atlas.step("job.assign", via=ranked)
+
+def test_missing_description(atlas):
+    atlas.step("form.reject")
+    atlas.step("response.clarify")
+
+def test_timeout(atlas):
+    atlas.step("PRIVATE.request")
+
+def test_outage(atlas):
+    atlas.step("form.accept")
+    atlas.step("triage.urgent", via="PRIVATE")
+''', encoding="utf-8")
+        report = self.run_pytest(expected=1)
+        self.assertEqual(check_run(report, load(self.project / "atlas")), report)
+        results = {r["test"]: r for r in report["results"]}
+        self.assertEqual(results["regular"]["steps"], ["received", "ranked"])
+        self.assertEqual(results["regular"]["deviation"], {
+            "kind": "transition", "step": "assigned", "observed": "job.expedite",
+        })
+        self.assertEqual(results["missing_description"]["deviation"], {
+            "kind": "via", "step": "prompted", "observed": None,
+        })
+        self.assertNotIn("PRIVATE", json.dumps(report))
+        for test in ("timeout", "outage"):
+            self.assertEqual(results[test]["status"], "failed")
+            self.assertNotIn("deviation", results[test])

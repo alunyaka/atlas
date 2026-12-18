@@ -501,7 +501,7 @@ def run(browser, work, widths, output, cases):
     state = Store(work)
     projects = {"atlas": "Сам Atlas", "storefront": "Интернет-магазин", "marketplace": "Маркетплейс"}
     for name, title in projects.items():
-        sample(state, name, title)
+        sample(state, name, title, audit_demo=False)  # Exercise the original v1/v2 pair with an uncovered audit.
     repo = work / "samples/atlas.git"
     versions = tuple(git(repo, "rev-parse", tag).strip() for tag in ("demo-v1.0", "demo-v2.0"))
     passwords = {role: secrets.token_urlsafe(20) for role in ("owner", "guest")}

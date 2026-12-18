@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 import pytest
 
 from tools.atlas import AtlasError, load
+from tools.deviation import validate_deviation
 
 
 def pytest_addoption(parser):
@@ -45,9 +46,12 @@ def revision(config):
 
 
 class Trace:
-    def __init__(self, binding, scenario):
+    def __init__(self, binding, scenario, modules):
         self.binding = binding
         self.scenario = scenario
+        self.modules = modules
+        self.deviation = None
+        self.stopped = False
         self.steps = []
         self.checks = []
         self.phases = {}
@@ -60,11 +64,24 @@ class Trace:
     def step(self, action: str, *, via: str | None = None) -> str:
         """Сопоставить выполненную операцию и её причину с очередным шагом."""
         route = self.scenario["steps"]
+        if self.stopped:
+            self.reject("маршрут уже прерван")
         if len(self.steps) == len(route):
             self.reject(f"лишний шаг {action}")
         step = route[len(self.steps)]
         expected = f"{step['instance']}.{step['transition']}"
         if (action, via) != (expected, step["via"]):
+            # Keep the first mismatch even if the test catches AssertionError.
+            self.stopped = True
+            kind, observed = ("transition", action) if action != expected else ("via", via)
+            record = {"step": step["id"], "kind": kind, "observed": observed}
+            try:
+                self.deviation = validate_deviation(
+                    {"status": "failed", "steps": self.steps, "deviation": record}, self.scenario, self.modules
+                )
+            except ValueError:
+                # Unknown values stay in the local assertion. They can contain private text.
+                pass
             self.reject(f"ожидался {expected} via {step['via']}, получен {action} via {via}")
         self.steps.append(str(step["id"]))
         return self.steps[-1]
@@ -92,8 +109,11 @@ class Trace:
         return "passed" if complete else "incomplete"
 
     def result(self):
-        return {"test": str(self.binding["id"]), "status": self.status(),
-                "steps": self.steps, "checks": self.checks}
+        result = {"test": str(self.binding["id"]), "status": self.status(),
+                  "steps": self.steps, "checks": self.checks}
+        if self.deviation and result["status"] == "failed":
+            result["deviation"] = self.deviation
+        return result
 
 
 TRACE = pytest.StashKey[Trace]()
@@ -114,6 +134,7 @@ class Run:
             raise pytest.UsageError("Нужна метка --atlas-environment от 1 до 120 печатных символов")
         self.sha = revision(config) if self.report else None
         self.scenarios = model["scenarios"]
+        self.modules = model["modules"]
         self.targets = {}
         self.traces = {}
         for binding in model["tests"].values():
@@ -134,7 +155,7 @@ class Run:
             if item.nodeid in self.traces:
                 self.traces[item.nodeid].invalid = True
                 pytest.fail("Atlas — повтор запуска в одном отчёте")
-            trace = Trace(binding, self.scenarios[binding["scenario"]])
+            trace = Trace(binding, self.scenarios[binding["scenario"]], self.modules)
             self.traces[item.nodeid] = item.stash[TRACE] = trace
 
     @pytest.hookimpl(wrapper=True, tryfirst=True)

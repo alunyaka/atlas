@@ -140,7 +140,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with TemporaryDirectory() as work, sync_playwright() as pw:
         state = Store(Path(work))
-        sample(state, "atlas", "Сам Atlas")
+        sample(state, "atlas", "Сам Atlas", audit_demo=False)  # Exercise the original v1/v2 pair with an uncovered audit.
         baseline, current = add_working_branch(state)
         passwords = {role: secrets.token_urlsafe(20) for role in ("guest", "owner")}
         for role, password in passwords.items():

@@ -1,0 +1,96 @@
+atlas "0.1"
+
+input OpenCoverage "Развернуть покрытие в сводке"
+input FilterCoverage "Отобрать ожидания по важности и наличию тестов"
+input ClearCoverageFilters "Сбросить фильтры ожиданий"
+input LocateCoverage "Найти ожидание на карте"
+input ReadCoverage "Перейти к формулировке ожидания"
+input ReturnCoverage "Вернуться к списку ожиданий"
+input InspectCoverageTest "Открыть связанный автотест"
+input InspectCoverageResults "Сопоставить тесты с результатами выбранной версии"
+
+module CoverageTable "Покрытие требований и ожиданий" {
+  initial Project "Выбрана версия проекта"
+  state Rows "Ожидания и привязки видны в сводке"
+  state Filtered "Отобраны ожидания"
+  state Located "Ожидание выделено на карте"
+  state Selected "Ожидание выделено в сценарии"
+  state Results "Видны результаты связанных тестов"
+  final Card "Открыта карточка теста"
+  final Restricted "Слой тестов недоступен"
+
+  transition open Project -> Rows on OpenCoverage when "Участник может читать слой тестов" path visit
+  transition filter Rows -> Filtered on FilterCoverage path visit
+  transition map Filtered -> Located on LocateCoverage path visit
+  transition back Located -> Filtered on ReturnCoverage path visit
+  transition read Filtered -> Selected on ReadCoverage path visit
+  transition results Rows -> Results on InspectCoverageResults path visit
+  transition refine Results -> Filtered on FilterCoverage path visit
+  transition clear Filtered -> Rows on ClearCoverageFilters path visit
+  transition card Results -> Card on InspectCoverageTest when "У ожидания есть привязка" path visit
+  transition limited Project -> Restricted on OpenCoverage when "Участнику закрыт слой тестов" path visit
+}
+
+requirement coverage_table "Проверить покрытие ожиданий перед выпуском" {
+  priority high
+  text "В сводке участник видит каждое ожидание сценария один раз со всеми связанными требованиями и тестами. Признак критичности задаёт сценарий. Фильтры отсутствия теста и критичности работают по отдельности и вместе. Результат каждого теста относится к выбранной версии. Из строки доступны ожидание на карте, его текст в сценарии и карточки связанных тестов. При закрытом слое тестов таблица скрыта."
+  transitions CoverageTable.open, CoverageTable.filter, CoverageTable.map, CoverageTable.back, CoverageTable.read, CoverageTable.results, CoverageTable.refine, CoverageTable.clear, CoverageTable.card, CoverageTable.limited
+  scenarios coverage_gap, coverage_report, coverage_partial, coverage_guest
+  group "Качество / Выпуск"
+  annotation "Пройденный тест подтверждает только свой результат. Привязка появляется из covers. Ожидание без теста, версия без отчёта и тест без результата в частичном отчёте требуют разных действий."
+}
+
+scenario coverage_gap "Найти критическое ожидание без теста" {
+  priority critical
+  given "В первом учебном снимке «Самого Atlas» тест коммита прошёл, но проверяет четыре ожидания из пяти. Проверяющий ищет пробел с записью в журнал."
+  use coverage: CoverageTable
+  step open: coverage.open
+  step filter: coverage.filter
+  step map: coverage.map
+  step back: coverage.back
+  step read: coverage.read
+  expect unique "У каждого ожидания своя строка. У записи в журнал видны оба требования о правах и защите от перезаписи."
+  expect distinction "У связанного теста виден успешный результат. Для записи в журнал указано «Без теста», результат отсутствует."
+  expect filters "Фильтры оставляют только ожидания без теста из критических сценариев."
+  expect location "В проекции тестов выделено именно ожидание записи в журнал выбранного сценария."
+  expect restore "При возврате из карты раскрыты прежние строки, сохранены оба фильтра и положение прокрутки."
+  expect text "Ссылка с текстом ожидания выделяет запись в журнал в сценарии коммита."
+  group "Качество / Таблица покрытия"
+}
+
+scenario coverage_report "Проверить новую привязку в другой версии" {
+  priority high
+  given "Во втором учебном снимке есть отдельный тест записи в журнал. Для основной ветки отчёт отсутствует."
+  use coverage: CoverageTable
+  step open: coverage.open
+  step results: coverage.results
+  step card: coverage.card
+  expect version "В основной ветке у привязанного теста указано отсутствие отчёта. В учебном снимке видны его версия и успешный результат новой проверки."
+  expect open "Ссылка на новый тест открывает его карточку с отчётом для выбранной версии."
+  group "Качество / Таблица покрытия"
+}
+
+scenario coverage_partial "Разобрать частичный отчёт магазина" {
+  priority high
+  given "В тестовой копии витрины товар в корзине проверяют два теста. Один завершился ошибкой, для другого нет результата. При отказе из-за остатков оба ожидания без теста."
+  use coverage: CoverageTable
+  step open: coverage.open
+  step results: coverage.results
+  step filter: coverage.refine
+  step clear: coverage.clear
+  expect pairs "В одной строке видны обе привязки. Для первого теста показано «Не пройден», для второго «Нет результата»."
+  expect gaps "Фильтр «Без теста» оставляет два ожидания отказа. Ошибка и отсутствие результата не создают пробел в привязках."
+  expect reset "В сочетании с критичностью выборка пуста. Сброс фильтров возвращает все четыре ожидания."
+  group "Качество / Таблица покрытия"
+}
+
+scenario coverage_guest "Проверить сводку без доступа к тестам" {
+  priority critical
+  given "Гость с доступом только к аналитике открывает сводку."
+  use access: Access
+  use coverage: CoverageTable
+  step permissions: access.guest
+  step limits: coverage.limited
+  expect hidden "Таблица и счётчик пробелов скрыты. В сводке объяснено ограничение прав."
+  group "Качество / Доступ"
+}

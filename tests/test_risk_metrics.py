@@ -86,6 +86,7 @@ class RiskMetricsTests(unittest.TestCase):
 
     def test_results_and_critical_gap(self):
         self.evaluate("""
+        delete raw.tests.qa_commit_audit // demo-v2.0, before the audit check was added
         const keys = Object.keys(raw.tests).filter(k => k !== 'qa_commit')
         source.report = {revision:source.revision, results:[
           {test:'qa_commit',status:'passed'}, {test:keys[0],status:'failed'},

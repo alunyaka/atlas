@@ -2,8 +2,8 @@ atlas "0.1"
 
 requirement qa_branch "Права тестировщика" {
   priority critical
-  text "Тестировщик может менять только файлы тестов в рабочей ветке. Основная ветка остаётся без изменений."
-  transitions Branch.protected, Branch.create, Branch.open, Branch.forbidden, Branch.save
+  text "Тестировщик может менять только файлы тестов в рабочей ветке. Основная ветка остаётся без изменений. Для опубликованного коммита журнал хранит одну запись с автором, проектом, веткой и новой ревизией. Запросы с отказом 403 и конфликтом 409 не добавляют записи о коммите."
+  transitions Branch.protected, Branch.create, Branch.open, Branch.forbidden, Branch.save, Branch.repeat
   scenarios save_tests
   group "Доступ / Роли"
   annotation "Роль QA разрешает читать аналитику и код. Право на запись проверяется на сервере для каждого изменённого файла."

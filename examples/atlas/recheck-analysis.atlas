@@ -1,0 +1,101 @@
+atlas "0.1"
+
+input FindRechecks "Сравнить условия двух версий"
+input InspectRecheck "Перепроверить после изменения"
+input InspectReason "К изменению"
+input ReturnToRechecks "К списку перепроверки"
+input ReadRelatedCheck "Открыть ожидание или тест выбранной стороны"
+
+module Recheck "Перепроверка после изменения" {
+  initial Pair "Выбраны две версии"
+  state Ready "Есть затронутые проверки"
+  state Reasons "Видны причины и связи"
+  state Change "Открыто исходное изменение"
+  final Bound "Открыта проверка конкретной версии"
+  final Clear "Нет проверок для перепроверки"
+  final Unknown "Недостаточно данных"
+
+  transition find Pair -> Ready on FindRechecks when "Читаются аналитика и тесты обеих версий, изменение затрагивает ожидание" path visit, compareQuery
+  transition clear Pair -> Clear on FindRechecks when "Оба слоя доступны, но затронутых ожиданий нет" path visit, compareQuery
+  transition unknown Pair -> Unknown on FindRechecks when "В одной из версий недостаточно данных о тестах или нет доступа" path visit, compareQuery
+  transition explain Ready -> Reasons on InspectRecheck path visit
+  transition inspect Reasons -> Change on InspectReason path visit
+  transition resume Change -> Reasons on ReturnToRechecks path visit
+  transition follow Reasons -> Bound on ReadRelatedCheck when "Связь существует в выбранной версии" path visit, workspace
+}
+
+requirement recheck_changes "Какие проверки стоит пересмотреть после изменения" {
+  priority high
+  text "В сравнении версий показать изменённое требование, переход или ожидание и объяснить связь с проверками. Открывать изменение и связанные объекты нужной стороны. Прежние связи отмечать отдельно. Рекомендация пересмотреть проверку не меняет ни покрытие, ни результат запуска. Без доступа к данным обеих сторон оценка невозможна."
+  transitions Recheck.find, Recheck.clear, Recheck.unknown, Recheck.explain, Recheck.inspect, Recheck.resume, Recheck.follow
+  scenarios recheck_deadline, recheck_scope, recheck_previous, recheck_unavailable, recheck_unchanged
+  group "Карта / История изменений"
+  link "https://github.com/alunyaka/atlas/issues/12"
+}
+
+scenario recheck_deadline "Проверить порог эскалации после изменения с 30 до 45 минут" {
+  priority high
+  given "В ветке Helpdesk изменены правило deadline, условие Work.escalate и ожидание sla_boundary.on_time. Привязка теста timeout прежняя."
+  use list: Recheck
+  step identify: list.find
+  step review: list.explain
+  step open: list.inspect
+  step back: list.resume
+  step related: list.follow
+  expect reasons "Видны три причины с прежним и новым порогами. Рекомендация перепроверить отделена от результата запуска."
+  expect detail "Из причины открывается исходное изменение. Возврат сохраняет раскрытую причину и фокус."
+  expect snapshot "Ссылки на ожидание и тест открывают ветку и точную ревизию со стороны «Стало»."
+  expect reverse "После смены сторон пороги меняются местами, ссылка ведёт в новую целевую версию."
+  expect language "В английском интерфейсе заголовок переведён, прежний порог остаётся выделенным."
+  group "Карта / История изменений"
+}
+
+scenario recheck_scope "Отобрать проверки по полям и прямым связям модели" {
+  priority high
+  given "У перехода несколько сценариев, а один сценарий содержит несколько ожиданий. Доступны разные результаты запуска."
+  use list: Recheck
+  step identify: list.find
+  step review: list.explain
+  expect rule "Явные сценарии требования ограничивают выборку, даже если его переходы встречаются в других сценариях."
+  expect routes "Если требование указывает только переходы, учитываются шаги с этими переходами."
+  expect edge "Изменение условия перехода затрагивает только сценарии, в которых он встречается."
+  expect repeat "Повторный шаг не дублирует проверку."
+  expect exact "Изменение одного ожидания затрагивает только его привязки внутри сценария."
+  expect independent "Результат запуска и доступ к коду не меняют список. Сравнение сохраняет исходные данные."
+  group "Карта / История изменений"
+}
+
+scenario recheck_previous "Отличить прежнюю связь от текущей" {
+  priority high
+  given "Ожидание удалено, добавлено или изменено. Связанный тест мог сменить проверку при том же ID."
+  use list: Recheck
+  step identify: list.find
+  step review: list.explain
+  expect removed "Для удалённого ожидания и прежней привязки указывается сторона «Было». Старая связь не приписывается новому ожиданию."
+  expect local "Одинаковые имена ожиданий из разных сценариев не объединяют их тесты."
+  expect added "Добавленное ожидание без теста можно проверить на стороне «Стало»."
+  expect swap "Обратное сравнение меняет направление и сторону прежних связей."
+  expect snapshot "Для прежней связи доступен тест на точной ревизии «Было». На стороне «Стало» видно ожидание без теста."
+  group "Карта / История изменений"
+}
+
+scenario recheck_unavailable "Сравнение при недоступном слое" {
+  priority critical
+  given "Гость не видит тесты или в одной версии слой отсутствует либо не прошёл валидацию."
+  use list: Recheck
+  step limit: list.unknown
+  expect guard "Без аналитики и тестов обеих сторон расчёт недоступен. Отсутствие сведений о правах также не разрешает расчёт."
+  expect hidden "Гость видит причину невозможности оценки без имён тестов, ссылок на них и счётчика перепроверки."
+  expect missing "При отсутствии тестового слоя только в правой версии указана нехватка данных."
+  group "Карта / История изменений"
+}
+
+scenario recheck_unchanged "Не назначать перепроверку без изменения правила" {
+  priority normal
+  given "Обе версии доступны. Меняются только оформление, порядок ссылок, файлы или привязки тестов."
+  use list: Recheck
+  step unchanged: list.clear
+  expect ignore "Перестановка ссылок требования и изменение метаданных или тестового слоя не создают причин."
+  expect empty "Для одинаковых версий показано отсутствие проверок для перепроверки."
+  group "Карта / История изменений"
+}

@@ -1,0 +1,70 @@
+atlas "0.1"
+
+implement AuditLesson.prepare {
+  status done
+  handler "audit_report"
+  source "tools/seed.py"
+  at Validator
+  call checkSelf "audit_report"
+  group "Качество / Сравнение версий"
+  annotation "При установке sample выполняет заданные тесты из поставки в изолированных каталогах и сохраняет результаты для каждого учебного коммита отдельно."
+}
+
+implement AuditLesson.first {
+  status done
+  handler "testCoverage"
+  source "web/views.js"
+  at Workspace
+  call visit "Открыть ссылку"
+  call navHistory "GET /api/history"
+  call auditTagsResolved "Список доступных тегов и SHA"
+  call workspace "GET /api/workspace"
+  group "Качество / Сравнение версий"
+  annotation "По тегу открывается конкретная ревизия. В карточке отдельно подсчитаны ожидания выбранного теста и всего сценария."
+}
+
+implement AuditLesson.compare {
+  status done
+  handler "coverageGains"
+  source "web/review.js"
+  at Workspace
+  call visit "Открыть ссылку"
+  call navHistory "GET /api/history"
+  call auditTagsResolved "Список доступных тегов и SHA"
+  call compareQuery "GET /api/compare"
+  group "Качество / Сравнение версий"
+  annotation "compareRisks ищет ожидания без теста в старой версии, получившие привязку в новой. Результат теста берётся из второй версии."
+}
+
+implement AuditLesson.follow {
+  status done
+  handler "renderObservations"
+  source "web/observations.js"
+  at Workspace
+  call visit "Открыть ссылку"
+  call workspace "GET /api/workspace"
+  group "Качество / Сравнение версий"
+  annotation "Ссылка открывает новый тест на точной ревизии со статусом проверки audit."
+}
+
+implement AuditLesson.current {
+  status done
+  handler "start"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Открыть ссылку"
+  call workspace "GET /api/workspace"
+  group "Качество / Сравнение версий"
+  annotation "Для основной ветки загружается её текущий отчёт. Учебные результаты не переносятся между ревизиями."
+}
+
+implement AuditLesson.absent {
+  status done
+  handler "resolveTags"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Открыть ссылку"
+  call navHistory "GET /api/history"
+  group "Качество / Сравнение версий"
+  annotation "Доступность тегов проверяется по истории с правами текущего пользователя до загрузки карты."
+}

@@ -1,0 +1,67 @@
+atlas "0.1"
+
+test recheck_threshold for recheck_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_recheck.py::RecheckTests::test_deadline - 50:75"
+  covers rule, edge, exact, independent
+  group "Сравнение / Область перепроверки"
+  annotation "При изменении deadline, Work.escalate и sla_boundary.on_time тест сверяет отдельные списки и независимость от результата запуска. Связи через переходы без явных сценариев и повторы проверяет recheck_routes."
+}
+test recheck_routes for recheck_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_recheck.py::RecheckTests::test_routes - 77:94"
+  covers routes, repeat
+  group "Сравнение / Область перепроверки"
+  annotation "Требование ссылается только на Work.ignore. Переход дважды встречается в delayed_timer."
+}
+test recheck_reassigned for recheck_previous {
+  runner "unittest"
+  level integration
+  target "tests/test_recheck.py::RecheckTests::test_previous - 96:119"
+  covers removed, local, added, swap
+  group "Сравнение / Область перепроверки"
+}
+test recheck_guard for recheck_unavailable {
+  runner "unittest"
+  level integration
+  target "tests/test_recheck.py::RecheckTests::test_unavailable - 121:139"
+  covers guard
+  group "Сравнение / Доступ к слоям"
+}
+test recheck_metadata for recheck_unchanged {
+  runner "unittest"
+  level integration
+  target "tests/test_recheck.py::RecheckTests::test_unrelated - 141:152"
+  covers ignore
+  group "Сравнение / Область перепроверки"
+}
+test recheck_sla for recheck_deadline {
+  runner "playwright"
+  level e2e
+  target "tests/browser_recheck.py::verify_recheck - 90:145"
+  covers reasons, detail, snapshot, reverse, language
+  group "Браузер / Сравнение версий"
+}
+test recheck_old_link for recheck_previous {
+  runner "playwright"
+  level e2e
+  target "tests/browser_recheck.py::verify_previous - 148:161"
+  covers snapshot
+  group "Браузер / Сравнение версий"
+}
+test recheck_limited for recheck_unavailable {
+  runner "playwright"
+  level e2e
+  target "tests/browser_recheck.py::verify_limited - 164:175"
+  covers hidden, missing
+  group "Браузер / Сравнение версий"
+}
+test recheck_same for recheck_unchanged {
+  runner "playwright"
+  level e2e
+  target "tests/browser_recheck.py::verify_empty - 178:183"
+  covers empty
+  group "Браузер / Сравнение версий"
+}

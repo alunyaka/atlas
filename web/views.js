@@ -1,4 +1,5 @@
 import { renderObservations } from './observations.js'
+import { routeEvidence } from './deviation.js'
 import { uiText } from './i18n.js'
 import { icon, button, esc, statesLabel, edgesLabel, theme, tile } from './model.js'
 import { annotationButton, withAnnotation } from './annotations.js'
@@ -172,14 +173,26 @@ function scenarioOutcome(model, s) {
   </details>`
 }
 
-function routeStrip(model, s) {
+function routeTile(step, evidence, size) {
+  if (step === evidence?.difference?.step)
+    return `<span class="tile ob-alert">${icon('circle-alert', size)}</span>`
+  // In a run report the Work module's usual checkmark would imply success.
+  if (evidence && step.mod.id === 'Work')
+    return `<span class="tile ob-work">${icon('workflow', size)}</span>`
+  return tile(step.mod.id, size)
+}
+
+function routeStrip(model, s, evidence) {
   const ready = s.steps.filter((step) => model.data.implements[step.ref]?.status === 'done').length
   return `<div class="path-strip" aria-label="${uiText('Быстрый переход к шагу')}">
     <div>${s.steps
       .map((step) => {
         const title = model.data.triggers[step.edge.on].title
         const label = `${uiText('Шаг')} ${step.num} · ${esc(step.mod.title)} (${esc(step.instance)}) · ${prose(title)}${step.edge.when ? ' · ' + prose(step.edge.when) : ''}`
-        return `<button data-via="${esc(step.id)}" title="${label}" aria-label="${label}">${tile(step.mod.id, 16)}<span>${step.num}</span></button>`
+        const status = step.num <= evidence?.count ? 'matched' : step.id === evidence?.difference?.step.id ? 'different' : ''
+        const info = status === 'matched' ? uiText('Шаг совпал') : uiText('Первое расхождение')
+        const description = status ? label + ' · ' + info : label
+        return `<button data-via="${esc(step.id)}"${status ? ` data-route-result="${status}"` : ''} title="${description}" aria-label="${description}">${routeTile(step, evidence, 16)}<span>${step.num}</span></button>`
       })
       .join(icon('arrow-right', 13))}</div>
     <div class="summary">${visible(model, 'code') ? `<span>${uiText('Реализовано')} <b>${ready} ${uiText('из')} ${s.steps.length}</b> ${uiText('шагов')}</span>` : ''}
@@ -188,7 +201,19 @@ function routeStrip(model, s) {
   </div>`
 }
 
-function stepRow(model, s) {
+function stepDifference(step, difference) {
+  if (step !== difference?.step) return ''
+  const {expected, actual} = difference
+  const from = expected.via || expected.id
+  const to = actual.via || actual.id || actual.title
+  return `<span class="ob-step-diff">
+    <b>${uiText('Расхождение')}</b>
+    <span title="${uiText('Ожидалось по модели')}">${esc(from)}</span> →
+    <span title="${uiText('Записано в отчёте')}">${esc(to)}</span>
+  </span>`
+}
+
+function stepRow(model, s, evidence) {
   const { mod, edge: t, viaStep: via } = s
   const src = mod.states[t.source].title,
     dst = mod.states[t.target].title
@@ -200,10 +225,11 @@ function stepRow(model, s) {
       : ''
   return `<details data-step="${esc(s.id)}" id="step-${esc(s.id)}" class="step ${theme(mod.id)}">
     <summary><span class="step-n">${s.num}</span>
-      <span class="step-name">${tile(mod.id, 18)}<span>${esc(mod.title)}${instance}</span></span>
+      <span class="step-name">${routeTile(s, evidence, 18)}<span>${esc(mod.title)}${instance}</span></span>
       <span class="stack"><strong>${prose(model.data.triggers[t.on].title)}</strong>
         ${t.when ? `<span class="step-condition">${prose(t.when)}</span>` : ''}
         <span class="step-route">${esc(src)} ${icon(t.source === t.target ? 'rotate-ccw' : 'arrow-right', 13)} ${esc(dst)}</span>
+        ${stepDifference(s, evidence?.difference)}
       </span>${b?.status !== 'done' ? statusPill(model, s.ref) : ''}${icon('chevron-down', 16)}</summary>
     <div class="inside">
       <div class="step-detail-head"><code>${esc(s.instance)}.${esc(t.id)}</code>
@@ -214,7 +240,21 @@ function stepRow(model, s) {
   </details>`
 }
 
+function testCoverage(scenario, test) {
+  const total = scenario.checks.length
+  if (!total) return ''
+  const gaps = scenario.checks.filter(check => !check.bound.length)
+  const count = n => `<b>${n} ${uiText('из')} ${total}</b>`
+  const gap = gaps.length ? `<a class="tc-gap" data-first-gap href="${checkLink(scenario, gaps[0])}">
+    ${icon('circle-dashed', 15)}${uiText('Без теста')} · ${gaps.length > 1 ? gaps.length : esc(gaps[0].id)}
+    ${icon('arrow-up-right', 14)}</a>` : ''
+  return `<div class="tc-coverage" data-test-coverage>
+    <span>${uiText('Этот тест')} ${count(test.covers.length)}</span>
+    <span>${uiText('Весь сценарий')} ${count(total - gaps.length)}</span>${gap}</div>`
+}
+
 export function routeView(model, s, test) {
+  const evidence = routeEvidence(model, test)
   if (test && !visible(model, 'tests'))
     return `<div class="page">${crumb(uiText('Автотесты'))}<h1>${uiText('Слой скрыт')}</h1></div>`
   return `<div class="page">${crumb(test ? uiText('Автотесты') : uiText('Сценарии'), null, test || s)}
@@ -223,12 +263,12 @@ export function routeView(model, s, test) {
     ${test ? `<a class="scenario-link" href="#/scenario/${esc(s.id)}">${icon('route', 17)}${prose(s.title)}${icon('arrow-up-right', 16)}</a>` : ''}
     <p class="intro">${prose(s.given)}</p>
     ${s.steps.some((step) => step.edge.path) ? `<a class="tag-link arch-back" href="#/architecture?${test ? 'test=' + esc(test.id) : 'scenario=' + esc(s.id)}&amp;zoom=3">${icon('network', 16)}${uiText('Показать на архитектуре')}</a>` : ''}
-    ${test ? renderObservations(model, test) : ''}
-    ${routeStrip(model, s)}
+    ${test ? testCoverage(s, test) + renderObservations(model, test, evidence) : ''}
+    ${routeStrip(model, s, evidence)}
     <div class="columns route-cols">
       <section>
         <div class="section-title"><h2>${uiText('Маршрут по модели')}</h2><code>${esc(s.id)}</code></div>
-        <div class="steps panel">${s.steps.map((step) => stepRow(model, step)).join('')}</div>
+        <div class="steps panel">${s.steps.map((step) => stepRow(model, step, evidence)).join('')}</div>
       </section>
       <section class="check-panel">${checksView(model, s, test)}</section>
     </div>

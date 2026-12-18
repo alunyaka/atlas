@@ -3,6 +3,7 @@ import { mountReconcile } from './reconcile.js'
 import { mountComparison } from './comparison.js'
 import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { overviewLink, summaryView } from './summary.js'
+import { mountCoverageTable } from './coverage-table.js'
 import { renderTestCatalog } from './test-catalog.js'
 import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
 import { mountGraph } from './graph.js'
@@ -317,6 +318,7 @@ function render() {
     main.innerHTML = `<div class="page"><h1>${title}</h1><a class="tag-link" href="#/">${uiText('Карта продукта')}</a></div>`
   }
   main.scrollTop = 0
+  if (type === 'summary' || type === 'runs') mountCoverageTable(main, model)
   if (fromCatalog) $('nav [data-tc-test][aria-current]')?.scrollIntoView({ block: 'nearest' })
   if (type === 'test' && sub === 'observations') {
     const control = main.querySelector('[data-obs-open]')

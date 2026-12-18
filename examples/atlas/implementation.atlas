@@ -2,6 +2,15 @@ atlas "0.1"
 
 artifact Workspace {
   technology "JS"
+  file "web/coverage-table.js"
+  file "web/coverage-table.css"
+  file "web/recheck-model.js"
+  file "web/recheck.js"
+  file "web/comparison.css"
+  file "web/deviation.js"
+  file "web/model.js"
+  file "web/playback-focus.js"
+  file "web/trace.css"
   file "web/test-catalog.js"
   file "web/test-catalog.css"
   file "web/summary.js"
@@ -60,6 +69,7 @@ artifact Editor {
 artifact EvidenceCli { technology "Python" file "tools/evidence.py" }
 artifact Api {
   technology "Python"
+  file "tools/deviation.py"
   file "tools/admin.py"
   file "tools/company.py"
   file "tools/service.py"

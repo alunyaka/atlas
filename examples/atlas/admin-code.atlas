@@ -1,0 +1,450 @@
+atlas "0.1"
+
+artifact AdminCli {
+  technology "Python"
+  file "tools/admin.py"
+  file "tools/catalog.py"
+}
+
+implement AdminAccount.invalid {
+  status done
+  handler "Store.account"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "user · проверить адрес и длину пароля"
+  group "Администрирование / Доступ"
+}
+implement AdminAccount.create {
+  status done
+  handler "Store.account"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "user · создать автора"
+  call adminStorage "INSERT users"
+  group "Администрирование / Доступ"
+}
+implement AdminAccount.open {
+  status done
+  handler "Store.login"
+  source "tools/admin.py"
+  at Api
+  call callProject "POST /api/login"
+  call sessions "INSERT sessions"
+  group "Администрирование / Доступ"
+}
+implement AdminAccount.reset {
+  status done
+  handler "Store.account"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "user · сменить данные"
+  call adminStorage "UPDATE users и DELETE sessions"
+  group "Администрирование / Доступ"
+  annotation "Команда user заменяет хеш пароля и адрес автора, затем снимает блокировку попыток и удаляет сеансы пользователя."
+}
+implement AdminAccount.expired {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/session"
+  call sessions "SELECT sessions"
+  group "Администрирование / Доступ"
+}
+implement AdminAccount.refused {
+  status done
+  handler "Store.login"
+  source "tools/admin.py"
+  at Api
+  call callProject "POST /api/login"
+  group "Администрирование / Доступ"
+}
+implement AdminAccount.restore {
+  status done
+  handler "Store.login"
+  source "tools/admin.py"
+  at Api
+  call callProject "POST /api/login"
+  call sessions "INSERT sessions"
+  group "Администрирование / Доступ"
+}
+
+implement AdminPermissions.promote {
+  status done
+  handler "Store.admin"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "administrator"
+  call adminStorage "INSERT administrators и DELETE sessions"
+  group "Администрирование / Доступ"
+}
+implement AdminPermissions.invalid {
+  status done
+  handler "permissions"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "grant · проверить три права"
+  group "Администрирование / Доступ"
+}
+implement AdminPermissions.assign {
+  status done
+  handler "Store.grant"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "grant · назначить права"
+  call adminStorage "INSERT OR REPLACE grants и DELETE sessions"
+  group "Администрирование / Доступ"
+  annotation "Аргумент команды может быть именем роли или тройкой прав. Изменение доступа к одному проекту завершает все сеансы пользователя."
+}
+implement AdminPermissions.demote {
+  status done
+  handler "Store.admin"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "administrator --revoke"
+  call adminStorage "DELETE administrators и DELETE sessions"
+  group "Администрирование / Доступ"
+}
+implement AdminPermissions.revoke {
+  status done
+  handler "Store.grant"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "grant revoke"
+  call adminStorage "DELETE grants и DELETE sessions"
+  group "Администрирование / Доступ"
+}
+
+implement AdminCatalog.forbidden {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog"
+  group "Администрирование / Источники"
+}
+implement AdminCatalog.open {
+  status done
+  handler "listing"
+  source "tools/catalog.py"
+  at Api
+  call callProject "GET /api/catalog"
+  call adminData "SELECT repositories, projects, layouts"
+  group "Администрирование / Источники"
+}
+implement AdminCatalog.list {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "list"
+  call adminStorage "Прочитать подключения, проекты, пользователей и права"
+  group "Администрирование / Источники"
+  annotation "Локальный вывод позволяет сопоставить учётные записи и выданные права. Команда не показывает хеши паролей и токенов."
+}
+
+implement AdminRepository.denied {
+  status done
+  handler "save_repo"
+  source "tools/catalog.py"
+  at Api
+  call callProject "POST /api/repository"
+  group "Администрирование / Источники"
+}
+implement AdminRepository.register {
+  status done
+  handler "save_repo"
+  source "tools/catalog.py"
+  at AdminCli
+  call adminCommand "repository"
+  call adminGit "Прочитать основную ветку Git"
+  group "Администрирование / Источники"
+  annotation "Команда repository передаёт локальный адрес в save_repo. После проверки основной ветки функция добавляет подключение в SQLite."
+}
+implement AdminRepository.connect {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call callProject "POST /api/save-project"
+  call adminData "Сохранить проект и конфигурацию слоёв"
+  group "Администрирование / Источники"
+}
+implement AdminRepository.invalid {
+  status done
+  handler "website"
+  source "tools/catalog.py"
+  at Api
+  call callProject "POST /api/repository"
+  group "Администрирование / Источники"
+}
+implement AdminRepository.disable {
+  status done
+  handler "save_repo"
+  source "tools/catalog.py"
+  at Api
+  call callProject "POST /api/repository"
+  call adminData "UPDATE repositories"
+  group "Администрирование / Источники"
+}
+implement AdminRepository.blocked {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call callProject "POST /api/save-project"
+  call adminData "SELECT repositories"
+  group "Администрирование / Источники"
+}
+implement AdminRepository.read {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call visit "Открыть ранее созданный проект"
+  call workspace "GET /api/workspace"
+  group "Администрирование / Источники"
+}
+
+implement AdminProject.missing {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "project · проверить ветку"
+  call adminGit "Прочитать список веток"
+  group "Администрирование / Источники"
+}
+implement AdminProject.malformed {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "project · проверить манифест"
+  call adminGit "Прочитать atlas.project.json"
+  group "Администрирование / Источники"
+}
+implement AdminProject.inspect {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "project · загрузить модель"
+  call adminGit "Прочитать файлы выбранной версии"
+  group "Администрирование / Источники"
+  annotation "Команда project проверяет модель во временном каталоге до регистрации проекта. После успешного разбора вызывает Store.register."
+}
+implement AdminProject.save {
+  status done
+  handler "Store.register"
+  source "tools/admin.py"
+  at AdminCli
+  call adminStorage "INSERT repositories и projects"
+  group "Администрирование / Источники"
+}
+
+implement AdminLayerKeyring.issue {
+  status done
+  handler "issue"
+  source "tools/pipeline.py"
+  at Api
+  call callProject "POST /api/layer-key · issue"
+  call adminData "INSERT OR REPLACE layer_keys"
+  group "Администрирование / Ключи"
+}
+implement AdminLayerKeyring.wrong {
+  status done
+  handler "authorize"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish"
+  call adminData "Проверить ключ проекта и слоя"
+  group "Администрирование / Ключи"
+}
+implement AdminLayerKeyring.rotate {
+  status done
+  handler "issue"
+  source "tools/pipeline.py"
+  at Api
+  call callProject "POST /api/layer-key · rotate"
+  call adminData "INSERT OR REPLACE layer_keys"
+  group "Администрирование / Ключи"
+}
+implement AdminLayerKeyring.stale {
+  status done
+  handler "authorize"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish"
+  call adminData "Сверить ключ после замены"
+  group "Администрирование / Ключи"
+}
+implement AdminLayerKeyring.publish {
+  status done
+  handler "publish"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish"
+  call adminData "INSERT publications"
+  group "Администрирование / Ключи"
+  annotation "Ключ повторно сверяется внутри блокировки перед записью. До появления остальных слоёв проект ожидает публикации."
+}
+implement AdminLayerKeyring.revoke {
+  status done
+  handler "issue"
+  source "tools/pipeline.py"
+  at Api
+  call callProject "POST /api/layer-key · revoke"
+  call adminData "DELETE layer_keys"
+  group "Администрирование / Ключи"
+}
+implement AdminLayerKeyring.blocked {
+  status done
+  handler "authorize"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish"
+  call adminData "Проверить наличие действующего ключа"
+  group "Администрирование / Ключи"
+}
+
+implement AdminReportKey.issue {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "ci-token"
+  call adminStorage "UPDATE projects.token"
+  group "Администрирование / Ключи"
+}
+implement AdminReportKey.wrong {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call sendResult "POST /api/run"
+  call adminData "Сверить ключ с проектом отчёта"
+  group "Администрирование / Ключи"
+}
+implement AdminReportKey.rotate {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "ci-token · заменить ключ"
+  call adminStorage "UPDATE projects.token"
+  group "Администрирование / Ключи"
+}
+implement AdminReportKey.stale {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call sendResult "POST /api/run"
+  call adminData "Сверить ключ после замены"
+  group "Администрирование / Ключи"
+}
+implement AdminReportKey.save {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call sendResult "POST /api/run"
+  call adminData "INSERT runs"
+  group "Администрирование / Ключи"
+  annotation "Обработчик App.api сверяет секрет до передачи тела отчёта в Project._action. Запись проходит после проверки данных запуска."
+}
+implement AdminReportKey.revoke {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "ci-token --revoke"
+  call adminStorage "Очистить projects.token"
+  group "Администрирование / Ключи"
+}
+implement AdminReportKey.blocked {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call sendResult "POST /api/run"
+  call adminData "Проверить наличие ключа проекта"
+  group "Администрирование / Ключи"
+}
+
+implement AdminAudit.record {
+  status done
+  handler "Store.audit"
+  source "tools/admin.py"
+  at Api
+  call adminData "INSERT audit"
+  group "Администрирование / Эксплуатация"
+}
+implement AdminAudit.read {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "audit"
+  call adminStorage "SELECT * FROM audit ORDER BY id DESC LIMIT 100"
+  group "Администрирование / Эксплуатация"
+  annotation "Порядок записей задаёт идентификатор события. Даже если время совпадает, в выдачу попадают последние сто записей."
+}
+
+implement AdminBackup.create {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "backup"
+  call adminStorage "Скопировать SQLite и очистить sessions в копии"
+  group "Администрирование / Эксплуатация"
+  annotation "Команда backup использует механизм резервного копирования SQLite. Она удаляет сеансы только в копии."
+}
+implement AdminBackup.exists {
+  status done
+  handler "main"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "backup · проверить путь назначения"
+  group "Администрирование / Эксплуатация"
+}
+
+implement AdminHealth.get {
+  status done
+  handler "App.__call__"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /healthz"
+  call adminData "SELECT id FROM projects LIMIT 1"
+  group "Администрирование / Эксплуатация"
+}
+implement AdminHealth.head {
+  status done
+  handler "App.__call__"
+  source "tools/company.py"
+  at Api
+  call callProject "HEAD /healthz"
+  call adminData "SELECT id FROM projects LIMIT 1"
+  group "Администрирование / Эксплуатация"
+}
+implement AdminHealth.fail {
+  status done
+  handler "App.__call__"
+  source "tools/company.py"
+  at Api
+  call callProject "GET или HEAD /healthz"
+  call adminData "Ошибка чтения projects"
+  group "Администрирование / Эксплуатация"
+  annotation "При ошибке чтения HTTP-ответ не включает подробности исключения. В журнал сервера записывается ошибка."
+}
+implement AdminHealth.recover {
+  status done
+  handler "App.__call__"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /healthz"
+  call adminData "SELECT id FROM projects LIMIT 1"
+  group "Администрирование / Эксплуатация"
+}

@@ -1,0 +1,67 @@
+atlas "0.1"
+
+implement RouteFocus.focus {
+  status done
+  handler "focusStep"
+  source "web/playback-focus.js"
+  at Workspace
+  call visit "Выделить узлы текущего шага и их родительские системы"
+  group "Карта / Проигрывание"
+}
+implement RouteFocus.move {
+  status done
+  handler "drawConnections"
+  source "web/architecture-wires.js"
+  at Workspace
+  call visit "Подсветить связи шага при переходе к следующему вызову"
+  group "Карта / Проигрывание"
+}
+implement RouteFocus.pick {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Переключить вызов внутри выделенного шага"
+  group "Карта / Проигрывание"
+}
+implement RouteFocus.locate {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Переместить карту к номеру вызова или видимому участнику"
+  group "Карта / Проигрывание"
+  annotation "На узком экране команда «К шагу» над картой выполняет то же действие show-map, что и «Показать на карте» в описании шага."
+}
+implement RouteFocus.restore {
+  status done
+  handler "mountPlayback"
+  source "web/playback.js"
+  at Workspace
+  call visit "Вернуть подсветку всего маршрута на том же шаге"
+  group "Карта / Проигрывание"
+}
+implement RouteFocus.overview {
+  status done
+  handler "focusStep"
+  source "web/playback-focus.js"
+  at Workspace
+  call visit "Выделить на обзоре свёрнутые системы шага"
+  group "Карта / Проигрывание"
+}
+implement RouteFocus.advance {
+  status done
+  handler "drawConnections"
+  source "web/architecture-wires.js"
+  at Workspace
+  call visit "Показать связи следующего шага на обзоре"
+  group "Карта / Проигрывание"
+}
+implement RouteFocus.reset {
+  status done
+  handler "renderPlayback"
+  source "web/playback-view.js"
+  at Workspace
+  call visit "Вернуть переключатель в положение «Весь путь»"
+  group "Карта / Проигрывание"
+}

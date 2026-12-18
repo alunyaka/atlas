@@ -410,7 +410,7 @@ def sign_in(page, url, role, password):
 
 def run(browser, work, widths, screenshots):
     state = Store(work)
-    sample(state, "atlas", "Сам Atlas")
+    sample(state, "atlas", "Сам Atlas", audit_demo=False)  # Exercise the original v1/v2 pair with an uncovered audit.
     passwords = {role: secrets.token_urlsafe(20) for role in ("guest", "owner")}
     for role, password in passwords.items():
         state.account(role, password, role + "@example.invalid")

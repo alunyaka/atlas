@@ -193,7 +193,7 @@ requirement editor_history "Контролировать изменения хо
 
 scenario update_condition "Точечная правка отказа в коммите QA" {
   priority high
-  given "Аналитик открыл «Сам Atlas», выбрал шаг denied сценария save_tests и уточняет условие Branch.forbidden."
+  given "В учебной версии demo-v2.0 проверка журнала ещё не добавлена. Аналитик открыл «Сам Atlas», выбрал шаг denied сценария save_tests и уточняет условие Branch.forbidden."
   use branch: Branch
   use flow: FlowCanvas
   use history: EditorHistory

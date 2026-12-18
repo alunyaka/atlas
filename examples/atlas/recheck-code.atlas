@@ -1,0 +1,62 @@
+atlas "0.1"
+
+implement Recheck.find {
+  status done
+  handler "recheckChanges"
+  source "web/recheck-model.js"
+  at Workspace
+  call compareQuery "GET /api/compare"
+  group "Интерфейс / Сравнение версий"
+  annotation "mountComparison получает два разрешённых снимка. recheckChanges сопоставляет требования, переходы и ожидания. У ожидания ключом служит пара из сценария и имени проверки."
+}
+implement Recheck.clear {
+  status done
+  handler "recheckChanges"
+  source "web/recheck-model.js"
+  at Workspace
+  call compareQuery "GET /api/compare"
+  group "Интерфейс / Сравнение версий"
+  annotation "Пустой список возможен только при доступе к аналитике и тестам обеих сторон. Само изменение привязки теста показывается в обычном сравнении."
+}
+implement Recheck.unknown {
+  status done
+  handler "recheckChanges"
+  source "web/recheck-model.js"
+  at Workspace
+  call compareQuery "GET /api/compare"
+  group "Интерфейс / Сравнение версий"
+  annotation "До обращения к проверкам сверяются access и availability. При нехватке данных recheckEntry и recheckPanel не показывают счётчик или ссылки."
+}
+implement Recheck.explain {
+  status done
+  handler "recheckPanel"
+  source "web/recheck.js"
+  at Workspace
+  call visit "Раскрыть изменённое поле и связанные проверки"
+  group "Интерфейс / Сравнение версий"
+}
+implement Recheck.inspect {
+  status done
+  handler "detail"
+  source "web/comparison.js"
+  at Workspace
+  call visit "Открыть исходное изменение сравнения"
+  group "Интерфейс / Сравнение версий"
+}
+implement Recheck.resume {
+  status done
+  handler "mountComparison"
+  source "web/comparison.js"
+  at Workspace
+  call visit "Вернуть список и фокус на выбранную причину"
+  group "Интерфейс / Сравнение версий"
+}
+implement Recheck.follow {
+  status done
+  handler "targets"
+  source "web/recheck.js"
+  at Workspace
+  call workspace "GET /api/workspace"
+  group "Интерфейс / Сравнение версий"
+  annotation "Ссылка в новой вкладке сохраняет проект, ветку и SHA стороны, к которой относится связь. Прежняя связь открывается в версии «Было»."
+}

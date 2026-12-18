@@ -264,3 +264,19 @@
 .rs-alert:hover { background: #ffe3e8; }
 .rs-risks [data-risk-priority=critical] { border-left: 3px solid #c13a50; }
 .rs-context { color: #516482; }
+
+.rs-gains { display: grid; gap: 7px; }
+.rs-gain {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  background: #eaf8f4;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.rs-gain + .rs-gain, .rs-gains summary + .rs-gain { margin-top: 6px; }
+.rs-gain a { color: #006955; }
+.rs-gain a:hover { text-decoration: underline; }
+.rs-gain [data-gain-test] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: #1d50b4; }
+.rs-gain code { white-space: normal; min-width: 0; }
+.rs-release .rs-gain span { margin: 0; font-size: 12px; }
