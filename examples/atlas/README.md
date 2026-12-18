@@ -64,8 +64,8 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 ## Найти проверку браузера
 
 1. В проекте [«Сам Atlas»](http://127.0.0.1:3001/?project=atlas&branch=main#/) откройте «Автотесты» → «Файлы» → «Сквозные». Для просмотра достаточно роли `developer`. Чтобы менять тесты, нужно право редактирования их слоя.
-2. Введите `browser_explore.py` в «Поиск по проекту». В дереве файла выберите `verify_route_layout`. Откроется тест [`map_reading_link_position`](http://127.0.0.1:3001/?project=atlas&branch=main#/test/map_reading_link_position). В сценарии `map_reading_link` найдите, что должно остаться выбранным при смене проекции.
-3. Нажмите на путь к файлу в карточке теста. В [исходнике](../../tests/browser_explore.py) найдите `selection()`. Она проверяет шестой шаг, тест `qa_commit` и закреплённую версию проекта.
+2. Введите `browser_explore.py` в «Поиск по проекту». В дереве файла выберите `verify_route_layout`. Откроется тест [`map_reading_link_position`](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?view=tests&test=map_reading_link_position&zoom=3). В сценарии `map_reading_link` найдите, что должно остаться выбранным при смене проекции.
+3. Выберите проекцию «Тесты» и нажмите на путь к файлу в карточке теста. В [исходнике](../../tests/browser_explore.py) найдите `selection()`. Она проверяет шестой шаг, тест `qa_commit` и закреплённую версию проекта.
 
 Повторите поиск по другому файлу. В таблице указаны ожидания, по которым можно проверить, что вы открыли нужный сценарий.
 

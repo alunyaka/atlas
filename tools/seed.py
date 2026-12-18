@@ -62,7 +62,7 @@ SAMPLE_LINKS = {
         "tests/test_sample_links.py": "93973c18ba0886f630bf87989c2367e8b7571169",
         "tests/test_self_demo.py": "e374675e36f139ec29aba9d3c8acf15ff965937f",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
-        "tests/test_test_catalog.py": None,
+        "tests/test_test_catalog.py": "055070c98f548314fb439cb9f3da93365e77e3da",
         "tests/test_traces.py": "62ef65566e84bd73cf083e78d0dd2f6a2f168bb9",
         "tests/test_validation.py": "a2acc675eb01bcf5107480dfc42d4c35f2fd3552",
         "tests/test_web.py": "5f6cba4611b4fc1dd1fe93f86c5f97bf5185b06a",
@@ -77,7 +77,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "62b1ad36fadf193946ee454429a65be9942d2ae6"
+        origin = "685b411a065960e3ec17bc4253adfe9141fa0ec1"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
