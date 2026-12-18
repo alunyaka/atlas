@@ -318,6 +318,7 @@ python tests/browser_navigation.py
 python tests/browser_recheck.py
 python tests/browser_studio.py
 python tests/browser_dsl_v1.py
+python tests/browser_lens.py
 ```
 
 `tools.check_self` сверяет пути, имена и диапазоны строк в модели с исходниками обоих наборов. Для каждого метода `unittest` и каждой самостоятельной проверки Playwright нужна ровно одна привязка. [Тест демо](tests/test_self_demo.py) дополнительно сверяет каталог с методами, которые находит загрузчик `unittest`.
