@@ -172,7 +172,7 @@ implement Session.pluginVerify {
   source "tools/plugins.py"
   at LoginPlugins
   call returnLogin "POST /auth/{id}/callback"
-  call checkLogin "Обработать форму в finish"
+  call checkLogin "Проверить ответ и разобрать идентификатор или подтверждённую личность в _resolve"
   call loginState "Однократно погасить запрос перед вызовом verify"
   group "Сервер / Плагины входа"
 }
@@ -199,7 +199,7 @@ implement Session.pluginAccept {
   handler "Store.plugin_session"
   source "tools/admin.py"
   at Api
-  call sessions "Создать сеанс только для существующей записи в users"
+  call sessions "Открыть сеанс по явной привязке только к существующей локальной записи"
   call sessionProvider "Записать способ входа и отпечаток настроек"
   group "Сервер / Сеансы"
 }
@@ -208,8 +208,84 @@ implement Session.pluginUnmapped {
   handler "finish"
   source "tools/plugins.py"
   at LoginPlugins
-  call checkLogin "Отклонить неизвестный идентификатор или отсутствующую учётную запись"
+  call checkLogin "Отклонить неизвестный идентификатор без автоматического создания или недопустимую явную привязку"
   group "Сервер / Плагины входа"
+}
+implement ExternalAccount.issue {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call resolveIdentity "В транзакции BEGIN IMMEDIATE найти или создать единственную привязку подтверждённой личности"
+  call identitySession "Создать отдельный сеанс той же учётной записи"
+  call sessionProvider "Записать способ входа"
+  group "Сервер / Внешние пользователи"
+}
+implement ExternalAccount.protect {
+  status done
+  handler "Store.account"
+  source "tools/admin.py"
+  at AdminCli
+  call adminCommand "Отклонить установку локального пароля"
+  call adminStorage "Проверить принадлежность записи в external_identities до изменений в users"
+  group "Сервер / Внешние пользователи"
+}
+implement Session.pluginProvision {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call resolveIdentity "В одной транзакции создать запись в users без пароля и сохранить связь в external_identities"
+  call identitySession "Создать сеанс для новой записи и зафиксировать её создание в журнале"
+  call sessionProvider "Связать сеанс со способом входа и отпечатком настроек"
+  group "Сервер / Внешние пользователи"
+}
+implement Session.pluginResume {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call resolveIdentity "Найти запись по хешу способа входа, издателя и внешнего идентификатора"
+  call identitySession "Создать сеанс для найденного пользователя"
+  call sessionProvider "Привязать новый сеанс к способу входа"
+  group "Сервер / Внешние пользователи"
+}
+implement Session.pluginCollision {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call resolveIdentity "При совпадении короткого ID без подтверждённой привязки не заменять пользователя и не создавать сеанс"
+  group "Сервер / Внешние пользователи"
+}
+implement Session.pluginGrants {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call sessions "Использовать идентификатор нового сеанса"
+  call sessionProvider "Учитывать только назначения текущего способа входа"
+  call storeGroups "Записать права для существующих проектов в session_grants и отразить выданные права в журнале"
+  group "Сервер / Групповые права"
+}
+implement Session.pluginAccess {
+  status done
+  handler "Store.access"
+  source "tools/admin.py"
+  at Api
+  call session "Определить доступные проекты для GET /api/session"
+  call resolveGroups "Для действующего сеанса объединить grants и session_grants по слоям через merge_permissions"
+  group "Сервер / Групповые права"
+}
+implement Session.pluginSuperseded {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call sessions "Перед выдачей нового сеанса удалить прежние сеансы пользователя через тот же плагин"
+  call sessionProvider "Ограничить отзыв текущим способом входа"
+  call storeGroups "Удалить прежние назначения по внешнему ключу даже при пустом списке групп"
+  group "Сервер / Групповые права"
 }
 implement Session.pluginRevoked {
   status done

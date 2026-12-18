@@ -43,70 +43,70 @@ test session_timeout for expired_session {
 test plugin_disabled_test for plugin_disabled {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_disabled - 85:93"
+  target "tests/test_plugins.py::PluginTests::test_disabled - 91:99"
   covers defaultLogin, insecure
   group "API / Плагины входа"
 }
 test plugin_configuration_test for plugin_configuration {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_configuration - 95:115"
+  target "tests/test_plugins.py::PluginTests::test_configuration - 101:121"
   covers explicit, invalid
   group "API / Плагины входа"
 }
 test plugin_discovery_test for plugin_discovery {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_discovery - 117:130"
+  target "tests/test_plugins.py::PluginTests::test_discovery - 123:136"
   covers publicList, info
   group "API / Плагины входа"
 }
 test plugin_start_test for plugin_start {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_start - 132:146"
+  target "tests/test_plugins.py::PluginTests::test_start - 138:152"
   covers request, redirect, browser
   group "API / Плагины входа"
 }
 test plugin_callback_test for plugin_callback {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_callback - 148:164"
+  target "tests/test_plugins.py::PluginTests::test_callback - 154:170"
   covers destination, rights, logout
   group "API / Плагины входа"
 }
 test plugin_mapping_test for plugin_mapping {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_mapping - 166:172"
+  target "tests/test_plugins.py::PluginTests::test_mapping - 172:178"
   covers exact, noAccount
   group "API / Плагины входа"
 }
 test plugin_state_test for plugin_state {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_state - 174:190"
+  target "tests/test_plugins.py::PluginTests::test_state - 180:196"
   covers binding, singleUse
   group "API / Плагины входа"
 }
 test plugin_form_test for plugin_form {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_form - 192:200"
+  target "tests/test_plugins.py::PluginTests::test_form - 198:206"
   covers format, limit
   group "API / Плагины входа"
 }
 test plugin_failure_test for plugin_failure {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_failure - 202:208"
+  target "tests/test_plugins.py::PluginTests::test_failure - 208:214"
   covers private, consumed
   group "API / Плагины входа"
 }
 test plugin_revocation_test for plugin_revocation {
   runner "unittest"
   level integration
-  target "tests/test_plugins.py::PluginTests::test_revocation - 210:230"
+  target "tests/test_plugins.py::PluginTests::test_revocation - 216:236"
   covers revoked, retained
   group "API / Плагины входа"
 }
@@ -117,6 +117,55 @@ test plugin_ui_test for plugin_ui {
   covers choice, failure, start, limited
   group "Браузер / Плагины входа"
   annotation "Браузер открывает Atlas по HTTPS. Тестовая страница возвращает форму входа с другого сайта. Проверяются отмена и повторная попытка."
+}
+test plugin_provision_test for plugin_provision {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_provision - 244:263"
+  covers account, stable, audit
+  group "API / Внешние пользователи"
+}
+test plugin_isolation_test for plugin_isolation {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_isolation - 265:283"
+  covers distinct, explicit, occupied
+  group "API / Внешние пользователи"
+}
+test plugin_parallel_provision_test for plugin_parallel_provision {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_parallel_provision - 285:297"
+  covers unique
+  group "API / Внешние пользователи"
+}
+test plugin_group_access_test for plugin_group_access {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_group_access - 299:326"
+  covers levels, scope, temporary, audit
+  group "API / Групповые права"
+}
+test plugin_group_refresh_test for plugin_group_refresh {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_group_refresh - 328:349"
+  covers revoked, current, independent
+  group "API / Групповые права"
+}
+test plugin_group_config_test for plugin_group_config {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_group_config - 351:368"
+  covers rules, legacy, malformed
+  group "API / Групповые права"
+}
+test plugin_group_revocation_test for plugin_group_revocation {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_group_revocation - 370:387"
+  covers clean, removed
+  group "API / Групповые права"
 }
 test project_access for switch_project {
   runner "unittest"

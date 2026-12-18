@@ -16,9 +16,17 @@ component Storage "atlas" { kind database parent Server }
 component Sessions "sessions" { kind table parent Storage }
 component LoginFlows "auth_flows" { kind table parent Storage }
 component PluginSessions "plugin_sessions" { kind table parent Storage }
+component ExternalIdentities "external_identities" {
+  kind table parent Storage
+  annotation "Постоянная связь внешней личности с автоматически созданной учётной записью."
+}
+component SessionGrants "session_grants" {
+  kind table parent Storage
+  annotation "Права от групп для конкретного проекта и сеанса. При удалении сеанса они исчезают."
+}
 component LoginPlugins "Плагины входа" {
   kind service parent Server
-  annotation "Сервер загружает только явно разрешённые оператором модули Python. Плагин подтверждает внешний идентификатор. Atlas находит связанную учётную запись, открывает сеанс и проверяет права."
+  annotation "Сервер загружает только разрешённые оператором модули Python. Плагин подтверждает внешний идентификатор и может сообщить издателя и группы. Atlas определяет учётную запись и права на проекты."
 }
 component Drafts "drafts" { kind table parent Storage }
 component Scans "scans" { kind table parent Storage }
@@ -47,6 +55,10 @@ connection returnLogin "Возврат формы входа" { from Member to A
 connection checkLogin "Обращение к плагину" { from Api to LoginPlugins }
 connection loginState "Одноразовый запрос входа" { from LoginPlugins to LoginFlows protocol "SQLite" }
 connection sessionProvider "Связь сеанса со способом входа" { from Sessions to PluginSessions protocol "SQLite" }
+connection resolveIdentity "Привязка внешней личности" { from Api to ExternalIdentities protocol "SQLite" }
+connection identitySession "Сеанс внешней учётной записи" { from ExternalIdentities to Sessions protocol "SQLite" }
+connection storeGroups "Роли групп на время сеанса" { from PluginSessions to SessionGrants protocol "SQLite" }
+connection resolveGroups "Права на слои проектов" { from Api to SessionGrants protocol "SQLite" }
 connection drafts "Личные черновики" { from Api to Drafts }
 connection push "Публикация ветки" {
   from Api to Origin

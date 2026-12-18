@@ -146,7 +146,7 @@ scenario plugin_callback "Войти с прежними правами и за�
 
 scenario plugin_mapping "Отклонить вход без точной привязки к учётной записи" {
   priority critical
-  given "Ответ проверен, но внешний идентификатор не совпадает с настройкой или указанная учётная запись отсутствует."
+  given "Автоматическое создание отключено. Ответ проверен, но внешний идентификатор не совпадает с настройкой или указанная учётная запись отсутствует."
   use user: Session
   step begin: user.pluginStart
   step check: user.pluginVerify
@@ -232,6 +232,177 @@ scenario plugin_ui "Выбрать внешний вход на странице
   expect start "После подтверждения браузер возвращается к исходному адресу, включая проект и раздел карты."
   expect limited "Видна кнопка выхода. У пользователя нет доступных проектов и прав администратора."
   group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_provision "Войти впервые и вернуться в ту же учётную запись" {
+  priority critical
+  given "Оператор разрешил автоматическое создание. Плагин подтвердил новую внешнюю личность без назначений на проекты."
+  use first: Session
+  use next: Session
+  use local: Session
+  use external: ExternalAccount
+  step begin: first.pluginStart
+  step verify: first.pluginVerify
+  step create: first.pluginProvision
+  step refuse: local.refuse
+  step protect: external.protect
+  step again: next.pluginStart
+  step confirm: next.pluginVerify
+  step reuse: next.pluginResume
+  expect account "У новой записи есть собственный идентификатор и адрес для коммитов. Войти по паролю или задать его нельзя. Проектов и прав администратора нет."
+  expect stable "Повторный вход после перезапуска открывает ту же запись без дубликата."
+  expect audit "Журнал фиксирует создание один раз и не раскрывает внешний идентификатор."
+  group "Учётная запись / Внешние пользователи"
+}
+
+scenario plugin_isolation "Различить внешние личности и защитить локальные записи" {
+  priority critical
+  given "У разных провайдеров и издателей встречается одинаковый внешний идентификатор. Для одного пользователя задана явная привязка, а один из вычисленных идентификаторов занят."
+  use first: Session
+  use other: Session
+  use linked: Session
+  use missing: Session
+  use conflict: Session
+  step begin: first.pluginStart
+  step verify: first.pluginVerify
+  step create: first.pluginProvision
+  step another: other.pluginStart
+  step confirm: other.pluginVerify
+  step separate: other.pluginProvision
+  step known: linked.pluginStart
+  step match: linked.pluginVerify
+  step local: linked.pluginAccept
+  step broken: missing.pluginStart
+  step resolve: missing.pluginVerify
+  step reject: missing.pluginUnmapped
+  step retry: conflict.pluginStart
+  step check: conflict.pluginVerify
+  step deny: conflict.pluginCollision
+  expect distinct "Разные способы входа или издатели дают разные записи даже при одинаковом внешнем идентификаторе. Имя и почта не связывают их с локальной записью."
+  expect explicit "Явная привязка имеет приоритет. Ссылка на отсутствующую или автоматически созданную запись приводит к отказу."
+  expect occupied "При занятом идентификаторе Atlas отклоняет вход и не изменяет чужую учётную запись."
+  group "Учётная запись / Внешние пользователи"
+}
+
+scenario plugin_parallel_provision "Выдать четыре сеанса при одновременном первом входе" {
+  priority high
+  given "Четыре потока одновременно запрашивают у хранилища сеансы одной уже проверенной личности. Правила для групп не заданы."
+  use first: ExternalAccount
+  use second: ExternalAccount
+  use third: ExternalAccount
+  use fourth: ExternalAccount
+  step one: first.issue
+  step two: second.issue
+  step three: third.issue
+  step four: fourth.issue
+  expect unique "Четыре разных сеанса используют одну учётную запись и одну постоянную привязку. В журнале только одно событие создания."
+  group "Учётная запись / Внешние пользователи"
+}
+
+scenario plugin_group_access "Объединить роли нескольких групп и прямые назначения" {
+  priority critical
+  given "Новый пользователь входит с несколькими группами. После первого коммита администратор назначает ему ещё одну роль напрямую."
+  use user: Session
+  use shop: Access
+  use hidden: Access
+  use work: Branch
+  use next: Session
+  step begin: user.pluginStart
+  step verify: user.pluginVerify
+  step login: user.pluginProvision
+  step groups: user.pluginGrants
+  step projects: user.pluginAccess
+  step denied: hidden.blocked
+  step market: shop.guest
+  step branch: work.create
+  step editor: work.open
+  step commit: work.save
+  step revoked: user.invalidated
+  step again: next.pluginStart
+  step check: next.pluginVerify
+  step resume: next.pluginResume
+  step inherited: next.pluginGrants
+  step combined: next.pluginAccess
+  expect levels "Две группы дают редактировать код и тесты. После прямого назначения роли аналитика и нового входа можно редактировать все слои."
+  expect scope "Учитываются только точные совпадения групп и существующие проекты. В поддержке коммит тестов проходит, в магазине гостю запрещено создать ветку."
+  expect temporary "Группы не меняют постоянные назначения и не дают полномочий администратора."
+  expect audit "Журнал фиксирует выданные по группам права на проект без исходного списка групп."
+  group "Учётная запись / Групповые права"
+}
+
+scenario plugin_group_refresh "Потерять доступ от групп при новом входе" {
+  priority critical
+  given "Внешний сеанс даёт дополнительные права. При повторном входе через тот же плагин подходящих групп больше нет."
+  use password: Session
+  use other: Session
+  use old: Session
+  use fresh: Session
+  step local: password.login
+  step alternate: other.pluginStart
+  step otherCheck: other.pluginVerify
+  step otherLogin: other.pluginAccept
+  step otherGroups: other.pluginGrants
+  step begin: old.pluginStart
+  step verify: old.pluginVerify
+  step login: old.pluginAccept
+  step grant: old.pluginGrants
+  step before: old.pluginAccess
+  step again: fresh.pluginStart
+  step confirm: fresh.pluginVerify
+  step enter: fresh.pluginAccept
+  step close: old.pluginSuperseded
+  step refresh: fresh.pluginGrants
+  step projects: fresh.pluginAccess
+  step separate: other.pluginAccess
+  expect revoked "Прежний внешний сеанс больше не даёт доступа даже при повторном использовании его cookie."
+  expect current "Новый сеанс сохраняет прямые назначения без прежних групповых прав."
+  expect independent "Парольный сеанс и сеансы через другие способы входа сохраняют свои права."
+  group "Учётная запись / Групповые права"
+}
+
+scenario plugin_group_config "Проверить настройки и границы старого контракта входа" {
+  priority critical
+  given "Оператор проверяет правила назначения по группам. Один из плагинов возвращает только строковый идентификатор."
+  use broken: PluginRegistry
+  use host: PluginRegistry
+  use old: Session
+  use known: Session
+  use invalid: Session
+  step reject: broken.invalid
+  step configure: host.register
+  step begin: old.pluginStart
+  step verify: old.pluginVerify
+  step deny: old.pluginUnmapped
+  step mapped: known.pluginStart
+  step linked: known.pluginVerify
+  step accept: known.pluginAccept
+  step malformed: invalid.pluginStart
+  step refuse: invalid.pluginDeny
+  expect rules "Правила допускают конкретные проекты и известные роли. Неверные настройки отклоняются при запуске."
+  expect legacy "Строковый ответ сохраняет режим явной привязки и не разрешает автоматическое создание."
+  expect malformed "При пустом издателе или некорректном наборе групп в ответе плагина Atlas отклоняет вход без создания привязки и назначения прав."
+  group "Учётная запись / Групповые права"
+}
+
+scenario plugin_group_revocation "Скопировать данные и отозвать сеанс при изменении правил" {
+  priority critical
+  given "Сеанс получает права от группы. Оператор создаёт резервную копию и перезапускает сервер с изменёнными настройками."
+  use user: Session
+  use copy: AdminBackup
+  use fresh: Session
+  step begin: user.pluginStart
+  step verify: user.pluginVerify
+  step login: user.pluginProvision
+  step assign: user.pluginGrants
+  step backup: copy.create
+  step revoke: user.pluginRevoked
+  step again: fresh.pluginStart
+  step check: fresh.pluginVerify
+  step resume: fresh.pluginResume
+  step list: fresh.pluginAccess
+  expect clean "В копии остаётся постоянная привязка без действующих сеансов и их групповых прав. Рабочий сеанс сохраняет доступ."
+  expect removed "После удаления правила и перезапуска прежний сеанс недействителен. Новый открывает ту же запись без проектов."
+  group "Учётная запись / Групповые права"
 }
 
 scenario switch_project "Один участник в двух проектах" {

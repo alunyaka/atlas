@@ -5,6 +5,8 @@
       "id": "corporate",
       "module": "plugins.ad_saml",
       "label": "Active Directory",
+      "auto_provision": false,
+      "group_grants": {},
       "users": {
         "exact-stable-subject": "member"
       },

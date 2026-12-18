@@ -44,10 +44,26 @@ requirement session_access "Завершение сеанса" {
 
 requirement auth_plugins "Войти через доверенный плагин" {
   priority critical
-  text "Оператор явно подключает доверенные плагины входа при запуске сервера. Atlas выдаёт сеанс только для проверенного ответа и точной привязки внешнего идентификатора к существующей учётной записи. Права определяются в Atlas. Вход по паролю сохраняется."
+  text "Оператор явно подключает доверенные плагины входа при запуске сервера. Atlas проверяет ответ и по умолчанию требует точную привязку внешнего идентификатора к существующей учётной записи. Права определяются в Atlas. Вход по паролю сохраняется."
   transitions PluginRegistry.disabled, PluginRegistry.register, PluginRegistry.invalid, PluginRegistry.list, PluginRegistry.metadata, PluginRegistry.display, Session.pluginStart, Session.pluginReject, Session.pluginVerify, Session.pluginIgnore, Session.pluginDeny, Session.pluginAccept, Session.pluginUnmapped, Session.pluginRevoked
   scenarios plugin_disabled, plugin_configuration, plugin_discovery, plugin_start, plugin_callback, plugin_mapping, plugin_state, plugin_form, plugin_failure, plugin_revocation, plugin_ui
   group "Доступ / Вход"
+}
+
+requirement plugin_provisioning "Создать учётную запись при первом внешнем входе" {
+  priority critical
+  text "Если оператор разрешил автоматическое создание, Atlas создаёт для подтверждённой личности одну запись без пароля. Её определяют способ входа, издатель и внешний идентификатор. Явная привязка к локальному пользователю имеет приоритет. Чужие записи не перезаписываются."
+  transitions Session.pluginProvision, Session.pluginResume, Session.pluginCollision, ExternalAccount.issue, ExternalAccount.protect
+  scenarios plugin_provision, plugin_isolation, plugin_parallel_provision
+  group "Доступ / Вход"
+}
+
+requirement plugin_group_rights "Назначать права на проекты по группам внешнего пользователя" {
+  priority critical
+  text "Для каждого слоя проекта Atlas выбирает наибольший доступ из прямых назначений и ролей подтверждённых групп. Группы действуют только в текущем сеансе и не дают прав администратора. Повторный вход с такими правилами отзывает прежние сеансы этого пользователя через тот же способ входа, даже если группы больше не совпадают."
+  transitions Session.pluginGrants, Session.pluginAccess, Session.pluginSuperseded
+  scenarios plugin_group_access, plugin_group_refresh, plugin_group_config, plugin_group_revocation
+  group "Доступ / Роли"
 }
 
 requirement guest_view "Карта для гостя" {

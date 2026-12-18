@@ -13,6 +13,8 @@ from onelogin.saml2.constants import OneLogin_Saml2_Constants as SAML
 from onelogin.saml2.response import OneLogin_Saml2_Response as Response
 from onelogin.saml2.settings import OneLogin_Saml2_Settings as Settings
 
+from tools.plugins import Identity
+
 ATLAS_PLUGIN_API = 1
 REQUIRED = {"base_url", "sp_entity_id", "idp_entity_id", "sso_url", "certificate_file"}
 NAME_FORMATS = {
@@ -20,6 +22,13 @@ NAME_FORMATS = {
     SAML.NAMEID_EMAIL_ADDRESS, SAML.NAMEID_WINDOWS_DOMAIN_QUALIFIED_NAME,
 }
 EXCLUSIVE_C14N = "http://www.w3.org/2001/10/xml-exc-c14n#"
+GROUP_OVERAGE = {
+    "http://schemas.microsoft.com/claims/groups.link",
+    "http://schemas.microsoft.com/ws/2008/06/identity/claims/groups.link",
+    "http://schemas.microsoft.com/claims/hasgroups",
+    "http://schemas.microsoft.com/ws/2008/06/identity/claims/hasgroups",
+    "groups.link", "hasgroups", "_claim_names", "_claim_sources",
+}
 
 
 def _require(condition):
@@ -85,9 +94,39 @@ def _signed_pair(root):
     return assertion
 
 
+def _claim(value):
+    return isinstance(value, str) and 0 < len(value) <= 512 and value.isprintable() and value == value.strip()
+
+
+def _groups(assertion, name):
+    """Read one exact attribute from the verified assertion. Never follow overage links."""
+    if name is None:
+        return ()
+    attribute = None
+    for node in assertion.findall("saml:AttributeStatement/saml:Attribute", SAML.NSMAP):
+        key = node.get("Name")
+        if key in GROUP_OVERAGE or key == name + ".link":
+            return ()
+        if key == name:
+            if attribute is not None:
+                return ()
+            attribute = node
+
+    if attribute is None or len(attribute) > 256:
+        return ()
+    values = []
+    for node in attribute:
+        if (node.tag != "{" + SAML.NS_SAML + "}AttributeValue" or len(node)
+                or node.get("{" + SAML.NS_XSI + "}nil", "false") not in ("false", "0")
+                or not _claim(node.text)):
+            return ()  # A partial list must not preserve even a single grant.
+        values.append(node.text)
+    return tuple(dict.fromkeys(values))
+
+
 class Provider:
     def __init__(self, callback, config):
-        _require(REQUIRED <= config.keys() <= REQUIRED | {"nameid_format"})
+        _require(REQUIRED <= config.keys() <= REQUIRED | {"nameid_format", "groups_attribute"})
         # The toolkit interpolates the configured identifiers into XML templates.
         for key in REQUIRED - {"certificate_file"}:
             value = config[key]
@@ -99,7 +138,11 @@ class Provider:
         self.acs = config["base_url"].rstrip("/") + callback
         self.request = {"https": "on", "http_host": base.netloc, "script_name": callback}
         self.issuer = config["idp_entity_id"]
+        _require(len(self.issuer) <= 2048)
         self.entity = config["sp_entity_id"]
+        self.groups_attribute = config.get("groups_attribute")
+        if "groups_attribute" in config:
+            _require(_claim(self.groups_attribute) and self.groups_attribute not in GROUP_OVERAGE)
         self.name_format = config.get("nameid_format")
         if "nameid_format" in config:
             _require(self.name_format in NAME_FORMATS)
@@ -151,8 +194,8 @@ class Provider:
             fmt = name.get("Format", SAML.NAMEID_UNSPECIFIED)
             _require(fmt != SAML.NAMEID_TRANSIENT and (not self.name_format or fmt == self.name_format))
             subject = response.get_nameid()
-            _require(subject and subject == name.text == subject.strip() and subject.isprintable())
-            return subject
+            _require(_claim(subject) and subject == name.text)
+            return Identity(subject=subject, issuer=self.issuer, groups=_groups(assertion, self.groups_attribute))
         except Exception:
             # Neither the IdP's error text nor any assertions belong in server logs.
             raise ValueError("SAML sign-in rejected") from None

@@ -8,6 +8,7 @@ import subprocess
 import time
 import unittest
 import zlib
+from copy import deepcopy
 from http.cookies import SimpleCookie
 from io import BytesIO
 from pathlib import Path
@@ -22,7 +23,7 @@ from lxml import etree
 from onelogin.saml2.constants import OneLogin_Saml2_Constants as SAML
 from onelogin.saml2.utils import OneLogin_Saml2_Utils
 
-from tools.admin import Store
+from tools.admin import Store, digest
 from tools.company import App
 
 
@@ -31,6 +32,12 @@ METADATA = "/auth/corporate/metadata"
 CALLBACK = "/auth/corporate/callback"
 RETURN = "/?project=desk#/architecture?zoom=2"
 SUBJECT = "Exact-ID-42"
+GROUPS = "http://schemas.microsoft.com/ws/2008/06/identity/claims/groups"
+GROUP_RULES = {
+    "Desk QA": {"desk": "qa"},
+    "Desk developers": {"desk": "developer"},
+    "Partners": {"private": "guest"},
+}
 FLOW = "__Host-atlas-flow"
 SESSION = "__Host-atlas"
 NS = {"saml": SAML.NS_SAML, "samlp": SAML.NS_SAMLP, "md": SAML.NS_MD}
@@ -90,11 +97,13 @@ class SamlTests(unittest.TestCase):
         }
         self.configure()
 
-    def configure(self, **changes):
+    def configure(self, *, policy=None, **changes):
+        if policy is None:
+            policy = {"users": {SUBJECT: "member", "Removed-ID": "removed"}}
         plugin = {
             "id": "corporate", "module": "plugins.ad_saml", "label": "Active Directory",
-            "users": {SUBJECT: "member", "Removed-ID": "removed"},
             "settings": {**self.settings, **changes},
+            **policy,
         }
         self.config.write_text(json.dumps({"version": 1, "plugins": [plugin]}), encoding="utf-8")
         self.app = App(self.store)
@@ -144,11 +153,11 @@ class SamlTests(unittest.TestCase):
         self.assertNotEqual(params["RelayState"][0], item.value)
         return Flow(request.attrib["ID"], params["RelayState"][0], FLOW + "=" + item.value)
 
-    def message(self, flow):
+    def message(self, flow, *, subject=SUBJECT, attributes=()):
         # Only the synthetic IdP, local test constants and the SP's own request ID.
         issuer = self.settings["idp_entity_id"]
         now, expiry = timestamp(), timestamp(180)
-        return etree.fromstring(f"""
+        root = etree.fromstring(f"""
           <samlp:Response xmlns:samlp="{SAML.NS_SAMLP}" xmlns:saml="{SAML.NS_SAML}"
             ID="_{secrets.token_hex(16)}" Version="2.0" IssueInstant="{now}"
             Destination="{BASE + CALLBACK}" InResponseTo="{flow.request_id}">
@@ -157,7 +166,7 @@ class SamlTests(unittest.TestCase):
             <saml:Assertion ID="_{secrets.token_hex(16)}" Version="2.0" IssueInstant="{now}">
               <saml:Issuer>{issuer}</saml:Issuer>
               <saml:Subject>
-                <saml:NameID Format="{SAML.NAMEID_PERSISTENT}">{SUBJECT}</saml:NameID>
+                <saml:NameID Format="{SAML.NAMEID_PERSISTENT}"/>
                 <saml:SubjectConfirmation Method="{SAML.CM_BEARER}">
                   <saml:SubjectConfirmationData Recipient="{BASE + CALLBACK}"
                     InResponseTo="{flow.request_id}" NotOnOrAfter="{expiry}"/>
@@ -174,6 +183,13 @@ class SamlTests(unittest.TestCase):
               </saml:AttributeStatement>
             </saml:Assertion>
           </samlp:Response>""")
+        root.find(".//saml:NameID", NS).text = subject
+        statement = root.find(".//saml:AttributeStatement", NS)
+        for name, values in attributes:
+            attribute = etree.SubElement(statement, f"{{{SAML.NS_SAML}}}Attribute", Name=name)
+            for value in values:
+                etree.SubElement(attribute, f"{{{SAML.NS_SAML}}}AttributeValue").text = value
+        return root
 
     def signed(self, root, *, assertion="trusted", response="trusted"):
         def sign(element, signer):
@@ -185,7 +201,7 @@ class SamlTests(unittest.TestCase):
             root.replace(child, etree.fromstring(sign(child, assertion)))
         return sign(root, response) if response else etree.tostring(root)
 
-    def callback(self, flow, xml, *, reject=False):
+    def exchange(self, flow, xml, *, reject=False):
         form = {"RelayState": flow.state, "SAMLResponse": base64.b64encode(xml).decode()}
         headers, cookies, body = self.request(CALLBACK, status=303, cookie=flow.cookie, form=form)
         if reject:
@@ -200,7 +216,12 @@ class SamlTests(unittest.TestCase):
         session = cookies[SESSION]
         self.assertTrue(session["secure"] and session["httponly"] and session.value)
         self.assertEqual((session["samesite"], session["max-age"]), ("Lax", "28800"))
-        cookie = SESSION + "=" + session.value
+        return SESSION + "=" + session.value
+
+    def callback(self, flow, xml, *, reject=False):
+        cookie = self.exchange(flow, xml, reject=reject)
+        if reject:
+            return
         info = json.loads(self.request("/api/session", cookie=cookie)[2])
         self.assertEqual(info["user"], "member")
         self.assertFalse(info["administrator"])
@@ -328,6 +349,142 @@ class SamlTests(unittest.TestCase):
             {"sso_url": "http://idp.example.org/adfs/ls/"},
             {"certificate_file": str(self.folder / "missing.pem")},
             {"nameid_format": SAML.NAMEID_TRANSIENT},
+            {"groups_attribute": ""},
+            {"groups_attribute": GROUPS + " "},
+            {"groups_attribute": "g" * 513},
+            {"groups_attribute": [GROUPS]},
+            {"groups_attribute": "http://schemas.microsoft.com/claims/groups.link"},
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.configure(**changes)
+
+    def grants(self, cookie):
+        info = json.loads(self.request("/api/session", cookie=cookie)[2])
+        self.assertFalse(info["administrator"])
+        self.request("/api/catalog", cookie=cookie, status=403)
+        token = digest(SimpleCookie(cookie)[SESSION].value)
+        with self.store.db() as db:
+            rows = self.store.access(db, info["user"], token)
+        rights = {row["id"]: row["rights"] for row in rows}
+        self.assertEqual({p["id"] for p in info["projects"]}, set(rights))
+        return info["user"], rights
+
+    def group_login(self, subject, *attributes):
+        flow = self.begin()
+        root = self.message(flow, subject=subject, attributes=attributes)
+        return self.exchange(flow, self.signed(root))
+
+    def test_auto_provision_signed_groups(self):
+        self.configure(policy={"auto_provision": True, "group_grants": GROUP_RULES}, groups_attribute=GROUPS)
+        # The IdP's subject matches a local login. The two identities must stay separate.
+        first = self.group_login("member", (GROUPS, ["Desk QA", "Desk developers", "Partners", "Unknown"]))
+        user, rights = self.grants(first)
+        self.assertRegex(user, r"^ext-[0-9a-f]{32}$")
+        self.assertEqual(rights, {
+            "desk": {"analysis": "read", "code": "edit", "tests": "edit"},
+            "private": {"analysis": "read", "code": "none", "tests": "none"},
+        })
+        self.request("/api/login", payload={"name": user, "password": self.password}, status=401)
+        second = self.group_login("member")
+        self.assertEqual(self.grants(second), (user, {}))
+        self.request("/api/session", cookie=first, status=401)
+        with self.store.db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM users").fetchone()[0], 2)
+            email = db.execute("SELECT email FROM users WHERE id=?", (user,)).fetchone()[0]
+            self.assertTrue(email.endswith("@users.invalid"))
+            self.assertFalse(db.execute("SELECT 1 FROM grants WHERE user=?", (user,)).fetchone())
+            rows = [dict(row) for row in db.execute("SELECT * FROM audit WHERE user=?", (user,))]
+        actions = [row["action"] for row in rows]
+        self.assertEqual(actions.count("provision:corporate"), 1)
+        self.assertIn("groups:corporate", actions)
+        for raw in ("member", "Desk QA", "Desk developers", "Partners", "Unknown"):
+            self.assertNotIn(raw, str(rows))
+        self.settings.update(idp_entity_id="https://sts.windows.net/00000000-0000-0000-0000-000000000001/")
+        self.configure(policy={"auto_provision": True, "group_grants": GROUP_RULES}, groups_attribute=GROUPS)
+        other_user, other_rights = self.grants(self.group_login("member"))
+        self.assertNotEqual(other_user, user)
+        self.assertEqual(other_rights, {})
+
+    def test_explicit_mapping_keeps_manual_access(self):
+        self.store.grant("member", "desk", "analyst")
+        policy = {"auto_provision": True, "users": {SUBJECT: "member", "Missing": "removed"},
+                  "group_grants": GROUP_RULES}
+        self.configure(policy=policy, groups_attribute=GROUPS)
+        flow = self.begin()
+        self.exchange(flow, self.signed(self.message(flow, subject="Missing")), reject=True)
+        _, cookies, _ = self.request("/api/login", payload={"name": "member", "password": self.password})
+        password_cookie = SESSION + "=" + cookies[SESSION].value
+        manual = {"desk": {"analysis": "edit", "code": "read", "tests": "read"}}
+        first = self.group_login(SUBJECT, (GROUPS, ["Desk QA", "Partners"]))
+        self.assertEqual(self.grants(first), ("member", {
+            "desk": {"analysis": "edit", "code": "read", "tests": "edit"},
+            "private": {"analysis": "read", "code": "none", "tests": "none"},
+        }))
+        self.assertEqual(self.grants(password_cookie), ("member", manual))
+        overage = ("http://schemas.microsoft.com/claims/groups.link", ["https://directory.example.org/groups"])
+        second = self.group_login(SUBJECT, (GROUPS, ["Desk QA"]), overage)
+        self.request("/api/session", cookie=first, status=401)
+        self.assertEqual(self.grants(second), ("member", manual))
+        self.assertEqual(self.grants(password_cookie), ("member", manual))
+        with self.store.db() as db:
+            self.assertEqual([row["id"] for row in db.execute("SELECT id FROM users")], ["member"])
+
+    def test_group_claim_limits(self):
+        policy = {"auto_provision": True, "group_grants": GROUP_RULES}
+        self.configure(policy=policy)
+        first = self.group_login(SUBJECT, (GROUPS, ["Desk QA"]))
+        user, rights = self.grants(first)
+        self.assertEqual(rights, {})
+        self.configure(policy=policy, groups_attribute=GROUPS)
+        values = ["Desk QA", "g" * 512] + ["Other"] * 254
+        previous = self.group_login(SUBJECT, (GROUPS, values))
+        self.assertEqual(self.grants(previous), (user, {
+            "desk": {"analysis": "read", "code": "read", "tests": "edit"},
+        }))
+        for case, attributes in {
+            "attribute name is case sensitive": ((GROUPS.upper(), ["Desk QA"]),),
+            "group value is case sensitive": ((GROUPS, ["desk qa"]),),
+            "duplicate attributes": ((GROUPS, ["Desk QA"]), (GROUPS, ["Partners"])),
+            "empty value": ((GROUPS, ["Desk QA", ""]),),
+            "untrimmed value": ((GROUPS, ["Desk QA", " Partners"]),),
+            "oversized value": ((GROUPS, ["Desk QA", "g" * 513]),),
+            "too many values": ((GROUPS, values + ["Other"]),),
+            "overage": ((GROUPS, ["Desk QA"]), ("hasgroups", ["true"])),
+        }.items():
+            with self.subTest(case=case):
+                current = self.group_login(SUBJECT, *attributes)
+                self.assertEqual(self.grants(current), (user, {}))
+                self.request("/api/session", cookie=previous, status=401)
+                previous = current
+        for case in ("nil", "nested"):
+            with self.subTest(case=case):
+                flow = self.begin()
+                root = self.message(flow, attributes=((GROUPS, ["Desk QA", ""]),))
+                value = root.findall(".//saml:AttributeValue", NS)[-1]
+                if case == "nil":
+                    value.set(f"{{{SAML.NS_XSI}}}nil", "true")
+                else:
+                    etree.SubElement(value, "Group").text = "Partners"
+                cookie = self.exchange(flow, self.signed(root))
+                self.assertEqual(self.grants(cookie), (user, {}))
+
+    def test_rejected_proof_never_provisions(self):
+        self.configure(policy={"auto_provision": True, "group_grants": GROUP_RULES}, groups_attribute=GROUPS)
+        for case in ("untrusted", "tampered", "wrong audience", "duplicate assertion"):
+            with self.subTest(case=case):
+                flow = self.begin()
+                root = self.message(flow, attributes=((GROUPS, ["Desk QA"]),))
+                if case == "wrong audience":
+                    root.find(".//saml:Audience", NS).text = BASE + "/other"
+                if case == "duplicate assertion":
+                    duplicate = deepcopy(root.find("saml:Assertion", NS))
+                    duplicate.set("ID", "_second")
+                    root.append(duplicate)
+                xml = self.signed(root, assertion="other" if case == "untrusted" else "trusted")
+                if case == "tampered":
+                    self.assertIn(b"Desk QA", xml)
+                    xml = xml.replace(b"Desk QA", b"Partners")
+                self.exchange(flow, xml, reject=True)
+                with self.store.db() as db:
+                    self.assertEqual([row["id"] for row in db.execute("SELECT id FROM users")], ["member"])
+                    self.assertFalse(db.execute("SELECT 1 FROM audit WHERE action LIKE '%:corporate'").fetchone())

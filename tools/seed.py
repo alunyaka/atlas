@@ -70,7 +70,7 @@ SAMPLE_LINKS = {
         "tests/test_pipeline.py": "c4bbb8cfbd98e3213d4786845213225c18e076f3",
         "tests/test_placements.py": "65c68d4260aef1ca7cca8635dbda4647101b7265",
         "tests/test_playback.py": "6b2758dcf38149e0fa39c6250733f3381db78f2d",
-        "tests/test_plugins.py": "c8e96e06c4f29455f50e0b417451215287ba5b5b",
+        "tests/test_plugins.py": "b1bca079adacd99120aea1f34504a5100ad10f1e",
         "tests/test_recheck.py": "a8aa9d4f082b2c55ee946f3f9b2320766216bcaf",
         "tests/test_reconcile.py": "f9ecc0ff5b30540e31510c68019f387e4ad1317b",
         "tests/test_repo.py": "3039f6e9b90aede4eec53530720a6af26bfa933e",

@@ -15,6 +15,18 @@
       "requirements": ["auth_plugins"]
     },
     {
+      "id": "plugin_provisioning",
+      "title": "Создать учётную запись при первом внешнем входе и повторно войти под тем же именем",
+      "sources": ["tools/plugins.py::load_plugins", "tools/plugins.py::_resolve", "tools/plugins.py::finish", "tools/admin.py::Store.plugin_session", "tools/admin.py::Store.account"],
+      "requirements": ["plugin_provisioning"]
+    },
+    {
+      "id": "plugin_group_rights",
+      "title": "Назначить права на проекты по группам и отозвать прежний доступ при повторном входе",
+      "sources": ["tools/plugins.py::_group_rules", "tools/plugins.py::_resolve", "tools/admin.py::Store.plugin_session", "tools/admin.py::merge_permissions", "tools/admin.py::Store.access", "tools/admin.py::Store.revoke_plugins", "tools/admin.py::main", "tools/company.py::App.api"],
+      "requirements": ["plugin_group_rights"]
+    },
+    {
       "id": "project_access",
       "title": "Сменить проект, открыть только доступные слои и потерять доступ после отзыва роли (GET /api/workspace)",
       "sources": ["web/workspace.js::start", "tools/admin.py::Store.grant", "tools/company.py::App.api", "tools/service.py::redact", "tools/service.py::layer_access"],

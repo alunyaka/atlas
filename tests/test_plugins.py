@@ -1,14 +1,20 @@
 """The plugin contract uses an in-process test double, with real WSGI and SQLite sessions."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from http.cookies import SimpleCookie
 from io import BytesIO
 import json
 import os
+import sqlite3
+import subprocess
 import sys
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from test_company import CompanyCase, APP_HEADER
+from tools.admin import digest, permissions
+from tools.plugins import Identity
 from tools.company import App
 
 
@@ -65,8 +71,8 @@ class PluginTests(CompanyCase):
         (status, self.headers), = response
         return status, raw
 
-    def begin(self):
-        url = self.request("auth-start", {"provider": "work", "return_to": RETURN}, headers=APP_HEADER)["url"]
+    def begin(self, name="work"):
+        url = self.request("auth-start", {"provider": name, "return_to": RETURN}, headers=APP_HEADER)["url"]
         flow = SimpleCookie(self.headers["Set-Cookie"])["__Host-atlas-flow"]
         self.cookie = flow.key + "=" + flow.value
         return dict(RelayState=parse_qs(urlsplit(url).query)["state"][0], id="request-1", subject="opaque-subject")
@@ -228,3 +234,154 @@ class PluginTests(CompanyCase):
             self.callback(pending)
             self.cookie = local
             self.assertEqual(self.request("session")["user"], "member")
+
+    def external(self, subject="employee-123", groups=(), issuer="directory", provider="work", accepted=True):
+        with patch.object(Provider, "verify", return_value=Identity(subject, issuer, groups)):
+            self.callback(self.begin(provider), accepted=accepted, name=provider)
+        if accepted:
+            return self.request("session")
+
+    def test_provision(self):
+        del self.config["users"]
+        self.configure(dict(self.config, auto_provision=True))
+        first = self.external()
+        name = first["user"]
+        self.assertRegex(name, "^ext-[a-f0-9]{32}$")
+        self.assertEqual(first["projects"], [])
+        self.assertFalse(first["administrator"])
+        self.request("workspace", project="desk", status=403)
+        self.request("login", {"name": name, "password": "!"}, headers=APP_HEADER, status=401)
+        with self.assertRaises(ValueError):
+            self.state.account(name, self.credentials["password"], "changed@example.org")
+        self.app = App(self.state)
+        self.assertEqual(self.external()["user"], name)
+        with self.state.db() as db:
+            self.assertEqual([r[0] for r in db.execute("SELECT email FROM users WHERE id!='member'")],
+                             [name + "@users.invalid"])
+            audit = [dict(row) for row in db.execute("SELECT * FROM audit WHERE user=?", (name,))]
+        self.assertEqual([a["action"] for a in audit], ["provision:work", "login:work", "login:work"])
+        self.assertNotIn("employee-123", str(audit))
+
+    def test_isolation(self):
+        config = dict(self.config, auto_provision=True)
+        self.configure(config, dict(config, id="second"))
+        user = self.external("member")["user"]
+        other = self.external("member", issuer="another")["user"]
+        second = self.external("member", provider="second")["user"]
+        email = self.external("member@example.org")["user"]
+        self.assertEqual(len({user, other, second, email, "member"}), 5)
+        self.assertEqual(self.external("opaque-subject")["user"], "member")
+        self.external("missing", accepted=False)
+        self.configure(dict(config, users={"link": user}))
+        self.external("link", accepted=False)
+        self.state.account("ext-" + "a" * 32, self.credentials["password"], "local@example.org")
+        with patch("tools.plugins.digest", wraps=digest) as hashed:
+            hashed.side_effect = lambda value: "a" * 64 if "occupied" in value else digest(value)
+            self.external("occupied", accepted=False)
+        self.assertTrue(self.state.login("ext-" + "a" * 32, self.credentials["password"]))
+        with self.state.db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM external_identities").fetchone()[0], 4)
+
+    def test_parallel_provision(self):
+        self.configure(dict(self.config, auto_provision=True))
+        def sign_in(_):
+            return self.state.plugin_session(None, "work", self.app.providers["work"].stamp,
+                                             identity=digest("same verified identity"))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            sessions = list(pool.map(sign_in, range(4)))
+        self.assertNotIn(None, sessions)
+        self.assertEqual(len(set(sessions)), 4)
+        with self.state.db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM external_identities").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(DISTINCT user) FROM sessions").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM audit WHERE action='provision:work'").fetchone()[0], 1)
+
+    def test_group_access(self):
+        rules = {"Builders": {"desk": "developer", "market": "guest", "future": "owner"},
+                 "Reviewers": {"desk": "qa"}, "Admins": {"internal": "owner"}}
+        self.configure(dict(self.config, auto_provision=True, group_grants=rules))
+        first = self.external(groups=("Builders", "Reviewers", "admins", "owner"))
+        self.assertFalse(first["administrator"])
+        self.assertEqual([p["id"] for p in first["projects"]], ["desk", "market"])
+        self.request("workspace", project="internal", status=403)
+        self.assertEqual(self.request("workspace", project="desk")["source"]["access"], permissions("read,edit,edit"))
+        self.assertEqual(self.request("workspace", project="market")["source"]["access"], permissions("guest"))
+        self.csrf = first["csrf"]
+        self.authenticated("create", {"revision": self.sha}, project="market", status=403)
+        branch = self.authenticated("create", {"revision": self.sha}, project="desk")["branch"]
+        target = {"project": "desk", "branch": branch}
+        editor = self.request("files", **target)
+        changes = {"tests.atlas": editor["files"]["tests.atlas"] + "\n# Test\n"}
+        new = self.authenticated("commit", {"revision": self.sha, "message": "Test", "changes": changes}, **target)
+        self.assertNotEqual(new["revision"], self.sha)
+        with self.state.db() as db:
+            self.assertFalse(db.execute("SELECT * FROM grants WHERE user=?", (first["user"],)).fetchall())
+            rows = [dict(r) for r in db.execute("SELECT * FROM audit WHERE user=?", (first["user"],))]
+        self.assertEqual({r["project"]: r["revision"] for r in rows if r["action"] == "groups:work"},
+                         {"desk": "read,edit,edit", "market": "read,none,none"})
+        self.assertNotIn("Builders", str(rows))
+        self.state.grant(first["user"], "desk", "analyst")
+        self.request("session", status=401)
+        self.external(groups=("Builders", "Reviewers"))
+        self.assertEqual(self.request("workspace", project="desk")["source"]["access"], permissions("owner"))
+
+    def test_group_refresh(self):
+        self.configure(dict(self.config, group_grants={"Team": {"internal": "owner", "desk": "developer"}}),
+                       dict(self.config, id="second", group_grants={"Team": {"internal": "guest"}}))
+        self.login()
+        local = self.cookie
+        self.external("opaque-subject", ("Team",), provider="second")
+        other = self.cookie
+        self.external("opaque-subject", ("Team",))
+        old = self.cookie
+        self.assertEqual(self.request("workspace", project="internal")["source"]["access"], permissions("owner"))
+        self.assertEqual(self.request("workspace", project="desk")["source"]["access"], permissions("read,edit,edit"))
+        session = self.external("opaque-subject")
+        self.assertEqual([p["id"] for p in session["projects"]], ["desk", "market"])
+        self.request("workspace", project="internal", status=403)
+        self.assertEqual(self.request("workspace", project="desk")["source"]["access"], permissions("qa"))
+        self.cookie = old
+        self.request("session", status=401)
+        self.cookie = other
+        self.assertEqual(self.request("workspace", project="internal")["source"]["access"], permissions("guest"))
+        self.cookie = local
+        self.request("workspace", project="internal", status=403)
+        self.assertEqual(self.request("workspace", project="desk")["source"]["access"], permissions("qa"))
+
+    def test_group_config(self):
+        for rules in (None, [], {"": {"desk": "qa"}}, {"Team": {}}, {" Team": {"desk": "qa"}},
+                      {"Team": {"*": "qa"}}, {"Team": {"desk": "administrator"}}, {"Team": {"desk": "edit,edit,edit"}}):
+            with self.assertRaises(ValueError):
+                self.configure(dict(self.config, group_grants=rules))
+        for value in (1, "false", None):
+            with self.assertRaises(ValueError):
+                self.configure(dict(self.config, auto_provision=value))
+        self.configure(dict(self.config, auto_provision=True, group_grants={"Team": {"internal": "owner"}}))
+        self.callback(dict(self.begin(), subject="employee-123"))
+        self.callback(self.begin(), accepted=True)
+        self.assertEqual(self.request("session")["user"], "member")
+        self.external(issuer="", accepted=False)
+        for groups in ("Team", ("Team", ""), ("Team", None), ("Team",) * 257):
+            self.external(groups=groups, accepted=False)
+        with self.state.db() as db:
+            self.assertFalse(db.execute("SELECT * FROM external_identities").fetchall())
+            self.assertFalse(db.execute("SELECT * FROM session_grants").fetchall())
+
+    def test_group_revocation(self):
+        config = dict(self.config, auto_provision=True, group_grants={"Team": {"desk": "viewer"}})
+        self.configure(config)
+        name = self.external(groups=("Team",))["user"]
+        backup = self.path.with_name("backup.sqlite")
+        subprocess.run([sys.executable, "-B", "-m", "tools.admin", "backup", str(backup)],
+                       env=dict(os.environ, ATLAS_HOME=str(self.state.home)), check=True)
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertFalse(db.execute("SELECT * FROM sessions").fetchall())
+            self.assertFalse(db.execute("SELECT * FROM session_grants").fetchall())
+            self.assertEqual(db.execute("SELECT user FROM external_identities").fetchone()[0], name)
+        self.assertEqual(self.request("session")["projects"][0]["id"], "desk")
+        self.configure(dict(config, group_grants={}))
+        self.request("session", status=401)
+        with self.state.db() as db:
+            self.assertFalse(db.execute("SELECT * FROM session_grants").fetchall())
+        session = self.external(groups=("Team",))
+        self.assertEqual((session["user"], session["projects"]), (name, []))

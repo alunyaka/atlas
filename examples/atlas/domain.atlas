@@ -9,6 +9,8 @@ input ReadLoginMetadata "Запросить метаданные плагина"
 input BeginExternalLogin "Начать вход через плагин"
 input CompleteExternalLogin "Проверить ответ на запрос входа"
 input ResolveExternalUser "Найти локальную учётную запись"
+input ApplyLoginGroups "Определить роли подтверждённых групп"
+input RefreshExternalSession "Войти повторно с актуальными группами"
 input RefreshLoginProviders "Перезапустить сервер с новыми настройками"
 input OpenProject "Открыть карту"
 input CreateBranch "Создать ветку"
@@ -32,6 +34,14 @@ module PluginRegistry "Доверенные способы входа" {
   transition display Ready -> Ready on ShowLoginOptions path visit, listLogins
 }
 
+module ExternalAccount "Внешняя учётная запись" {
+  initial Confirmed "Личность подтверждена плагином"
+  final Issued "Сеанс выдан"
+  final Protected "Локальный пароль отклонён"
+  transition issue Confirmed -> Issued on ResolveExternalUser when "Запрошен сеанс для уже проверенной личности" path resolveIdentity, identitySession, sessionProvider
+  transition protect Confirmed -> Protected on AdminSetAccount when "Предпринята попытка назначить пароль автоматически созданной записи" path adminCommand, adminStorage
+}
+
 module Session "Сеанс" {
   initial Anonymous "Без сеанса"
   state AwaitingProvider "Ожидается ответ на запрос входа"
@@ -48,12 +58,18 @@ module Session "Сеанс" {
   transition pluginIgnore AwaitingProvider -> AwaitingProvider on CompleteExternalLogin when "Форма или привязка не подошла, исходный запрос ещё действителен" path returnLogin, checkLogin
   transition pluginDeny AwaitingProvider -> Anonymous on CompleteExternalLogin when "Запрос недействителен или плагин отклонил ответ" path returnLogin, checkLogin
   transition pluginAccept Identified -> Active on ResolveExternalUser when "Есть точная привязка к существующей учётной записи" path sessions, sessionProvider
-  transition pluginUnmapped Identified -> Anonymous on ResolveExternalUser when "Отсутствует привязка или учётная запись" path checkLogin
+  transition pluginUnmapped Identified -> Anonymous on ResolveExternalUser when "Нет допустимой явной привязки, автоматическое создание недоступно" path checkLogin
+  transition pluginProvision Identified -> Active on ResolveExternalUser when "Разрешено создать запись для новой внешней личности" path resolveIdentity, identitySession, sessionProvider
+  transition pluginResume Identified -> Active on ResolveExternalUser when "Способ входа, издатель и внешний идентификатор уже связаны с учётной записью" path resolveIdentity, identitySession, sessionProvider
+  transition pluginCollision Identified -> Anonymous on ResolveExternalUser when "Идентификатор новой учётной записи уже занят" path resolveIdentity
+  transition pluginGrants Active -> Active on ApplyLoginGroups when "Настроено сопоставление групп с ролями проектов" path sessions, sessionProvider, storeGroups
+  transition pluginAccess Active -> Active on CheckSession when "Запрошены проекты и права на слои" path session, resolveGroups
+  transition pluginSuperseded Active -> Denied on RefreshExternalSession when "Тот же пользователь вошёл через тот же плагин с правилами групп" path sessions, sessionProvider, storeGroups
   transition pluginRevoked Active -> Denied on RefreshLoginProviders when "Способ входа удалён или изменён" path sessions, sessionProvider
   transition logout Active -> Closed on SignOut path visit, logout, sessions
   transition revoked Closed -> Denied on CheckSession when "Сеанс удалён" path session, sessions
   transition expired Active -> Denied on CheckSession when "Срок действия истёк" path session, sessions
-  transition invalidated Active -> Denied on CheckSession when "Администратор отозвал роль" path session, sessions
+  transition invalidated Active -> Denied on CheckSession when "Администратор изменил или отозвал роль" path session, sessions
 }
 
 module Access "Доступ к карте" {

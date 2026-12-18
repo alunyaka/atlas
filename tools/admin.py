@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS projects (
     base TEXT NOT NULL, code TEXT NOT NULL, tests TEXT NOT NULL, token TEXT);
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, password TEXT NOT NULL, email TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS external_identities (
+    identity TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS grants (
     user TEXT REFERENCES users(id), project TEXT REFERENCES projects(id),
     rights TEXT NOT NULL, PRIMARY KEY(user, project));
@@ -50,6 +52,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, user TEXT REFERENCES users(id), csrf TEXT, expiry INTEGER);
 CREATE TABLE IF NOT EXISTS plugin_sessions (
     id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, provider TEXT NOT NULL, stamp TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS session_grants (
+    session TEXT REFERENCES plugin_sessions(id) ON DELETE CASCADE, project TEXT REFERENCES projects(id),
+    rights TEXT NOT NULL, PRIMARY KEY(session, project));
 CREATE TABLE IF NOT EXISTS auth_flows (
     relay TEXT PRIMARY KEY, browser TEXT NOT NULL, provider TEXT NOT NULL, stamp TEXT NOT NULL,
     request_id TEXT NOT NULL, target TEXT NOT NULL, expiry INTEGER NOT NULL);
@@ -101,6 +106,13 @@ def permissions(value):
     if len(parts) != 3 or parts[0] == "none" or set(parts) - {"none", "read", "edit"}:
         raise ValueError("Нужны права analysis,code,tests. Доступ к аналитике обязателен.")
     return dict(zip(LAYERS, parts))
+
+
+def merge_permissions(first, second):
+    if not first or not second:
+        return first or second
+    order = ("none", "read", "edit")
+    return {layer: max(first[layer], second[layer], key=order.index) for layer in LAYERS}
 
 
 class Store:
@@ -164,11 +176,15 @@ class Store:
             raise ValueError("Нужен корректный email автора коммита")
         if not 12 <= len(password) <= 256:
             raise ValueError("Длина пароля от 12 до 256 символов")
+        hashed = password_hash(password)
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM external_identities WHERE user=?", (name,)).fetchone():
+                raise ValueError("Нельзя назначить пароль внешней учётной записи")
             db.execute(
                 """INSERT INTO users VALUES(?,?,?) ON CONFLICT(id)
                 DO UPDATE SET password=excluded.password,email=excluded.email""",
-                (name, password_hash(password), email),
+                (name, hashed, email),
             )
             db.execute("DELETE FROM sessions WHERE user=?", (name,))
             db.execute("DELETE FROM attempts WHERE account=?", (name,))
@@ -201,20 +217,59 @@ class Store:
             )
         return session
 
-    def plugin_session(self, name, provider, stamp):
-        """A provider verifies an identity. Only an existing Atlas account gets a session."""
+    def plugin_session(self, name, provider, stamp, *, identity=None, grants=None):
+        """Serialize provisioning, session replacement and grants in one transaction."""
         now = int(time.time())
         token = secrets.token_urlsafe(32)
+        session = digest(token)
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM sessions WHERE expiry<=?", (now,))
-            if not db.execute(
-                "INSERT INTO sessions SELECT ?,id,?,? FROM users WHERE id=?",
-                (digest(token), secrets.token_urlsafe(24), now + 28800, name),
-            ).rowcount:
+            if identity:
+                linked = db.execute("SELECT user FROM external_identities WHERE identity=?", (identity,)).fetchone()
+                if linked:
+                    name = linked["user"]
+                else:
+                    name = "ext-" + identity[:32]
+                    # A matching short ID alone is never proof of ownership. '!' cannot match a password hash.
+                    if not db.execute("INSERT INTO users VALUES(?, '!', ?) ON CONFLICT(id) DO NOTHING",
+                                      (name, name + "@users.invalid")).rowcount:
+                        return None
+                    db.execute("INSERT INTO external_identities VALUES(?,?)", (identity, name))
+                    db.execute("INSERT INTO audit VALUES(NULL,?,?,?,'','','')", (now, name, "provision:" + provider))
+            elif not db.execute(
+                """SELECT 1 FROM users WHERE id=? AND NOT EXISTS
+                   (SELECT 1 FROM external_identities WHERE user=users.id)""", (name,)
+            ).fetchone():
                 return None
-            db.execute("INSERT INTO plugin_sessions VALUES(?,?,?)", (digest(token), provider, stamp))
+            if grants is not None:
+                # Empty membership must revoke the previous snapshot too.
+                db.execute("""DELETE FROM sessions WHERE user=? AND id IN
+                              (SELECT id FROM plugin_sessions WHERE provider=?)""", (name, provider))
+            db.execute("INSERT INTO sessions VALUES(?,?,?,?)", (session, name, secrets.token_urlsafe(24), now + 28800))
+            db.execute("INSERT INTO plugin_sessions VALUES(?,?,?)", (session, provider, stamp))
+            for project, rights in (grants or {}).items():
+                if db.execute("INSERT INTO session_grants SELECT ?,id,? FROM projects WHERE id=?",
+                              (session, json.dumps(rights), project)).rowcount:
+                    db.execute("INSERT INTO audit VALUES(NULL,?,?,?,?,'',?)",
+                               (now, name, "groups:" + provider, project, ",".join(rights[k] for k in LAYERS)))
             db.execute("INSERT INTO audit VALUES(NULL,?,?,?,'','','')", (now, name, "login:" + provider))
         return token
+
+    def access(self, db, user, token):
+        """Use the same effective rights for discovery and every project operation."""
+        rows = db.execute(
+            """SELECT p.id,p.title,p.base,g.rights AS direct,s.rights AS inherited
+               FROM sessions a CROSS JOIN projects p
+               LEFT JOIN grants g ON g.user=a.user AND g.project=p.id
+               LEFT JOIN session_grants s ON s.session=a.id AND s.project=p.id
+               WHERE a.user=? AND a.id=? AND a.expiry>? AND (g.project IS NOT NULL OR s.project IS NOT NULL)
+               ORDER BY p.title,p.id""",
+            (user, token, int(time.time())),
+        )
+        return [dict(id=row["id"], title=row["title"], base=row["base"],
+                     rights=merge_permissions(json.loads(row["direct"] or "null"),
+                                              json.loads(row["inherited"] or "null"))) for row in rows]
 
     def revoke_plugins(self, providers):
         """On restart revoke only sessions and challenges whose trusted configuration changed."""
@@ -383,6 +438,7 @@ def main():
             with state.db() as db, closing(sqlite3.connect(path)) as dest, dest:
                 db.backup(dest)
                 dest.execute("DELETE FROM auth_flows")
+                dest.execute("DELETE FROM session_grants")
                 dest.execute("DELETE FROM plugin_sessions")
                 dest.execute("DELETE FROM sessions")
         else:

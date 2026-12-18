@@ -255,11 +255,7 @@ class App:
                     db.execute("DELETE FROM sessions WHERE id=?", (token,))
                     self.set_cookie(headers, "")
                     return {"ok": True}
-                projects = db.execute(
-                    """SELECT projects.*,grants.rights FROM grants JOIN projects
-                    ON grants.project=projects.id WHERE grants.user=? ORDER BY title,id""",
-                    (user["id"],),
-                ).fetchall()
+                projects = self.state.access(db, user["id"], token)
                 administrator = bool(
                     db.execute("SELECT user FROM administrators WHERE user=?", (user["id"],)).fetchone()
                 )
@@ -339,7 +335,7 @@ class App:
                     }
                 config = next((p for p in projects if p["id"] == project), None)
                 require(config)
-                access = json.loads(config["rights"])
+                access = config["rights"]
 
         with self.lock:
             if project not in self.projects or ci:

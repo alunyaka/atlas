@@ -29,7 +29,7 @@ module AdminAccount "Учётная запись автора" {
 
 requirement admin_accounts "Смена пароля и адреса автора" {
   priority high
-  text "Оператор создаёт учётную запись командой user. Пароль должен содержать от 12 до 256 символов, адрес автора должен быть корректным. Повторная команда обновляет данные того же пользователя и завершает его прежние сеансы."
+  text "Оператор создаёт локальную учётную запись командой user. Пароль должен содержать от 12 до 256 символов, адрес автора должен быть корректным. Повторная команда обновляет данные того же локального пользователя и завершает его прежние сеансы."
   transitions AdminAccount.invalid, AdminAccount.create, AdminAccount.open, AdminAccount.reset, AdminAccount.expired, AdminAccount.refused, AdminAccount.restore
   scenarios admin_reset_account
   group "Администрирование / Доступ"

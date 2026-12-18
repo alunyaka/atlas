@@ -11,7 +11,7 @@ import secrets
 import time
 from urllib.parse import parse_qsl, urlsplit
 
-from .admin import digest, key
+from .admin import ROLES, digest, key, merge_permissions, permissions
 from .service import Problem, require
 
 
@@ -21,11 +21,21 @@ ERROR = "/?auth_error=1"
 
 
 @dataclass(frozen=True)
+class Identity:
+    """Verified, issuer-scoped identity. Only include groups from the same trusted assertion."""
+    subject: str
+    issuer: str
+    groups: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class AuthProvider:
     label: str
     users: dict
     stamp: str
     handler: object
+    auto_provision: bool
+    group_grants: dict
 
 
 class PluginAPI:
@@ -56,6 +66,23 @@ def _text(value, limit):
     return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
 
 
+def _identifier(value, limit=512):
+    return _text(value, limit) and value == value.strip()
+
+
+def _group_rules(rules):
+    if not isinstance(rules, dict):
+        raise ValueError
+    for group, projects in rules.items():
+        if not _identifier(group) or not isinstance(projects, dict) or not projects:
+            raise ValueError
+        for project, role in projects.items():
+            key(project)
+            if role not in ROLES:
+                raise ValueError
+    return rules
+
+
 def load_plugins(state, secure):
     path = os.environ.get("ATLAS_PLUGINS_FILE")
     if path is None:
@@ -73,9 +100,14 @@ def load_plugins(state, secure):
             raise ValueError
         providers = {}
         for entry in doc["plugins"]:
-            if set(entry) != {"id", "module", "label", "settings", "users"}:
+            required = {"id", "module", "label", "settings"}
+            if not required <= entry.keys() <= required | {"users", "auto_provision", "group_grants"}:
                 raise ValueError
-            name, label, users = entry["id"], entry["label"], entry["users"]
+            auto = entry.get("auto_provision", False)
+            if type(auto) is not bool or not auto and "users" not in entry:
+                raise ValueError
+            rules = _group_rules(entry.get("group_grants", {}))
+            name, label, users = entry["id"], entry["label"], entry.get("users", {})
             if (not re.fullmatch("[a-z][a-z0-9_-]{0,39}", name) or name in providers
                     or not _text(label, 80) or label.strip() != label or not isinstance(users, dict)
                     or not isinstance(entry["settings"], dict)
@@ -93,7 +125,7 @@ def load_plugins(state, secure):
             module.register(api, entry["settings"])
             if api.handler is None:
                 raise ValueError
-            providers[name] = AuthProvider(label, users, stamp, api.handler)
+            providers[name] = AuthProvider(label, users, stamp, api.handler, auto, rules)
         return providers
     except Exception:
         # A third-party exception may include private configuration or certificate material.
@@ -151,6 +183,25 @@ def _form(env):
                              max_num_fields=32))
 
 
+def _resolve(name, provider, result):
+    """Allow legacy subjects for explicit mappings only. Never infer links from an email or login."""
+    if _text(result, 512):
+        return provider.users.get(result), None, {}
+    if (not isinstance(result, Identity) or not _identifier(result.subject)
+            or not _identifier(result.issuer, 2048) or not isinstance(result.groups, tuple)
+            or len(result.groups) > 256 or not all(_identifier(g) for g in result.groups)):
+        raise ValueError
+    user = provider.users.get(result.subject)
+    identity = None
+    if not user and provider.auto_provision:
+        identity = digest(json.dumps([name, result.issuer, result.subject]))
+    rights = {}
+    for group in result.groups:
+        for project, role in provider.group_grants.get(group, {}).items():
+            rights[project] = merge_permissions(rights.get(project), permissions(role))
+    return user, identity, rights
+
+
 def finish(state, name, provider, env):
     """Consume a pending login before verification, including on rejected assertions."""
     try:
@@ -169,9 +220,12 @@ def finish(state, name, provider, env):
             return ERROR, None
         db.execute("DELETE FROM auth_flows WHERE relay=?", (row["relay"],))
     try:
-        subject = provider.handler.verify(fields, row["request_id"])
-        user = provider.users.get(subject) if _text(subject, 512) else None
+        result = provider.handler.verify(fields, row["request_id"])
+        user, identity, rights = _resolve(name, provider, result)
     except Exception:
         return ERROR, None
-    token = state.plugin_session(user, name, provider.stamp) if user else None
+    if not user and not identity:
+        return ERROR, None
+    token = state.plugin_session(user, name, provider.stamp, identity=identity,
+                                 grants=rights if provider.group_grants else None)
     return (row["target"], token) if token else (ERROR, None)
