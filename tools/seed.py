@@ -96,7 +96,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "c7e1e85c423dfd273fdf67c13495b1b37233f001"
+        origin = "edfec0f03357103de2f901eca23b4308b22e779a"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]
