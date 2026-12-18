@@ -334,4 +334,19 @@ class App:
 
 def create_app():
     os.umask(0o077)
+    if os.getenv("ATLAS_LOCAL_DEMO") == os.getenv("ATLAS_HTTP_LOCAL") == "1":
+        from .demo_update import recover, service_lock
+
+        folder = home()
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock = service_lock(folder, exclusive=False)
+        try:
+            state = Store(folder)
+            recover(state)
+            app = App(state, secure=False)
+            app._demo_lock = lock  # Hold the shared lease throughout the worker's lifetime.
+            return app
+        except BaseException:
+            lock.close()
+            raise
     return App(Store(home()), secure=os.getenv("ATLAS_HTTP_LOCAL") != "1")

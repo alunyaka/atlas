@@ -51,6 +51,7 @@ SAMPLE_LINKS = {
         "tests/test_audit_api.py": "a6556427d116bb01d4c6f8cd65fe0709d14fc7e0",
         "tests/test_company.py": "ed6c436a82f63e2ed4481af55f4337b1603831b7",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
+        "tests/test_demo_update.py": "64aac0aa253637e421d32652c8e60d8aec40bb30",
         "tests/test_deviation.py": "becb46fe3c12df7f9d9bb4053f7ceed032edb1eb",
         "tests/test_dsl_v1.py": "5c73cb39a35dd4f4a546449bce457e270f83c9f3",
         "tests/test_evidence.py": "e0e35f816e69e0d0bdd4de59e59cd2c0a58e6e37",
@@ -179,6 +180,7 @@ def sample(state, name, title, *, audit_demo=True):
             # repository, build credentials, data directory or Git configuration.
             for path in (
                 "compose.internal.yaml",
+                "update-demo.sh",
                 "tools/admin.py",
                 "tools/agent.py",
                 "tools/atlas.py",
@@ -187,6 +189,8 @@ def sample(state, name, title, *, audit_demo=True):
                 "tools/check_self.py",
                 "tools/company.py",
                 "tools/comparison.py",
+                "tools/demo_git.py",
+                "tools/demo_update.py",
                 "tools/deviation.py",
                 "tools/evidence.py",
                 "tools/layers.py",
@@ -316,6 +320,8 @@ def sample(state, name, title, *, audit_demo=True):
         else:
             commit("Исходная модель " + title)
         git("clone", "--quiet", "--bare", "--no-local", work, str(origin))
+        # Never advance a sample whose main was changed outside the demo updater.
+        git("--git-dir=" + str(origin.resolve()), "update-ref", "refs/atlas-demo/installed", "refs/heads/main")
     state.register(
         name,
         str(origin),

@@ -321,6 +321,12 @@
       "requirements": ["demo_setup"]
     },
     {
+      "id": "demo_update",
+      "title": "Обновить демонстрационные проекты в существующем томе",
+      "sources": ["update-demo.sh", "tools/local_demo.py::main", "tools/demo_update.py::update", "tools/demo_update.py::update_project", "tools/demo_update.py::sync_market", "tools/demo_update.py::recover", "tools/demo_git.py::prepare", "tools/demo_git.py::apply_refs", "tools/company.py::create_app"],
+      "requirements": ["demo_update"]
+    },
+    {
       "id": "audit",
       "title": "Просмотреть последние события журнала (tools.admin audit)",
       "sources": ["tools/admin.py::Store.audit", "tools/admin.py::main"],

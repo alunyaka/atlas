@@ -720,6 +720,173 @@ implement DemoSetupSpec.demo_resume_publish {
   group "Разработка / Подготовить и обновить локальные демопроекты"
 }
 
+implement DemoRefresh.enter {
+  status done
+  handler "main"
+  source "tools/local_demo.py"
+  at DemoUpdater
+  call startDemoUpdate "python -m tools.local_demo --update"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.reject {
+  status done
+  handler "main"
+  source "tools/local_demo.py"
+  at DemoUpdater
+  call startDemoUpdate "Проверить режим и совместимость параметров"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.busy {
+  status done
+  handler "main"
+  source "tools/local_demo.py"
+  at DemoUpdater
+  call startDemoUpdate "Проверить блокировки тома"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.access {
+  status done
+  handler "update"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Подтвердить пароль и права администратора demo"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.deny {
+  status done
+  handler "update"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Отклонить обновление без доступа к готовому демо"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.add {
+  status done
+  handler "update_project"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Подключить штатный пример в старой установке"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.select {
+  status done
+  handler "_ownership"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Сверить настройки проекта и репозитория"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.skip {
+  status done
+  handler "_ownership"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Пропустить изменённый или общий источник"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.prepare {
+  status done
+  handler "prepare"
+  source "tools/demo_git.py"
+  at GitAdapter
+  call demoSources "Сравнить с эталоном"
+  call demoRefs "Подготовить коммиты поверх прежнего main"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.protect {
+  status done
+  handler "prepare"
+  source "tools/demo_git.py"
+  at GitAdapter
+  call demoSources "Проверить принадлежность версий"
+  call demoRefs "Обнаружить конфликт веток, меток или черновиков"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.same {
+  status done
+  handler "prepare"
+  source "tools/demo_git.py"
+  at GitAdapter
+  call demoSources "Сравнить деревья"
+  call demoRefs "Сохранить существующие SHA"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.journal {
+  status done
+  handler "_journal"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Записать состояние до переключения Git"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.apply {
+  status done
+  handler "apply_refs"
+  source "tools/demo_git.py"
+  at GitAdapter
+  call demoSources "Проверить прежние SHA"
+  call demoRefs "git update-ref --no-deref --stdin"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.finish {
+  status done
+  handler "_install_data"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Зафиксировать данные для новых версий"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.market {
+  status done
+  handler "sync_market"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Добавить публикации кода и тестов для нового коммита"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.checkMarket {
+  status done
+  handler "_market_plan"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Сверить обе публикации с прежним коммитом"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.custom {
+  status done
+  handler "_market_plan"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoState "Защитить пользовательские данные market-ci"
+  group "Разработка / Локальное демо"
+}
+
+implement DemoRefresh.recover {
+  status done
+  handler "recover"
+  source "tools/demo_update.py"
+  at DemoUpdater
+  call demoSources "Передать клиенту Git версии из журнала"
+  call demoRefs "Вернуть прежние ссылки при совпадении SHA"
+  group "Разработка / Локальное демо"
+}
+
 implement SampleModelsSpec.readme_quickstart {
   status done
   handler "load"
@@ -816,8 +983,16 @@ artifact BuildConfig {
   file "compose.internal.yaml"
 }
 
+artifact DemoUpdater {
+  technology "Shell / Python"
+  file "update-demo.sh"
+  file "tools/local_demo.py"
+  file "tools/demo_update.py"
+}
+
 artifact GitAdapter {
   technology "Python"
+  file "tools/demo_git.py"
   file "tools/layers.py"
   file "tools/repo.py"
 }

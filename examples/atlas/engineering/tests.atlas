@@ -928,6 +928,103 @@ test dev_demo_resume_publish_1 for dev_demo_resume_publish {
   group "Разработка / Интеграционные / LocalDemoTests"
 }
 
+test refresh_script_test for refresh_script {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::UpdateScriptTests::test_update_script - 418:463"
+  covers order, options, failed
+  group "Разработка / Интеграционные / UpdateScriptTests"
+  annotation "Подставная команда Docker проверяет порядок вызовов и восстановление сервиса. Реальные контейнеры в этой проверке не запускаются."
+}
+
+test refresh_access_test for refresh_access {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_access - 134:149"
+  covers credentials, installation
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_mode_test for refresh_mode {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_mode - 151:160"
+  covers flags, options
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_locks_test for refresh_locks {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_locks - 162:173"
+  covers exclusive
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_legacy_test for refresh_legacy {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_legacy - 175:192"
+  covers projects, sources
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_upgrade_test for refresh_upgrade {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_upgrade - 194:232"
+  covers versions, preserve, repeatable
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_lessons_test for refresh_lessons {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_lessons - 234:257"
+  covers refs, evidence, installed
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_market_test for refresh_market {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_market - 269:296"
+  covers consistent, history
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_custom_market_test for refresh_custom_market {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_custom_market - 298:317"
+  covers pair
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_conflicts_test for refresh_conflicts {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_conflicts - 319:356"
+  covers versions, drafts
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_ownership_test for refresh_ownership {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_ownership - 358:378"
+  covers protect, partial
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
+test refresh_recovery_test for refresh_recovery {
+  runner "unittest"
+  level integration
+  target "tests/test_demo_update.py::DemoUpdateTests::test_recovery - 380:413"
+  covers restore, retry
+  group "Разработка / Интеграционные / DemoUpdateTests"
+}
+
 test dev_readme_quickstart_1 for dev_readme_quickstart {
   runner "unittest"
   level integration

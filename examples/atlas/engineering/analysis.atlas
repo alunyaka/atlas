@@ -1287,6 +1287,243 @@ scenario dev_demo_resume_publish "Продолжение установки по
   group "Разработка / Подготовить и обновить локальные демопроекты"
 }
 
+component DemoUpdater "Обновление демо" {
+  kind service parent Clients
+  annotation "После git pull администратор запускает sh update-demo.sh в корне Atlas. Скрипт собирает приложение, останавливает сервис Atlas и обновляет примеры в прежнем томе. После проверки сервис запускается снова."
+}
+connection startDemoUpdate "Запуск обновления" { from Member to DemoUpdater protocol "CLI" }
+connection demoState "Состояние демопроектов" { from DemoUpdater to Storage protocol "SQLite" }
+connection demoSources "Локальные версии примеров" { from DemoUpdater to GitAdapter }
+connection demoRefs "Ветки и метки демопроекта" { from GitAdapter to Origin protocol "Git" }
+
+input RequestDemoUpdate "Обновить примеры в существующем томе"
+input VerifyDemoAdmin "Проверить пароль и права администратора demo"
+input CheckDemoSource "Проверить принадлежность проекта и репозитория"
+input AddLegacyDemo "Добавить отсутствующий пример в старое демо"
+input CompareDemoTrees "Сравнить деревья и проверить ветки и метки"
+input RecordDemoUpdate "Записать исходные и новые версии в журнал"
+input InstallDemoRefs "Переключить версии демопроекта"
+input SyncDemoPublications "Согласовать версии Git и API"
+input RestartDemo "Восстановить состояние при следующем запуске"
+
+module DemoRefresh "Обновление локальных примеров" {
+  initial Local "Существующий том демо"
+  state Requested "Команда запущена"
+  state Authorized "Администратор подтверждён"
+  state Eligible "Подтверждён локальный источник"
+  state Prepared "Подготовлена новая версия"
+  state Recorded "Сохранены данные для отката"
+  state Switched "Обновлены ссылки Git"
+  final Installed "Установлена новая версия"
+  final Current "Изменений нет"
+  final Skipped "Группа пропущена"
+  final Denied "Обновление запрещено"
+  final Restored "Прежняя версия восстановлена"
+  transition enter Local -> Requested on RequestDemoUpdate when "Локальный режим и свободный том" path startDemoUpdate
+  transition reject Local -> Denied on RequestDemoUpdate when "Неверный режим или несовместимые флаги" path startDemoUpdate
+  transition busy Local -> Denied on RequestDemoUpdate when "Том занят сервером или другой командой" path startDemoUpdate
+  transition access Requested -> Authorized on VerifyDemoAdmin when "Установка завершена, пароль и права подтверждены" path demoState
+  transition deny Requested -> Denied on VerifyDemoAdmin when "Установка не готова или нет доступа" path demoState
+  transition add Authorized -> Installed on AddLegacyDemo when "В старом демо свободно место для atlas или storefront" path demoState
+  transition select Authorized -> Eligible on CheckDemoSource when "Источник принадлежит штатному примеру" path demoState
+  transition skip Authorized -> Skipped on CheckDemoSource when "Чужой, изменённый или общий источник" path demoState
+  transition prepare Eligible -> Prepared on CompareDemoTrees when "Доступно безопасное обновление" path demoSources, demoRefs
+  transition protect Eligible -> Skipped on CompareDemoTrees when "Есть конфликт версий или черновиков" path demoSources, demoRefs
+  transition same Eligible -> Current on CompareDemoTrees when "Совпали деревья и учебные версии" path demoSources, demoRefs
+  transition journal Prepared -> Recorded on RecordDemoUpdate path demoState
+  transition apply Recorded -> Switched on InstallDemoRefs path demoSources, demoRefs
+  transition finish Switched -> Installed on InstallDemoRefs path demoState
+  transition market Switched -> Installed on SyncDemoPublications path demoState
+  transition checkMarket Eligible -> Eligible on SyncDemoPublications when "Публикации обоих слоёв соответствуют прежнему коммиту" path demoState
+  transition custom Eligible -> Skipped on SyncDemoPublications when "Пользователь изменил публикацию" path demoState
+  transition recover Switched -> Restored on RestartDemo when "Транзакция обновления прервалась" path demoSources, demoRefs
+}
+
+requirement demo_update "Обновить демопроекты в существующем томе" {
+  priority high
+  text "После обновления Atlas администратор одной командой получает свежие примеры, сохраняя пользовательские проекты, ветки, черновики, права и ключи. Команда пропускает конфликтующие группы и объясняет причину. Повтор безопасен, в том числе после сбоя."
+  transitions DemoRefresh.enter, DemoRefresh.reject, DemoRefresh.busy, DemoRefresh.access, DemoRefresh.deny, DemoRefresh.add, DemoRefresh.select, DemoRefresh.skip, DemoRefresh.prepare, DemoRefresh.protect, DemoRefresh.same, DemoRefresh.journal, DemoRefresh.apply, DemoRefresh.finish, DemoRefresh.market, DemoRefresh.checkMarket, DemoRefresh.custom, DemoRefresh.recover
+  scenarios refresh_script, refresh_access, refresh_mode, refresh_locks, refresh_legacy, refresh_upgrade, refresh_lessons, refresh_market, refresh_custom_market, refresh_conflicts, refresh_ownership, refresh_recovery
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_script "Обновить локальное демо одной командой" {
+  priority high
+  given "После git pull администратор запускает sh update-demo.sh для существующего демо с публичными или внутренними источниками."
+  use job: DemoRefresh
+  step launch: job.enter
+  expect order "Скрипт сначала собирает образ, затем останавливает сервис Atlas, вызывает помощник с --update и запускает сервис снова."
+  expect options "Скрипт сохраняет имя проекта Compose из -p и использует --env-file для внутренних источников. Если в .atlas-build отсутствует build.env, сборка не начинается."
+  expect failed "После ошибки обновления скрипт запускает сервис снова. При ошибке сборки сервис не останавливается."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_access "Отказ до изменения тома" {
+  priority high
+  given "Владелец локального тома запускает обновление с неверным паролем, без прав администратора или до завершения установки."
+  use job: DemoRefresh
+  step launch: job.enter
+  step denied: job.deny
+  expect credentials "Команда отклоняет неверный пароль и отозванные права администратора demo. Пароль не появляется в выводе."
+  expect installation "Команда не создаёт демо в пустом томе и не обновляет незавершённую установку."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_mode "Ограничить обновление локальным демо" {
+  priority high
+  given "При запуске --update отключён один из двух флагов локального режима или выбрано дополнительное действие."
+  use job: DemoRefresh
+  step reject: job.reject
+  expect flags "Обновление разрешено только при ATLAS_LOCAL_DEMO=1 и ATLAS_HTTP_LOCAL=1."
+  expect options "Сочетание --update с --check или добавлением проекта отклоняется с кодом 2."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_locks "Занятый том" {
+  priority high
+  given "В томе уже работает помощник настройки или запущен сервер демо."
+  use job: DemoRefresh
+  step lock: job.busy
+  expect exclusive "Обновление отказывается работать параллельно с помощником или сервером."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_legacy "Добавить примеры в прежнюю установку" {
+  priority normal
+  given "В старой установке есть три проекта. Имена atlas и storefront и пути к их репозиториям свободны."
+  use job: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step install: job.add
+  expect projects "Установка дополнена до пяти проектов. atlas и storefront отмечены как добавленные."
+  expect sources "Добавленные примеры доступны из штатных путей. Тесты самого Atlas открываются по ссылкам на исходники."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_upgrade "Обновить примеры и повторить команду" {
+  priority high
+  given "В демо есть сторонний проект, изменённые права, рабочая ветка и черновик. Новые примеры сохраняют структуру манифеста."
+  use job: DemoRefresh
+  use retry: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step plan: job.prepare
+  step record: job.journal
+  step switchRefs: job.apply
+  step save: job.finish
+  step repeat: retry.enter
+  step again: retry.access
+  step recheck: retry.select
+  step unchanged: retry.same
+  expect versions "Для четырёх примеров Git обновлены основные ветки. Прежние коммиты остаются доступны."
+  expect preserve "Команда сохраняет сторонний проект, учётные записи, права, настройки, рабочую ветку и черновик."
+  expect repeatable "Повтор сообщает об отсутствии изменений и не создаёт новые версии."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_lessons "Обновить учебные версии самого Atlas" {
+  priority high
+  given "Примеры в новой поставке отличаются от учебных версий установленного Atlas."
+  use job: DemoRefresh
+  use retry: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step plan: job.prepare
+  step record: job.journal
+  step switchRefs: job.apply
+  step save: job.finish
+  step repeat: retry.enter
+  step again: retry.access
+  step recheck: retry.select
+  step unchanged: retry.same
+  expect refs "Учебные метки и ветка atlas/demo/baseline указывают на новые версии."
+  expect evidence "Опись доступна в main без учебного отчёта. Отчёты до и после добавления проверки журнала доступны по старым и новым SHA."
+  expect installed "Служебная ссылка указывает на установленную основную ветку и остаётся прежней при повторе."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_market "Согласовать слои маркетплейса" {
+  priority high
+  given "В market-ci аналитика берётся из Git. Последние публикации кода и тестов совпадают с прежним коммитом marketplace."
+  use job: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step check: job.checkMarket
+  step plan: job.prepare
+  step record: job.journal
+  step switchRefs: job.apply
+  step publish: job.market
+  expect consistent "Оба слоя API опубликованы для нового коммита marketplace с увеличением номера каждой публикации на единицу."
+  expect history "Сохранены прежние публикации. Ключи остаются действительными и не выводятся. Повтор отправки обоих слоёв с этими ключами возвращает unchanged."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_custom_market "Сохранить пользовательскую публикацию" {
+  priority high
+  given "В market-ci опубликованы пользовательские данные."
+  use job: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step skip: job.custom
+  expect pair "Пропущены оба проекта marketplace и market-ci. Сохранены вершина Git, публикации, ключи и снимки слоёв API."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_conflicts "Защитить изменения в учебном репозитории" {
+  priority high
+  given "В разных примерах изменены основная ветка или метка, есть черновик на baseline либо меняется манифест при наличии рабочей ветки."
+  use job: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step skip: job.protect
+  expect versions "Изменённые основная ветка и учебная метка защищены от замены."
+  expect drafts "Черновик на обновляемой baseline или рабочая ветка при смене манифеста препятствуют обновлению этого примера."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_ownership "Не затрагивать чужие источники" {
+  priority high
+  given "Часть путей или настроек изменена. Репозиторий используется другим проектом или вместо штатного каталога установлена символическая ссылка."
+  use job: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step skip: job.skip
+  expect protect "Команда оставляет занятые, подменённые и общие источники без изменений."
+  expect partial "В свободный каталог добавлен штатный Atlas. Команда объясняет пропуски и возвращает код 1."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_recovery "Восстановить согласованную версию после сбоя" {
+  priority high
+  given "Обновление marketplace и market-ci прервано между переключением ссылок Git и завершением транзакции SQLite."
+  use job: DemoRefresh
+  use retry: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step check: job.checkMarket
+  step plan: job.prepare
+  step record: job.journal
+  step switchRefs: job.apply
+  step restore: job.recover
+  step repeat: retry.enter
+  step again: retry.access
+  step recheck: retry.select
+  step checkAgain: retry.checkMarket
+  step prepare: retry.prepare
+  step recordAgain: retry.journal
+  step applyAgain: retry.apply
+  step publish: retry.market
+  expect restore "При запуске сервера восстановлены прежние ссылки Git, публикации и снимки не изменились. Журнал отката пуст."
+  expect retry "После восстановления повторная команда обновляет пару проектов. Все слои market-ci указывают на новый SHA marketplace."
+  group "Разработка / Локальное демо"
+}
+
 input CheckSampleModelsReadmeQuickstart "Загрузка минимального проекта"
 input CheckSampleModelsHelpdeskLinks "Связи в примере поддержки"
 

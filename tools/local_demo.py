@@ -5,6 +5,7 @@ import getpass
 import http.client
 import json
 import os
+import sqlite3
 import subprocess
 
 from . import seed
@@ -185,6 +186,7 @@ def run(state, api, check_only, *, add_storefront=False, add_atlas=False):
 
 def main():
     parser = argparse.ArgumentParser(description="Подготовить локальные примеры Atlas")
+    parser.add_argument("--update", action="store_true", help="Обновить существующий том при остановленном сервере")
     parser.add_argument("--check", action="store_true", help="Только проверить доступ к примерам")
     parser.add_argument(
         "--add-storefront", action="store_true", help="Добавить пример магазина к старому демо"
@@ -193,6 +195,8 @@ def main():
         "--add-atlas", action="store_true", help="Добавить модель самого Atlas к старому демо"
     )
     args = parser.parse_args()
+    if args.update and (args.add_storefront or args.add_atlas or args.check):
+        parser.error("--update выполняется отдельно от --check и --add-*")
     if args.check and (args.add_storefront or args.add_atlas):
         parser.error("--check нельзя совмещать с добавлением проектов")
     require(
@@ -200,16 +204,26 @@ def main():
         "Для локальной пробы используйте docker compose -f compose.demo.yaml.",
     )
     os.umask(0o077)
-    state = Store(home())
+    folder = home()
+    if args.update:
+        require((folder / "atlas.sqlite").is_file(), "Том демо не подготовлен. Сначала установите примеры.")
+    else:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     # The container is Linux on every supported host. Lock across compose exec sessions.
     import fcntl
 
-    with (state.home / ".demo-lock").open("a") as lock:
+    with (folder / ".demo-lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit("Настройка демо уже выполняется в другом терминале.")
-        run(state, LocalAtlas(), args.check, add_storefront=args.add_storefront, add_atlas=args.add_atlas)
+        if args.update:
+            from .demo_update import service_lock, update
+
+            with service_lock(folder, exclusive=True):
+                update(Store(folder), getpass.getpass("Пароль администратора demo: "))
+        else:
+            run(Store(folder), LocalAtlas(), args.check, add_storefront=args.add_storefront, add_atlas=args.add_atlas)
 
 
 if __name__ == "__main__":
@@ -217,7 +231,7 @@ if __name__ == "__main__":
         main()
     except (KeyboardInterrupt, EOFError):
         raise SystemExit("Настройка прервана. Чтобы продолжить, повторите команду в терминале.")
-    except (OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as error:
+    except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError, http.client.HTTPException) as error:
         raise SystemExit(
             f"Не удалось проверить Atlas. Выполните docker compose -f compose.demo.yaml logs atlas. {error}"
         )
