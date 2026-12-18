@@ -4,7 +4,7 @@
 
 ## Сам Atlas
 
-<!-- Для каждой новой функции обновите examples/atlas/*.atlas и docs/atlas-inventory.json.
+<!-- Для каждой новой функции обновите examples/atlas/**/*.atlas и docs/atlas-inventory.json.
      Укажите ID требований через запятую в строке ниже (например, code_filter, annotations).
      Для технической правки без нового поведения вместо неё оставьте одну строку
      Atlas-Maintenance: объяснение

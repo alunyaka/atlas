@@ -74,10 +74,10 @@ class SelfDemoTests(unittest.TestCase):
         self.assertEqual(self.model["connections"]["push"]["to"], "Origin")
 
     def test_report_feature_can_be_added_as_one_release(self):
-        files = {f.name: f.read_text(encoding="utf-8") for f in DEMO.glob("*.atlas")}
+        files = {f.relative_to(DEMO).as_posix(): f.read_text(encoding="utf-8") for f in DEMO.rglob("*.atlas")}
         files["atlas.project.json"] = (DEMO / "atlas.project.json").read_text(encoding="utf-8")
         for layer in ("analysis", "code", "tests"):
-            files[f"release-{layer}.atlas"] = 'atlas "0.1"\n'
+            files[f"release/{layer}.atlas"] = 'atlas "0.1"\n'
         before, _ = parse_files(files)
         self.assertEqual(check_links(before, ROOT), [])
         self.assertEqual(check_python_markers(before, ROOT), [])

@@ -38,18 +38,18 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 С седьмого шага вернитесь к шестому и откройте «Проверки сценария». У `qa_commit` четыре привязки — `scope`, `denied`, `published` и `conflict`. В рабочей версии ожидание `save_tests.audit` связано с отдельным тестом. Переключитесь между «Фокус на шаге» и «Весь путь». Масштаб, выбранный шаг и сценарий сохранятся. Для сравнения с записанным запуском см. [границы отчёта](../../docs/web.md#отличить-модель-от-отчёта).
 
-В [модели проигрывателя](playback-analysis.atlas) есть ещё одно ожидание с именем `audit`. Тест `playback_commit` проверяет, виден ли пробел в интерфейсе в учебной версии `demo-v2.0`. Запись в базе проверяет [`CompanyTests.test_qa_commit_writes_audit_once`](../../tests/test_company.py#L464-L488). Он сверяет автора, проект, ветку и SHA единственного успешного коммита с данными SQLite. Отказ 403 не оставляет записи о коммите, конфликт 409 не создаёт дубликата.
+В [модели проигрывателя](playback/analysis.atlas) есть ещё одно ожидание с именем `audit`. Тест `playback_commit` проверяет, виден ли пробел в интерфейсе в учебной версии `demo-v2.0`. Запись в базе проверяет [`CompanyTests.test_qa_commit_writes_audit_once`](../../tests/test_company.py#L464-L488). Он сверяет автора, проект, ветку и SHA единственного успешного коммита с данными SQLite. Отказ 403 не оставляет записи о коммите, конфликт 409 не создаёт дубликата.
 
 ## Что проверяет тест
 
 В [сводке](http://127.0.0.1:3001/?project=atlas&branch=main#/summary) у тестов два независимых признака. По `runner` видно, какие методы входят в набор `unittest` и какие проверки выполняют отдельно через Playwright. По `level` видно, сколько в каталоге модульных, интеграционных и сквозных тестов. Например, в одном классе [LocalDemoTests](../../tests/test_local_demo.py) есть модульная проверка флагов запуска и интеграционная проверка возобновления установки.
 
-В текущей модели `main` описаны **286 тестов**. Их можно сгруппировать двумя способами.
+В текущей модели `main` описаны **296 тестов**. Их можно сгруппировать двумя способами.
 
 | Раздел сводки | Состав каталога |
 |---|---|
-| Инструменты запуска | 207 методов unittest и 79 проверок Playwright |
-| Уровни проверок | 38 модульных, 169 интеграционных и 79 сквозных проверок |
+| Инструменты запуска | 217 методов unittest и 79 проверок Playwright |
+| Уровни проверок | 38 модульных, 179 интеграционных и 79 сквозных проверок |
 
 Чтобы сопоставить числа для одной версии, выполните `python -m tools.check_self` из корня репозитория и найдите строку «Сверены привязки». Число методов должно совпасть со строкой `unittest` в «Инструментах запуска». Чтобы получить общий счётчик «Автотесты в модели», прибавьте к ним браузерные проверки. Каждый новый тест меняет состав каталога, даже если его ожидания уже проверяет другой тест.
 
@@ -57,9 +57,9 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 |---|---|
 | [Интеграционный тест layout_comparison](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=layout_comparison&step=compare&zoom=3) | Метод `PlacementTests.test_layout_diff` сравнивает модели до и после перемещения и переименования. Он проверяет одно ожидание `geometry` сценария `move_service`. [Как найти метод в дереве файлов](../../docs/web.md#найти-тест-разработчика). |
 | [Браузерная проверка canvas_move](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?test=canvas_move&step=compare&zoom=3) | Проверяет то же `geometry`, а также `layout` и `title`. На два теста приходится три разных ожидания. |
-| [Технический сценарий dev_self_demo_paths](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?scenario=dev_self_demo_paths&zoom=3) | Метод `test_qa_commit_has_separate_audit_proof` проверяет маршрут и привязки в модели. Запись в журнале подтверждает [интеграционный тест](audit-binding.atlas). |
+| [Технический сценарий dev_self_demo_paths](http://127.0.0.1:3001/?project=atlas&branch=main#/architecture?scenario=dev_self_demo_paths&zoom=3) | Метод `test_qa_commit_has_separate_audit_proof` проверяет маршрут и привязки в модели. Запись в журнале подтверждает [интеграционный тест](audit-demo/binding.atlas). |
 
-Технические [сценарии разработки](engineering-analysis.atlas) имеют собственные [привязки к реализации](engineering-code.atlas) и [ожидания с тестами](engineering-tests.atlas). Общая доля ожиданий с тестами включает и эти сценарии. Для оценки конкретной пользовательской функции проверьте ожидания её сценариев и отчёт о запуске для выбранной версии.
+Технические [сценарии разработки](engineering/analysis.atlas) имеют собственные [привязки к реализации](engineering/code.atlas) и [ожидания с тестами](engineering/tests.atlas). Общая доля ожиданий с тестами включает и эти сценарии. Для оценки конкретной пользовательской функции проверьте ожидания её сценариев и отчёт о запуске для выбранной версии.
 
 ## Найти проверку браузера
 
@@ -75,7 +75,7 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 | [`browser_pipeline.py`](../../tests/browser_pipeline.py) · `run` | В `source_setup_pipeline` сравните загрузку всех слоёв через API со смешанным проектом Git и API. В каталоге это одна проверка с двумя вариантами запуска. |
 | [`browser_features.py`](../../tests/browser_features.py) · `check` | В `route_reading_guest` посмотрите, какие данные сравнения скрыты от гостя. Маркер этой функции относится к ветке `role == "guest"`. Шесть проверок владельца находятся в [`browser_journeys.py`](../../tests/browser_journeys.py). |
 
-В [слое тестов](browser-tests.atlas) эти функции связаны с [пользовательскими сценариями](browser-analysis.atlas). Их [реализация](browser-code.atlas) показывает, где искать обработчик каждого шага. Число карточек сохраняется при повторном запуске на другой ширине экрана.
+В [слое тестов](browser/tests.atlas) эти функции связаны с [пользовательскими сценариями](browser/analysis.atlas). Их [реализация](browser/code.atlas) показывает, где искать обработчик каждого шага. Число карточек сохраняется при повторном запуске на другой ширине экрана.
 
 ## Один шаг в пяти проекциях
 
@@ -93,7 +93,7 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 | Выберите требование | Что попробовать |
 |---|---|
-| [От дерева проекта к вызовам шага](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/studio_map) | В [сценариях навигации](studio-analysis.atlas) сравните `studio_trace` с `studio_guest`. В `studio_layers` посмотрите, как при нулевом остатке повторное чтение товара заменяет запись в корзину. [Браузерные проверки](../../tests/browser_studio.py) показывают действия пользователя. |
+| [От дерева проекта к вызовам шага](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/studio_map) | В [сценариях навигации](studio/analysis.atlas) сравните `studio_trace` с `studio_guest`. В `studio_layers` посмотрите, как при нулевом остатке повторное чтение товара заменяет запись в корзину. [Браузерные проверки](../../tests/browser_studio.py) показывают действия пользователя. |
 | [Сверка с репозиторием](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/repository_reconcile) | В `scan_branch` найдите три разных расхождения в [копии Helpdesk](../../docs/reconciliation.md#посмотреть-три-разных-причины). Сравните с `scan_published`, где сервер получает слои через API. |
 | [Решения по замечаниям](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/reconcile_review) | В `review_finding` проследите подготовку задания для агента. В `scan_decision` проверьте, что произойдёт при одновременной правке двумя людьми. |
 | [Результаты запуска](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/ci_observations) | В `ci_isolation` сравните разные версии и два запуска на одной версии. В `trace_access` найдите, какие данные доступны без права чтения кода. |
@@ -120,7 +120,7 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 | [Путь теста](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/test_route) | Изучите `trace_commit`, затем в `split_assertions` посмотрите, как Atlas отличает чужую проверку от пропущенной. |
 | [Проверка модели](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/model_integrity) | Найдите пример потери требования и два теста успешного сценария `review_feature`. |
 
-Для новых функций файлы каждого раздела оканчиваются на `-analysis.atlas`, `-code.atlas` и `-tests.atlas`. Маркеры ведут к функциям в [браузерных сценариях](../../tests/browser_journeys.py) и к методам тестов API, валидатора и проверки перечня.
+Маркеры ведут к функциям в [браузерных сценариях](../../tests/browser_journeys.py) и к методам тестов API, валидатора и проверки перечня.
 
 ## Новые возможности
 
@@ -128,19 +128,19 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 | Что найти | Требование в «Самом Atlas» | Где описано |
 |---|---|---|
-| Ожидаемый и зарегистрированный переходы | [`route_deviation`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/route_deviation) | [Первое расхождение](deviation-analysis.atlas) |
-| Пробелы и результаты в таблице | [`coverage_table`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/coverage_table) | [Покрытие](coverage-analysis.atlas) |
-| Фокус, перемещение и возврат | [`route_focus`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/route_focus) | [Шаг на карте](focus-analysis.atlas) |
-| Результат теста и покрытие всего сценария | [`audit_lesson`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/audit_lesson) | [Учебные снимки](audit-demo-analysis.atlas) |
-| Условия и пороги, которые могли устареть в тесте | [`recheck_changes`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/recheck_changes) | [Причины перепроверки](recheck-analysis.atlas) |
+| Ожидаемый и зарегистрированный переходы | [`route_deviation`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/route_deviation) | [Первое расхождение](deviation/analysis.atlas) |
+| Пробелы и результаты в таблице | [`coverage_table`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/coverage_table) | [Покрытие](coverage/analysis.atlas) |
+| Фокус, перемещение и возврат | [`route_focus`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/route_focus) | [Шаг на карте](focus/analysis.atlas) |
+| Результат теста и покрытие всего сценария | [`audit_lesson`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/audit_lesson) | [Учебные снимки](audit-demo/analysis.atlas) |
+| Условия и пороги, которые могли устареть в тесте | [`recheck_changes`](http://127.0.0.1:3001/?project=atlas&branch=main#/requirement/recheck_changes) | [Причины перепроверки](recheck/analysis.atlas) |
 
-У всех 69 целей [перечня](../../docs/atlas-inventory.json) есть требования. В поиске по проекту введите `admin_` для [десяти операций администрирования](admin-analysis.atlas), включая права, каталоги, ключи CI, журнал, резервное копирование и готовность сервера. По `nav_` найдите [обновление карты, историю, поиск и ссылки](navigation-analysis.atlas). В 232 сценариях описано 737 уникальных ожиданий. У каждого есть связь с тестом. Числа описывают только то, что внесено в модель.
+У всех 74 целей [перечня](../../docs/atlas-inventory.json) есть требования. В поиске по проекту введите `admin_` для [десяти операций администрирования](admin/analysis.atlas), включая права, каталоги, ключи CI, журнал, резервное копирование и готовность сервера. По `nav_` найдите [обновление карты, историю, поиск и ссылки](navigation/analysis.atlas). В 242 сценариях описано 776 уникальных ожиданий. У каждого есть связь с тестом. Числа описывают только то, что внесено в модель.
 
 ## Что описано в базовой модели
 
 | Участок | Сценарий | Маркер теста |
 |---|---|---|
-| Права на коммит и журнал | `save_tests` | `qa_commit` и [`qa_commit_audit`](audit-binding.atlas) |
+| Права на коммит и журнал | `save_tests` | `qa_commit` и [`qa_commit_audit`](audit-demo/binding.atlas) |
 | Изменение ветки другим участником | `rebase_draft` | `concurrent_edit` |
 | Удаление ожидаемого результата | `invalid_draft` | `broken_draft` |
 | Завершение сеанса | `sign_out` | `session_cookie` |
@@ -150,15 +150,17 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 [Манифест](atlas.project.json) задаёт три слоя. Базовая аналитика разделена на [архитектуру](architecture.atlas), [состояния и переходы](domain.atlas), [требования](requirements.atlas) и [сценарии](flows.atlas). [Реализация](implementation.atlas) связывает компоненты с файлами и обработчиками. [Тесты](tests.atlas) перечисляют проверяемые ожидания.
 
+Файлы по отдельным темам собраны в каталогах. Например, в `agent-cli/` рядом лежат [требования и сценарии](agent-cli/analysis.atlas), [обработчики](agent-cli/code.atlas) и [привязки тестов](agent-cli/tests.atlas). Для каждого слоя в манифесте указываем пути относительно корня модели. Для учебного сравнения проверку журнала вынесли в дополнительный файл [audit-demo/binding.atlas](audit-demo/binding.atlas).
+
 ## Сравнить версии
 
-[Сравнение первых двух снимков](http://127.0.0.1:3001/?project=atlas&branch=main&fromTag=demo-v1.0&toTag=demo-v2.0#/compare) показывает, как добавили обработку отчётов CI. Для журнала есть [отдельный пример с двумя результатами запуска](../../README.md#зелёный-тест-и-пятое-ожидание). Теги `demo-v1.0` и `demo-v2.0` создаются в локальном демо-репозитории, к официальным выпускам Atlas они не относятся. Ветка `atlas/demo/baseline` указывает на первую версию. Вторая добавляет [сценарий отчёта](release-analysis.atlas), [обработчики](release-code.atlas) и [дополнительный тест](release-tests.atlas). В обеих версиях используется один набор исходников из установленной поставки.
+[Сравнение первых двух снимков](http://127.0.0.1:3001/?project=atlas&branch=main&fromTag=demo-v1.0&toTag=demo-v2.0#/compare) показывает, как добавили обработку отчётов CI. Для журнала есть [отдельный пример с двумя результатами запуска](../../README.md#зелёный-тест-и-пятое-ожидание). Теги `demo-v1.0` и `demo-v2.0` создаются в локальном демо-репозитории, к официальным выпускам Atlas они не относятся. Ветка `atlas/demo/baseline` указывает на первую версию. Вторая добавляет [сценарий отчёта](release/analysis.atlas), [обработчики](release/code.atlas) и [дополнительный тест](release/tests.atlas). В обеих версиях используется один набор исходников из установленной поставки.
 
 1. Выберите `demo-v1.0` слева и `demo-v2.0` справа. В блоке готовности найдите **+1** тест `report_by_sha` и **+4** ожидания с тестами. Все четыре результата относятся к одному сценарию `report_revision`.
 2. Откройте критический пробел `save_tests.audit`. В выбранной справа версии по-прежнему нужно проверить, что журнал содержит ровно одну запись об успешном коммите с именем тестировщика и новой версией.
 3. Сверьте подпись «Нет отчёта для этой версии». Новый тест проверяет, как Atlas обрабатывает отчёты. Чтобы узнать, прошли ли тесты самого продукта, потребуется отчёт о запуске для этой же версии.
 
-В обычной установке у обеих версий нет ни отчёта, ни описи репозитория. В [изолированной проверке](../../tests/browser_audit.py) учебный отчёт с трассой для `qa_commit` передают только в `demo-v1.0`. У `demo-v2.0` результат остаётся неизвестным. Проследите обработку описи и отчёта от [сценариев](observations-analysis.atlas) до [кода](observations-code.atlas) и [автотестов](observations-tests.atlas).
+В обычной установке у обеих версий нет ни отчёта, ни описи репозитория. В [изолированной проверке](../../tests/browser_audit.py) учебный отчёт с трассой для `qa_commit` передают только в `demo-v1.0`. У `demo-v2.0` результат остаётся неизвестным. Проследите обработку описи и отчёта от [сценариев](observations/analysis.atlas) до [кода](observations/code.atlas) и [автотестов](observations/tests.atlas).
 
 В [сводке](http://127.0.0.1:3001/?project=atlas&branch=main#/summary) нажмите «Риски на карте» и выберите показатель «Описание требований». Новая установка загружает в рабочую версию `main` [перечень функций](../../docs/atlas-inventory.json). Откройте «Границы перечня», чтобы узнать, что вошло в расчёт. В учебных тегах этих данных нет.
 
@@ -178,7 +180,7 @@ ATLAS_DEMO_PORT=3002 docker compose -p atlas-roadmap -f compose.demo.yaml exec a
 
 В описании PR поместите в отдельную строку `Atlas-Requirements: code_filter, annotations`, подставив свои ID. Проверка сравнит требования и связанные с ними сценарии, переходы, вызовы, привязки и тесты с базовой версией. Для технической правки без новой функции укажите `Atlas-Maintenance:` с обоснованием. Изменения только документации не требуют такого поля. Проверка работает при открытии и обновлении PR. В `main` выполняется сверка всей модели с перечнем и исходниками. За соответствие изменения поставленной задаче и полноту самого списка отвечает команда.
 
-При добавлении теста сразу внесите его в модель. Например, [привязка сравнения моделей](canvas-tests.atlas) указывает инструмент, уровень, точные границы метода и его единственную проверку в сценарии.
+При добавлении теста сразу внесите его в модель. Например, [привязка сравнения моделей](canvas/tests.atlas) указывает инструмент, уровень, точные границы метода и его единственную проверку в сценарии.
 
 ```text
 test layout_comparison for move_service {

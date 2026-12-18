@@ -1,0 +1,217 @@
+atlas "0.1"
+
+component AgentCli "Запросы агента" {
+  kind service parent Clients
+  annotation "Команды работают с локальными файлами проекта. Индекс живёт в памяти одного запуска. Агенту нужны права чтения этих файлов."
+}
+component LocalGit "Локальная рабочая копия" { kind service parent Git }
+connection askAgentCli "Запрос к модели" { from Member to AgentCli protocol "CLI" }
+connection agentChanges "Список изменённых путей" {
+  from AgentCli to LocalGit protocol "Git"
+  annotation "Только impact --diff обращается к локальному Git. Доступ к удалённому репозиторию не нужен."
+}
+
+input AgentOverview "Запросить обзор модели"
+input AgentSearch "Найти объекты по строке"
+input AgentContext "Разобрать связи объекта"
+input AgentImpact "Проследить влияние файлов"
+input AgentDiff "Сопоставить рабочую копию с ревизией"
+input AgentGaps "Найти пробелы"
+input AgentValidate "Проверить модель и ссылки"
+
+module AgentQuery "Запрос к локальной модели" {
+  initial Ready "Выбрана модель"
+  final Answered "Выдан результат"
+  final Refused "Получена ошибка"
+  transition overview Ready -> Answered on AgentOverview path askAgentCli
+  transition search Ready -> Answered on AgentSearch path askAgentCli
+  transition context Ready -> Answered on AgentContext when "Объект определён однозначно" path askAgentCli
+  transition ambiguous Ready -> Refused on AgentContext when "Без типа подходят разные объекты" path askAgentCli
+  transition impact Ready -> Answered on AgentImpact path askAgentCli
+  transition diff Ready -> Answered on AgentDiff when "Локальная ревизия найдена" path askAgentCli, agentChanges
+  transition badBase Ready -> Refused on AgentDiff when "Указанной ревизии нет" path askAgentCli, agentChanges
+  transition gaps Ready -> Answered on AgentGaps when "Выбран весь проект или известный модуль" path askAgentCli
+  transition unknown Ready -> Refused on AgentGaps when "Модуль не найден" path askAgentCli
+  transition validate Ready -> Answered on AgentValidate when "Запрошенные проверки пройдены" path askAgentCli
+  transition invalid Ready -> Refused on AgentValidate when "Ошибка модели или ссылки" path askAgentCli
+}
+
+requirement cli_overview "Оценить объём проекта до чтения деталей" {
+  priority high
+  text "Команда overview показывает размеры текущей модели и список модулей. Все команды поддерживают компактный текст и JSON. По полям total, truncated и next_offset агент различает полный ответ, следующую страницу и сокращённую запись."
+  transitions AgentQuery.overview, AgentQuery.search
+  scenarios agent_overview, agent_pagination, agent_portable
+  group "Инструменты / Агент / Навигация"
+}
+
+requirement cli_search "Найти объект по словам или исходному файлу" {
+  priority high
+  text "Команда search ищет подстроку без учёта регистра в идентификаторах, заголовках, описаниях, обработчиках, путях и маркерах. Точные совпадения по ID идут первыми."
+  transitions AgentQuery.search
+  scenarios agent_search, agent_pagination
+  group "Инструменты / Агент / Навигация"
+}
+
+requirement cli_context "Восстановить цепочку связей выбранного объекта" {
+  priority high
+  text "Команда context показывает объявление и ближайшие связи требования, сценария, перехода, реализации и автотестов. При неоднозначности агент может уточнить тип. Для имени вида Модуль.переход по умолчанию выбран переход."
+  transitions AgentQuery.context, AgentQuery.ambiguous
+  scenarios agent_context, agent_disambiguation
+  group "Инструменты / Агент / Навигация"
+}
+
+requirement cli_impact "Определить, что перепроверить после изменения файлов" {
+  priority high
+  text "Команда impact принимает пути от корня проекта или список изменений из локального Git. Ответ основан на связях текущей модели. Для пути без совпадений явно сообщается, что связь не найдена."
+  transitions AgentQuery.impact, AgentQuery.diff, AgentQuery.badBase
+  scenarios agent_impact, agent_diff
+  group "Инструменты / Агент / Анализ изменений"
+  annotation "Удалённая привязка может отсутствовать в текущей модели. По пустому списку связей нельзя заключать, что изменение безопасно."
+}
+
+requirement cli_gaps "Найти неподтверждённые ожидания и недостающие связи" {
+  priority high
+  text "Команда gaps отмечает требования без сценария, переходы без пути, без реализации или с незавершённой работой и ожидания без covers. Поиск можно ограничить модулем. Для оценки связей данные о запусках не нужны."
+  transitions AgentQuery.gaps, AgentQuery.unknown
+  scenarios agent_gaps
+  group "Инструменты / Агент / Проверка"
+}
+
+requirement cli_validate "Проверить модель до публикации" {
+  priority high
+  text "Команда validate использует правила Atlas DSL и по запросу проверяет ссылки относительно корня исходников. Ошибка даёт ненулевой код завершения и диагностику. Успех означает прохождение статических проверок."
+  transitions AgentQuery.validate, AgentQuery.invalid
+  scenarios agent_validate
+  group "Инструменты / Агент / Проверка"
+}
+
+scenario agent_overview "Первый запрос к незнакомой модели" {
+  priority high
+  given "Участник выбрал каталог модели и хочет оценить размер проекта."
+  use query: AgentQuery
+  step survey: query.overview
+  expect counts "Сводка содержит размеры разделов модели."
+  expect cards "В выдаче представлены модули проекта."
+  expect sorted "При повторном запросе порядок записей сохраняется."
+  expect human "Без параметра --json выдаётся краткий текстовый обзор."
+  group "Инструменты / Агент / Навигация"
+}
+
+scenario agent_search "Поиск по идентификатору, тексту и пути" {
+  priority high
+  given "Участнику известно слово из описания или имя в исходном коде."
+  use query: AgentQuery
+  step find: query.search
+  expect exact "Точное совпадение ID имеет приоритет перед частичным."
+  expect text "Запрос находит фрагмент текста независимо от регистра."
+  expect files "Поиск учитывает обработчики, файлы и тестовые маркеры."
+  group "Инструменты / Агент / Навигация"
+}
+
+scenario agent_pagination "Продолжить поиск с ограничением объёма ответа" {
+  priority high
+  given "У поиска много совпадений. Одно название длиннее допустимого ответа."
+  use first: AgentQuery
+  use next: AgentQuery
+  step find: first.search
+  step more: next.search
+  expect page "Лимит ограничивает число записей. Общее число и next_offset позволяют продолжить с нужной записи."
+  expect size "Результат укладывается в заданное число символов и сохраняет формат JSON."
+  expect shortened "Сокращённая запись отмечена явно. Следующая страница не теряет соседнее совпадение."
+  group "Инструменты / Агент / Навигация"
+}
+
+scenario agent_context "От объекта к его сценарию, коду и проверкам" {
+  priority high
+  given "В модели несколько маршрутов используют общую инфраструктуру."
+  use query: AgentQuery
+  step explain: query.context
+  expect location "Место объявления содержит путь относительно модели и номер строки."
+  expect trace "Видны связанные элементы маршрута, проверенные ожидания и пробелы."
+  expect focus "Общий компонент сам по себе не добавляет посторонние сценарии."
+  expect order "При запросе контекста теста с лимитом в две записи сначала показан сам тест, затем его сценарий."
+  group "Инструменты / Агент / Навигация"
+}
+
+scenario agent_disambiguation "Уточнить тип после неоднозначного запроса" {
+  priority normal
+  given "Один ID встречается у объектов разного типа."
+  use first: AgentQuery
+  use retry: AgentQuery
+  step choices: first.ambiguous
+  step select: retry.context
+  expect ambiguous "Ошибка указывает возможные варианты выбора."
+  expect qualified "Повторный запрос с указанием типа возвращает выбранный объект."
+  group "Инструменты / Агент / Навигация"
+}
+
+scenario agent_impact "Проверить список изменённых файлов" {
+  priority high
+  given "Перед ревью агенту передали относительные пути исходников, тестов и модели."
+  use query: AgentQuery
+  step inspect: query.impact
+  expect source "Путь source приводит к связанной реализации."
+  expect marker "Путь из маркера приводит к тесту."
+  expect artifact "Путь из artifact приводит к связанному компоненту."
+  expect model "Файл модели приводит к описанным в нём объектам."
+  expect matched "Поле matched_files показывает, с какими путями объект связан напрямую."
+  expect unmatched "Путь без связи в текущей модели указан как unmatched."
+  group "Инструменты / Агент / Анализ изменений"
+}
+
+scenario agent_diff "Оценить локальные изменения относительно выбранной ревизии" {
+  priority high
+  given "Рабочая копия Git содержит изменения до и после добавления в индекс."
+  use query: AgentQuery
+  use retry: AgentQuery
+  step compare: query.diff
+  step badRevision: retry.badBase
+  expect staged "Учтены изменения в индексе Git."
+  expect unstaged "Учтены правки рабочего каталога вне индекса."
+  expect newFile "Новый неотслеживаемый файл участвует в разборе."
+  expect ignored "Новые игнорируемые файлы исключены."
+  expect rename "У переименованного файла учитываются оба пути."
+  expect removed "Сохраняется путь удалённого файла."
+  expect base "Параметр --base задаёт ревизию для сравнения."
+  expect badBase "При неизвестной ревизии получена ошибка."
+  group "Инструменты / Агент / Анализ изменений"
+}
+
+scenario agent_gaps "Просмотреть пробелы проекта и отдельного модуля" {
+  priority high
+  given "В модели есть незавершённые переходы и неподтверждённые ожидания."
+  use query: AgentQuery
+  use retry: AgentQuery
+  step inspect: query.gaps
+  step wrongModule: retry.unknown
+  expect reasons "Выдача различает uncovered, no_implementation, not_done, no_path и no_scenario."
+  expect filtered "Фильтр оставляет пробелы выбранного модуля."
+  expect unknown "Для отсутствующего модуля получена ошибка."
+  group "Инструменты / Агент / Проверка"
+}
+
+scenario agent_validate "Проверить локальные файлы и обнаружить ошибку" {
+  priority high
+  given "Участник подготовил модель и указал каталог с исходниками."
+  use query: AgentQuery
+  use retry: AgentQuery
+  step check: query.validate
+  step reject: retry.invalid
+  expect valid "Валидная модель принята."
+  expect links "Опция --check-links выявляет маркер за границей тестового файла."
+  expect invalid "Неизвестное ожидание в covers прерывает команду с ненулевым кодом и диагностикой."
+  group "Инструменты / Агент / Проверка"
+}
+
+scenario agent_portable "Повторить запрос из отдельной копии AtlasKit" {
+  priority high
+  given "Комплект скопирован рядом с проектом. Между запусками модель изменилась."
+  use first: AgentQuery
+  use next: AgentQuery
+  step before: first.overview
+  step after: next.overview
+  expect offline "Команда работает автономно средствами комплекта и стандартной библиотеки Python."
+  expect unchanged "Чтение модели не оставляет изменений в проекте."
+  expect fresh "Следующий запрос отражает правки без сброса индекса вручную."
+  group "Инструменты / Агент / Навигация"
+}

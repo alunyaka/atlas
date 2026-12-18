@@ -1,0 +1,91 @@
+atlas "0.1"
+
+test agent_cli_overview for agent_overview {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_overview - 53:68"
+  covers counts, cards, sorted, human
+  group "Инструменты / Агент / Навигация"
+  annotation "Запускает tools.agent как модуль и сверяет сводку Helpdesk, четыре карточки модулей, порядок и текстовый режим."
+}
+
+test agent_cli_pagination for agent_pagination {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_pagination - 70:100"
+  covers page, size, shortened
+  group "Инструменты / Агент / Навигация"
+  annotation "Из двух страниц собираются все 35 совпадений. Отдельно проверяются поле shortened, граница 512 символов и отказ при 511."
+}
+
+test agent_cli_search for agent_search {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_search - 102:116"
+  covers exact, text, files
+  group "Инструменты / Агент / Навигация"
+  annotation "Запрос q1 сопоставляется с Q1 и Q10. Дополнительно проверяются текст, обработчик, файл и символ автотеста."
+}
+
+test agent_cli_context for agent_context {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_context - 118:139"
+  covers location, trace, focus, order
+  group "Инструменты / Агент / Навигация"
+  annotation "На примере Quantity видны непроверенный код причины и точный маркер теста. В магазине поиск по shopping не захватывает sold_out."
+}
+
+test agent_cli_disambiguation for agent_disambiguation {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_disambiguation - 141:152"
+  covers ambiguous, qualified
+  group "Инструменты / Агент / Навигация"
+  annotation "Один ID используется для модуля и требования. Переход Quantity.rejectZero выбирается без префикса типа."
+}
+
+test agent_cli_impact for agent_impact {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_impact - 154:171"
+  covers source, marker, artifact, model, matched, unmatched
+  group "Инструменты / Агент / Анализ изменений"
+  annotation "Файл обработчика и файл компонента в примере намеренно разделены. Одинаковое имя в другой папке не даёт совпадения."
+}
+
+test agent_cli_diff for agent_diff {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_diff - 173:207"
+  covers staged, unstaged, newFile, ignored, rename, removed, base, badBase
+  group "Инструменты / Агент / Анализ изменений"
+  annotation "Временный репозиторий содержит два коммита. Проверяются оба имени после переименования, явная база и ошибка отсутствующей ревизии."
+}
+
+test agent_cli_gaps for agent_gaps {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_gaps - 209:230"
+  covers reasons, filtered, unknown
+  group "Инструменты / Агент / Проверка"
+  annotation "Проверяются все пять причин. Для незавершённой реализации без пути сохраняются два отдельных результата."
+}
+
+test agent_cli_validate for agent_validate {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_validate - 232:246"
+  covers valid, links, invalid
+  group "Инструменты / Агент / Проверка"
+  annotation "Неверный диапазон обнаруживается с --check-links, а ссылка на отсутствующее ожидание отклоняется уже при загрузке модели."
+}
+
+test agent_cli_portable for agent_portable {
+  runner "unittest"
+  level integration
+  target "tests/test_agent_cli.py::AgentCliTests::test_portable - 248:271"
+  covers offline, unchanged, fresh
+  group "Инструменты / Агент / Навигация"
+  annotation "Команда overview запускается в копии комплекта без сторонних пакетов и Git в PATH. Снимки файлов проекта до и после запроса совпадают."
+}

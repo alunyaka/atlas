@@ -44,6 +44,7 @@ SAMPLE_LINKS = {
         "tests/browser_smoke.py": "e7c7143b07138869313268915fe854b63cdcb1c3",
         "tests/browser_studio.py": "71155c66f25071ad9ad775efaab0941c08561aaf",
         "tests/test_administration.py": "1429375b06995f62c1259afe5d4d4d10c2e4a911",
+        "tests/test_agent_cli.py": "83a2ce1c867f2fa8d1eaa4b3a335d3ee86268e60",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
         "tests/test_audit_api.py": "a6556427d116bb01d4c6f8cd65fe0709d14fc7e0",
@@ -52,9 +53,9 @@ SAMPLE_LINKS = {
         "tests/test_deviation.py": "becb46fe3c12df7f9d9bb4053f7ceed032edb1eb",
         "tests/test_evidence.py": "e0e35f816e69e0d0bdd4de59e59cd2c0a58e6e37",
         "tests/test_example.py": "0b0ebf6555c2859f4588a2343e74621fa5ea59eb",
-        "tests/test_impact.py": "c80283ab3cba8e84c1221feff5d4c56d1f4dde8d",
+        "tests/test_impact.py": "abd5c1a6155326671afad5202000a5a24321d259",
         "tests/test_internal_build.py": "96203ec16526e79ab87f8840c42bb84bdf34276d",
-        "tests/test_inventory.py": "feb0b67f593330c51cdfb8fbbeb897067eeeb378",
+        "tests/test_inventory.py": "d270ae341d0b8f2e6fb0ae080063ab097fd0f81c",
         "tests/test_javascript_links.py": "9dbbc1bc2b2a3089ae4d0647ba379c12d07129d5",
         "tests/test_levels.py": "352985db31a760aeaa90277a05be2529f3f5ef23",
         "tests/test_local_demo.py": "aae2e167bbeb70faca9125932a93dc844d3fda7a",
@@ -71,7 +72,7 @@ SAMPLE_LINKS = {
         "tests/test_results.py": "78a73812373e94cd6753f84ba8556d972e25fdca",
         "tests/test_risk_metrics.py": "117de60b94dffaa1aa77717ce3cb72a3eedc1b36",
         "tests/test_sample_links.py": "93973c18ba0886f630bf87989c2367e8b7571169",
-        "tests/test_self_demo.py": "e83176cb3e76f58417a45002f475487c44c74257",
+        "tests/test_self_demo.py": "c0c5255360e8120468765dea9ac2a1eefd5a6bee",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
         "tests/test_test_catalog.py": "055070c98f548314fb439cb9f3da93365e77e3da",
         "tests/test_traces.py": "62ef65566e84bd73cf083e78d0dd2f6a2f168bb9",
@@ -177,6 +178,7 @@ def sample(state, name, title, *, audit_demo=True):
             for path in (
                 "compose.internal.yaml",
                 "tools/admin.py",
+                "tools/agent.py",
                 "tools/atlas.py",
                 "tools/catalog.py",
                 "tools/check_self.py",
@@ -276,8 +278,8 @@ def sample(state, name, title, *, audit_demo=True):
             ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", ".pytest_cache", "artifacts"),
         )
         if name == "atlas":
-            release = list(destination.glob("release-*.atlas"))
-            binding = destination / "audit-binding.atlas"
+            release = [destination / "release" / f"{layer}.atlas" for layer in ("analysis", "code", "tests")]
+            binding = destination / "audit-demo/binding.atlas"
             binding.write_text('atlas "0.1"\n', encoding="utf-8")
             for path in release:
                 path.write_text('atlas "0.1"\n', encoding="utf-8")
@@ -285,7 +287,7 @@ def sample(state, name, title, *, audit_demo=True):
             git("tag", "demo-v1.0")
             git("branch", "atlas/demo/baseline")
             for path in release:
-                shutil.copyfile(source / path.name, path)
+                shutil.copyfile(source / path.relative_to(destination), path)
             commit("Демо 2.0 · Отчёт CI для конкретной версии модели")
             git("tag", "demo-v2.0")
             if audit_demo:
@@ -294,7 +296,7 @@ def sample(state, name, title, *, audit_demo=True):
                 commit("До изменения · Четыре проверки из пяти")
                 git("tag", "demo-audit-before")
                 reports.append(audit_report(git("rev-parse", "HEAD"), include_audit=False))
-                shutil.copyfile(source / binding.name, binding)
+                shutil.copyfile(source / binding.relative_to(destination), binding)
                 commit("После изменения · Проверка записи в журнале")
                 git("tag", "demo-audit-after")
                 reports.append(audit_report(git("rev-parse", "HEAD"), include_audit=True))

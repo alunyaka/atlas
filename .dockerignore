@@ -25,6 +25,7 @@
 !tests/browser_smoke.py
 !tests/browser_studio.py
 !tests/test_administration.py
+!tests/test_agent_cli.py
 !tests/test_annotations.py
 !tests/test_architecture.py
 !tests/test_audit_api.py

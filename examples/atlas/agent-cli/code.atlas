@@ -1,0 +1,99 @@
+atlas "0.1"
+
+artifact AgentCli {
+  technology "Python"
+  file "tools/agent.py"
+}
+
+implement AgentQuery.overview {
+  status done
+  handler "overview"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "overview"
+  group "Инструменты / Агент / Навигация"
+}
+implement AgentQuery.search {
+  status done
+  handler "search"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "search QUERY"
+  group "Инструменты / Агент / Навигация"
+}
+implement AgentQuery.context {
+  status done
+  handler "context"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "context KIND:ID"
+  group "Инструменты / Агент / Навигация"
+}
+implement AgentQuery.ambiguous {
+  status done
+  handler "context"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "context ID"
+  group "Инструменты / Агент / Навигация"
+}
+
+implement AgentQuery.impact {
+  status done
+  handler "impact"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "impact PATH"
+  group "Инструменты / Агент / Анализ изменений"
+}
+implement AgentQuery.diff {
+  status done
+  handler "git_changes"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "impact --diff"
+  call agentChanges "git diff --name-only, git ls-files --others"
+  group "Инструменты / Агент / Анализ изменений"
+}
+implement AgentQuery.badBase {
+  status done
+  handler "git_changes"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "impact --diff --base REV"
+  call agentChanges "git rev-parse --verify"
+  group "Инструменты / Агент / Анализ изменений"
+}
+
+implement AgentQuery.gaps {
+  status done
+  handler "gaps"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "gaps"
+  group "Инструменты / Агент / Проверка"
+}
+implement AgentQuery.unknown {
+  status done
+  handler "gaps"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "gaps --module ID"
+  group "Инструменты / Агент / Проверка"
+}
+implement AgentQuery.validate {
+  status done
+  handler "validate"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "validate --check-links ROOT"
+  group "Инструменты / Агент / Проверка"
+}
+implement AgentQuery.invalid {
+  status done
+  handler "validate"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "validate"
+  group "Инструменты / Агент / Проверка"
+}

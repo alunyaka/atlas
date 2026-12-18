@@ -43,7 +43,7 @@ class InventoryTests(unittest.TestCase):
     def test_change_needs_related_model_evidence(self):
         before = deepcopy(self.model)
         before["implements"]["CodeSearch.read"]["handler"] = "previous_handler"
-        paths = ["web/code-filter.js", "examples/atlas/filter-code.atlas"]
+        paths = ["web/code-filter.js", "examples/atlas/filter/code.atlas"]
         body = "Atlas-Requirements: code_filter"
         self.assertEqual(check_change(body, paths, before, self.model), [])
         self.assertTrue(check_change(body, paths[:1], before, self.model))
@@ -80,18 +80,18 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("code_filter", " ".join(check_inventory(copy, self.model)))
 
     def test_pull_request_base_and_body(self):
-        files = {f.name: f.read_text() for f in (ROOT / DEMO).glob("*.atlas")}
+        files = {f.relative_to(ROOT / DEMO).as_posix(): f.read_text() for f in (ROOT / DEMO).rglob("*.atlas")}
         files["atlas.project.json"] = (ROOT / DEMO / "atlas.project.json").read_text()
-        files["filter-code.atlas"] = files["filter-code.atlas"].replace("Repo.source", "previous_handler")
+        files["filter/code.atlas"] = files["filter/code.atlas"].replace("Repo.source", "previous_handler")
         event = {"pull_request": {"base": {"sha": "a" * 40}, "body": "Atlas-Requirements: code_filter"}}
 
         def git(command, **_):
             if command[1] == "diff":
-                return b"web/code-filter.js\x00examples/atlas/filter-code.atlas\x00"
+                return b"web/code-filter.js\x00examples/atlas/filter/code.atlas\x00"
             if command[1] == "ls-tree":
                 return "\0".join(files).encode()
             self.assertEqual(command[1], "show")
-            return files[command[2].rsplit("/", 1)[1]].encode()
+            return files[command[2].split(":", 1)[1].removeprefix(DEMO)].encode()
 
         with patch("tools.check_self.subprocess.check_output", side_effect=git):
             self.assertEqual(check_pull_request(event, self.model), [])
