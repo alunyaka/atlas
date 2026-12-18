@@ -30,8 +30,7 @@
       "recheck/analysis.atlas",
       "studio/analysis.atlas",
       "agent-cli/analysis.atlas",
-      "dsl-v1/analysis.atlas",
-      "lens/analysis.atlas"
+      "dsl-v1/analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -58,8 +57,7 @@
       "recheck/code.atlas",
       "studio/code.atlas",
       "agent-cli/code.atlas",
-      "dsl-v1/code.atlas",
-      "lens/code.atlas"
+      "dsl-v1/code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -87,8 +85,7 @@
       "recheck/tests.atlas",
       "studio/tests.atlas",
       "agent-cli/tests.atlas",
-      "dsl-v1/tests.atlas",
-      "lens/tests.atlas"
+      "dsl-v1/tests.atlas"
     ]
   }
 }

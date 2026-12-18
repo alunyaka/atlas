@@ -1,6 +1,6 @@
 # Сам Atlas
 
-Для [автоматического анализа проекта](../../docs/lens.md) введите в поиске `lens_`. Путь от чтения до решения о выпуске описан в [требованиях](lens/analysis.atlas), [реализации](lens/code.atlas) и [проверках](lens/tests.atlas). Начните с `lens_scan`, `lens_packages` и `lens_schemas`. За сравнение и выбор проверок отвечают `lens_diff`, `lens_impact`, `lens_bind` и `lens_policy`. Для карт и каталога найдите `lens_view` и `lens_catalog`, для поставки и плана — `lens_release` и `lens_plan`.
+Для [автоматического анализа проекта](../../docs/lens.md) введите в поиске `lens_`. Путь от чтения до решения о выпуске описан в [требованиях](agent-cli/analysis.atlas), [реализации](agent-cli/code.atlas) и [проверках](agent-cli/tests.atlas). Начните с `lens_scan`, `lens_packages` и `lens_schemas`. За сравнение и выбор проверок отвечают `lens_diff`, `lens_impact`, `lens_bind` и `lens_policy`. Для карт и каталога найдите `lens_view` и `lens_catalog`, для поставки и плана — `lens_release` и `lens_plan`.
 
 На карте можно проследить, как работает сам Atlas. [Перечень функций](../../docs/atlas-inventory.json) фиксирует, что вошло в модель и какие задачи пока не описаны. В сводке доля ожиданий с тестами относится только к описанным сценариям.
 
