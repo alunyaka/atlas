@@ -8,4 +8,5 @@ __pycache__/
 
 # Local build settings, credentials and certificates
 /.atlas-build/
+/.atlas-plugins/
 /.env

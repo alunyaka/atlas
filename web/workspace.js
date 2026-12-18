@@ -1,4 +1,4 @@
-import { uiText, apiError, languageControl, locale, historyTitle } from './i18n.js'
+import { uiText, apiError, languageControl, language, locale, historyTitle } from './i18n.js'
 import { settings } from './settings.js'
 import { layerName, publishUrl } from './pipeline.js'
 import { icon, button, esc } from './model.js'
@@ -53,12 +53,55 @@ export function problem(err) {
   if ($('#leave')) $('#leave').onclick = logout
 }
 
+async function pluginLogin() {
+  const options = document.getElementById('login-options')
+  const alert = options.querySelector('[aria-live]')
+  const failed = uiText('Не удалось войти через внешний сервис. Попробуйте ещё раз или войдите по паролю.')
+  if (query.get('auth_error') === '1') alert.textContent = failed
+  let providers
+  try {
+    providers = (await request('auth-providers')).providers
+  } catch {
+    // The password form stays usable if discovery is unavailable.
+    return
+  }
+  if (!providers.length) return
+  const divider = document.createElement('div')
+  divider.className = 'login-divider'
+  divider.textContent = uiText('или')
+  options.prepend(divider)
+  for (const provider of providers) {
+    const control = document.createElement('button')
+    control.type = 'button'
+    const label = language === 'ru' && /[а-яё]/i.test(provider.label) ? `«${provider.label}»` : provider.label
+    control.textContent = uiText('Войти через') + ' ' + label
+    control.onclick = async () => {
+      const buttons = options.querySelectorAll('button')
+      buttons.forEach((item) => (item.disabled = true))
+      alert.textContent = ''
+      const params = new URLSearchParams(location.search)
+      params.delete('auth_error')
+      const return_to = '/' + (params.size ? '?' + params : '') + location.hash
+      try {
+        const { url } = await request('auth-start', { provider: provider.id, return_to })
+        location.assign(url)
+      } catch {
+        alert.textContent = failed
+        buttons.forEach((item) => (item.disabled = false))
+      }
+    }
+    options.insertBefore(control, alert)
+  }
+}
+
 function login() {
   gate(`<h1>${uiText('Вход в Atlas')}</h1>
     <form><label>${uiText('Имя пользователя')}<input name="name" autocomplete="username" required autofocus maxlength="127"></label>
     <label>${uiText('Пароль')}<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
     <div role="alert"></div><button class="primary">${uiText('Войти')} ${icon('arrow-right', 17)}</button></form>
+    <div id="login-options"><div aria-live="assertive"></div></div>
     <p>${uiText('Доступ к проектам выдаёт администратор вашей команды.')}</p>`)
+  pluginLogin()
   $('form').onsubmit = async (e) => {
     e.preventDefault()
     const form = e.target
@@ -69,7 +112,7 @@ function login() {
       await request('session')
       location.reload()
     } catch (err) {
-      $('[role=alert]').textContent =
+      form.querySelector('[role=alert]').textContent =
         err.message === uiText('Войдите в Atlas')
           ? uiText('Браузер не сохранил сеанс. Откройте Atlas в отдельной вкладке по HTTPS.')
           : err.message

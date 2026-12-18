@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
-from . import catalog, pipeline
+from . import catalog, pipeline, plugins
 from pathlib import Path
 from .admin import Store, digest, home, permissions
 from .repo import Conflict, RepoError
@@ -25,6 +25,7 @@ POST = {
     "check-project",
     "save-project",
     "login",
+    "auth-start",
     "logout",
     "create",
     "commit",
@@ -40,6 +41,7 @@ GET = {
     "catalog",
     "paths",
     "session",
+    "auth-providers",
     "workspace",
     "head",
     "history",
@@ -87,6 +89,8 @@ def payload(environ):
 class App:
     def __init__(self, state, secure=True):
         self.state = state
+        self.providers = plugins.load_plugins(state, secure)
+        state.revoke_plugins(self.providers)
         self.secure = secure
         self.cookie = "__Host-atlas" if secure else "atlas_local"
         self.projects = {}
@@ -117,6 +121,19 @@ class App:
                 with self.state.db() as db:
                     db.execute("SELECT id FROM projects LIMIT 1").fetchone()
                 data = {"ok": True}
+            elif path.startswith("/auth/"):
+                name, _, action = path[6:].partition("/")
+                require(name in self.providers and action in ("metadata", "callback"), "Неизвестный метод", 404)
+                if action == "metadata":
+                    require(method == "GET", "Метод не поддерживается", 405)
+                    kind, data = "application/xml; charset=utf-8", plugins.metadata(self.providers[name])
+                else:
+                    require(method == "POST", "Метод не поддерживается", 405)
+                    target, token = plugins.finish(self.state, name, self.providers[name], env)
+                    if token:
+                        self.set_cookie(headers, token)
+                    status, data = 303, b""
+                    headers.append(("Location", target))
             elif path.startswith("/api/"):
                 action = path[5:]
                 require(action in POST | GET, "Неизвестный метод", 404)
@@ -180,6 +197,10 @@ class App:
                 env.get("HTTP_X_ATLAS") == "1"
                 and env.get("HTTP_SEC_FETCH_SITE", "same-origin") in ("same-origin", "none")
             )
+        if action == "auth-providers":
+            return {"providers": [{"id": k, "label": p.label} for k, p in self.providers.items()]}
+        if action == "auth-start":
+            return plugins.begin(self.state, self.providers, payload(env), headers)
         if action == "login":
             body = payload(env)
             name, password = body.get("name"), body.get("password")

@@ -36,9 +36,17 @@ requirement private_draft "Личный черновик" {
 
 requirement session_access "Завершение сеанса" {
   priority critical
-  text "Вход требует верного пароля. После выхода или истечения срока сеанса для продолжения работы нужно войти заново."
+  text "При локальном входе Atlas проверяет пароль. После выхода или истечения срока сеанса для продолжения работы нужно войти заново."
   transitions Session.login, Session.refuse, Session.logout, Session.revoked, Session.expired
   scenarios sign_out, expired_session
+  group "Доступ / Вход"
+}
+
+requirement auth_plugins "Войти через доверенный плагин" {
+  priority critical
+  text "Оператор явно подключает доверенные плагины входа при запуске сервера. Atlas выдаёт сеанс только для проверенного ответа и точной привязки внешнего идентификатора к существующей учётной записи. Права определяются в Atlas. Вход по паролю сохраняется."
+  transitions PluginRegistry.disabled, PluginRegistry.register, PluginRegistry.invalid, PluginRegistry.list, PluginRegistry.metadata, PluginRegistry.display, Session.pluginStart, Session.pluginReject, Session.pluginVerify, Session.pluginIgnore, Session.pluginDeny, Session.pluginAccept, Session.pluginUnmapped, Session.pluginRevoked
+  scenarios plugin_disabled, plugin_configuration, plugin_discovery, plugin_start, plugin_callback, plugin_mapping, plugin_state, plugin_form, plugin_failure, plugin_revocation, plugin_ui
   group "Доступ / Вход"
 }
 

@@ -1023,6 +1023,10 @@ export const english = {
   'Имя пользователя': 'Username',
   Пароль: 'Password',
   Войти: 'Sign in',
+  'Войти через': 'Sign in with',
+  'или': 'or',
+  'Не удалось войти через внешний сервис. Попробуйте ещё раз или войдите по паролю.':
+    'Could not sign in with this provider. Try again or use your password.',
   'Доступ к проектам выдаёт администратор вашей команды.': 'Ask your team administrator for project access.',
   'Войдите в Atlas': 'Sign in to Atlas.',
   'Браузер не сохранил сеанс. Откройте Atlas в отдельной вкладке по HTTPS.':

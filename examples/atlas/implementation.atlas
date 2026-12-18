@@ -95,6 +95,131 @@ artifact Api {
 }
 artifact Storage { technology "SQLite" }
 artifact Origin { technology "Git" }
+artifact LoginPlugins { technology "Python" file "tools/plugins.py" }
+
+implement PluginRegistry.disabled {
+  status done
+  handler "load_plugins"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call registerLogin "Вернуть пустой список без ATLAS_PLUGINS_FILE"
+  group "Сервер / Плагины входа"
+}
+implement PluginRegistry.register {
+  status done
+  handler "load_plugins"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call registerLogin "Проверить API 1 и вызвать register(api, settings)"
+  group "Сервер / Плагины входа"
+}
+implement PluginRegistry.invalid {
+  status done
+  handler "load_plugins"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call registerLogin "Отклонить настройки до начала обслуживания запросов"
+  group "Сервер / Плагины входа"
+}
+implement PluginRegistry.list {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call listLogins "GET /api/auth-providers"
+  group "Сервер / Плагины входа"
+}
+implement PluginRegistry.metadata {
+  status done
+  handler "metadata"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call readLoginInfo "GET /auth/{id}/metadata"
+  call checkLogin "Вызвать metadata у выбранного провайдера"
+  group "Сервер / Плагины входа"
+}
+implement PluginRegistry.display {
+  status done
+  handler "pluginLogin"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Открыть форму входа в Atlas"
+  call listLogins "GET /api/auth-providers"
+  group "Интерфейс / Вход"
+}
+
+implement Session.pluginStart {
+  status done
+  handler "begin"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call startLogin "POST /api/auth-start"
+  call checkLogin "Создать запрос через begin"
+  call loginState "Сохранить привязку браузера, провайдера и адрес возврата"
+  group "Сервер / Плагины входа"
+}
+implement Session.pluginReject {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call startLogin "Отклонить недопустимый POST /api/auth-start"
+  group "Сервер / Плагины входа"
+}
+implement Session.pluginVerify {
+  status done
+  handler "finish"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call returnLogin "POST /auth/{id}/callback"
+  call checkLogin "Обработать форму в finish"
+  call loginState "Однократно погасить запрос перед вызовом verify"
+  group "Сервер / Плагины входа"
+}
+implement Session.pluginIgnore {
+  status done
+  handler "finish"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call returnLogin "POST /auth/{id}/callback"
+  call checkLogin "Отклонить форму до погашения исходного запроса"
+  group "Сервер / Плагины входа"
+}
+implement Session.pluginDeny {
+  status done
+  handler "finish"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call returnLogin "POST /auth/{id}/callback"
+  call checkLogin "Вернуть ошибку входа без выдачи сеанса"
+  group "Сервер / Плагины входа"
+}
+implement Session.pluginAccept {
+  status done
+  handler "Store.plugin_session"
+  source "tools/admin.py"
+  at Api
+  call sessions "Создать сеанс только для существующей записи в users"
+  call sessionProvider "Записать способ входа и отпечаток настроек"
+  group "Сервер / Сеансы"
+}
+implement Session.pluginUnmapped {
+  status done
+  handler "finish"
+  source "tools/plugins.py"
+  at LoginPlugins
+  call checkLogin "Отклонить неизвестный идентификатор или отсутствующую учётную запись"
+  group "Сервер / Плагины входа"
+}
+implement Session.pluginRevoked {
+  status done
+  handler "Store.revoke_plugins"
+  source "tools/admin.py"
+  at Api
+  call sessions "Удалить сеансы провайдеров с изменёнными настройками"
+  call sessionProvider "Удалить соответствующие записи plugin_sessions по внешнему ключу"
+  group "Сервер / Сеансы"
+}
 
 implement Session.login {
   status done

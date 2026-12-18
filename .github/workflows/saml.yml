@@ -1,0 +1,73 @@
+name: Atlas SAML plugin
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  saml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOCKER_BUILDKIT: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check public and internal server overlays using sample settings
+        run: |
+          export ATLAS_PLUGINS_DIR="$RUNNER_TEMP/atlas-plugins"
+          mkdir "$ATLAS_PLUGINS_DIR"
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          def config(internal):
+              args = ["docker", "compose", "-f", "compose.yaml"]
+              if internal:
+                  args += ["--env-file", "deploy/internal.example/build.env", "-f", "compose.internal.yaml"]
+              args += ["-f", "compose.saml.yaml", "config", "--format", "json"]
+              return json.loads(subprocess.check_output(args))["services"]["atlas"]
+
+          public, private = config(False), config(True)
+          for service in (public, private):
+              assert service["build"]["target"] == "saml" and service["pull_policy"] == "never"
+              assert service["environment"]["ATLAS_HTTP_LOCAL"] == "0"
+              assert service["environment"]["ATLAS_PLUGINS_FILE"] == "/run/atlas-plugins/plugins.json"
+              mounts = {m["target"]: m for m in service["volumes"]}
+              settings = mounts["/run/atlas-plugins"]
+              assert settings["source"] == os.environ["ATLAS_PLUGINS_DIR"] and settings["read_only"]
+              assert mounts["/data"]["source"] == "data" and "secrets" not in service
+          assert private["build"]["args"]["ATLAS_BUILD_MODE"] == "internal"
+          assert {m["source"] for m in private["build"]["secrets"]} == {
+              "apt_sources", "apt_auth", "pip_index", "pip_netrc", "proxy_ca"
+          }
+          PY
+      - name: Check that the default image has no SAML plugin or dependencies
+        run: |
+          docker build --pull -t atlas-core:ci .
+          docker run --rm -i --network none --read-only atlas-core:ci python -B - <<'PY'
+          from importlib.util import find_spec
+          import tools.plugins
+          for name in ("plugins", "onelogin", "xmlsec", "lxml"):
+              assert find_spec(name) is None, name
+          PY
+      - name: Build the optional image and run signed SAML tests offline
+        run: |
+          docker build --target saml -t atlas-saml:ci .
+          install -d -m 0755 "$RUNNER_TEMP/saml-tests"
+          install -m 0644 plugins/ad_saml/tests/test_saml.py "$RUNNER_TEMP/saml-tests/"
+          docker run --rm -i --network none --read-only --tmpfs /tmp:mode=1777,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            --mount "type=bind,src=$RUNNER_TEMP/saml-tests,dst=/checks,readonly" \
+            atlas-saml:ci python -B - <<'PY'
+          import os, shutil, unittest
+          assert os.getuid() == 10001 and shutil.which("openssl")
+          suite = unittest.defaultTestLoader.discover("/checks", pattern="test_saml.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.testsRun or result.skipped or not result.wasSuccessful():
+              raise SystemExit("Expected passing SAML tests with no skips")
+          PY

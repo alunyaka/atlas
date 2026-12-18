@@ -40,6 +40,84 @@ test session_timeout for expired_session {
   covers expired
   group "API / Сеансы"
 }
+test plugin_disabled_test for plugin_disabled {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_disabled - 85:93"
+  covers defaultLogin, insecure
+  group "API / Плагины входа"
+}
+test plugin_configuration_test for plugin_configuration {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_configuration - 95:115"
+  covers explicit, invalid
+  group "API / Плагины входа"
+}
+test plugin_discovery_test for plugin_discovery {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_discovery - 117:130"
+  covers publicList, info
+  group "API / Плагины входа"
+}
+test plugin_start_test for plugin_start {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_start - 132:146"
+  covers request, redirect, browser
+  group "API / Плагины входа"
+}
+test plugin_callback_test for plugin_callback {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_callback - 148:164"
+  covers destination, rights, logout
+  group "API / Плагины входа"
+}
+test plugin_mapping_test for plugin_mapping {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_mapping - 166:172"
+  covers exact, noAccount
+  group "API / Плагины входа"
+}
+test plugin_state_test for plugin_state {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_state - 174:190"
+  covers binding, singleUse
+  group "API / Плагины входа"
+}
+test plugin_form_test for plugin_form {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_form - 192:200"
+  covers format, limit
+  group "API / Плагины входа"
+}
+test plugin_failure_test for plugin_failure {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_failure - 202:208"
+  covers private, consumed
+  group "API / Плагины входа"
+}
+test plugin_revocation_test for plugin_revocation {
+  runner "unittest"
+  level integration
+  target "tests/test_plugins.py::PluginTests::test_revocation - 210:230"
+  covers revoked, retained
+  group "API / Плагины входа"
+}
+test plugin_ui_test for plugin_ui {
+  runner "playwright"
+  level e2e
+  target "tests/browser_plugins.py::verify_plugin_login - 64:97"
+  covers choice, failure, start, limited
+  group "Браузер / Плагины входа"
+  annotation "Браузер открывает Atlas по HTTPS. Тестовая страница возвращает форму входа с другого сайта. Проверяются отмена и повторная попытка."
+}
 test project_access for switch_project {
   runner "unittest"
   level integration

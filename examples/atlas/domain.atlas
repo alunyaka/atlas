@@ -3,6 +3,13 @@ atlas "1.0"
 input SignIn "Войти в Atlas"
 input SignOut "Выйти из Atlas"
 input CheckSession "Проверить сеанс"
+input LoadLoginPlugins "Прочитать список доверенных модулей"
+input ShowLoginOptions "Открыть способы входа"
+input ReadLoginMetadata "Запросить метаданные плагина"
+input BeginExternalLogin "Начать вход через плагин"
+input CompleteExternalLogin "Проверить ответ на запрос входа"
+input ResolveExternalUser "Найти локальную учётную запись"
+input RefreshLoginProviders "Перезапустить сервер с новыми настройками"
 input OpenProject "Открыть карту"
 input CreateBranch "Создать ветку"
 input ReadFiles "Открыть редактор"
@@ -13,14 +20,36 @@ input RetryCommit "Повторить запрос"
 input DiscardDraft "Удалить черновик"
 event Committed "Коммит опубликован"
 
+module PluginRegistry "Доверенные способы входа" {
+  initial Starting "Запуск сервера"
+  state Ready "Способы входа определены"
+  final Invalid "Запуск отклонён"
+  transition disabled Starting -> Ready on LoadLoginPlugins when "Файл не указан" path registerLogin
+  transition register Starting -> Ready on LoadLoginPlugins when "Модули и настройки проверены" path registerLogin
+  transition invalid Starting -> Invalid on LoadLoginPlugins when "Неверные настройки или небезопасный режим" path registerLogin
+  transition list Ready -> Ready on ShowLoginOptions path listLogins
+  transition metadata Ready -> Ready on ReadLoginMetadata path readLoginInfo, checkLogin
+  transition display Ready -> Ready on ShowLoginOptions path visit, listLogins
+}
+
 module Session "Сеанс" {
   initial Anonymous "Без сеанса"
+  state AwaitingProvider "Ожидается ответ на запрос входа"
+  state Identified "Внешний идентификатор проверен"
   state Active "Вход выполнен"
   state Closed "Сеанс завершён"
   final Denied "Нужен новый вход"
 
   transition login Anonymous -> Active on SignIn when "Пароль верный" path visit, login, sessions
   transition refuse Anonymous -> Anonymous on SignIn when "Пароль неверный" path visit, login
+  transition pluginStart Anonymous -> AwaitingProvider on BeginExternalLogin when "Способ входа и адрес возврата допустимы" path startLogin, checkLogin, loginState
+  transition pluginReject Anonymous -> Anonymous on BeginExternalLogin when "Запрос входа отклонён" path startLogin
+  transition pluginVerify AwaitingProvider -> Identified on CompleteExternalLogin when "Ответ проверен для этого браузера и запроса" path returnLogin, checkLogin, loginState
+  transition pluginIgnore AwaitingProvider -> AwaitingProvider on CompleteExternalLogin when "Форма или привязка не подошла, исходный запрос ещё действителен" path returnLogin, checkLogin
+  transition pluginDeny AwaitingProvider -> Anonymous on CompleteExternalLogin when "Запрос недействителен или плагин отклонил ответ" path returnLogin, checkLogin
+  transition pluginAccept Identified -> Active on ResolveExternalUser when "Есть точная привязка к существующей учётной записи" path sessions, sessionProvider
+  transition pluginUnmapped Identified -> Anonymous on ResolveExternalUser when "Отсутствует привязка или учётная запись" path checkLogin
+  transition pluginRevoked Active -> Denied on RefreshLoginProviders when "Способ входа удалён или изменён" path sessions, sessionProvider
   transition logout Active -> Closed on SignOut path visit, logout, sessions
   transition revoked Closed -> Denied on CheckSession when "Сеанс удалён" path session, sessions
   transition expired Active -> Denied on CheckSession when "Срок действия истёк" path session, sessions

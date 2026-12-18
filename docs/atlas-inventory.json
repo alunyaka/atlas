@@ -9,6 +9,12 @@
       "requirements": ["session_access"]
     },
     {
+      "id": "auth_plugins",
+      "title": "Подключить доверенный плагин и войти под существующей учётной записью Atlas",
+      "sources": ["tools/plugins.py::load_plugins", "tools/plugins.py::PluginAPI.auth", "tools/plugins.py::begin", "tools/plugins.py::finish", "tools/plugins.py::metadata", "tools/company.py::App.api", "tools/company.py::App.__call__", "tools/admin.py::Store.plugin_session", "tools/admin.py::Store.revoke_plugins", "web/workspace.js::pluginLogin"],
+      "requirements": ["auth_plugins"]
+    },
+    {
       "id": "project_access",
       "title": "Сменить проект, открыть только доступные слои и потерять доступ после отзыва роли (GET /api/workspace)",
       "sources": ["web/workspace.js::start", "tools/admin.py::Store.grant", "tools/company.py::App.api", "tools/service.py::redact", "tools/service.py::layer_access"],

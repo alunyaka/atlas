@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS grants (
     rights TEXT NOT NULL, PRIMARY KEY(user, project));
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, user TEXT REFERENCES users(id), csrf TEXT, expiry INTEGER);
+CREATE TABLE IF NOT EXISTS plugin_sessions (
+    id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, provider TEXT NOT NULL, stamp TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_flows (
+    relay TEXT PRIMARY KEY, browser TEXT NOT NULL, provider TEXT NOT NULL, stamp TEXT NOT NULL,
+    request_id TEXT NOT NULL, target TEXT NOT NULL, expiry INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS flow_expiry ON auth_flows(expiry);
 CREATE TABLE IF NOT EXISTS attempts (account TEXT PRIMARY KEY, started INTEGER, count INTEGER);
 CREATE TABLE IF NOT EXISTS drafts (
     user TEXT, project TEXT, branch TEXT, payload TEXT NOT NULL, PRIMARY KEY(user, project, branch));
@@ -194,6 +200,34 @@ class Store:
                 (digest(session), csrf, now + 28800, name, expected),
             )
         return session
+
+    def plugin_session(self, name, provider, stamp):
+        """A provider verifies an identity. Only an existing Atlas account gets a session."""
+        now = int(time.time())
+        token = secrets.token_urlsafe(32)
+        with self.db() as db:
+            db.execute("DELETE FROM sessions WHERE expiry<=?", (now,))
+            if not db.execute(
+                "INSERT INTO sessions SELECT ?,id,?,? FROM users WHERE id=?",
+                (digest(token), secrets.token_urlsafe(24), now + 28800, name),
+            ).rowcount:
+                return None
+            db.execute("INSERT INTO plugin_sessions VALUES(?,?,?)", (digest(token), provider, stamp))
+            db.execute("INSERT INTO audit VALUES(NULL,?,?,?,'','','')", (now, name, "login:" + provider))
+        return token
+
+    def revoke_plugins(self, providers):
+        """On restart revoke only sessions and challenges whose trusted configuration changed."""
+        with self.db() as db:
+            db.execute("DELETE FROM auth_flows WHERE expiry<=?", (int(time.time()),))
+            old = db.execute("SELECT provider,stamp FROM plugin_sessions UNION SELECT provider,stamp FROM auth_flows")
+            for name, stamp in old.fetchall():
+                if name not in providers or providers[name].stamp != stamp:
+                    db.execute(
+                        "DELETE FROM sessions WHERE id IN (SELECT id FROM plugin_sessions WHERE provider=? AND stamp=?)",
+                        (name, stamp),
+                    )
+                    db.execute("DELETE FROM auth_flows WHERE provider=? AND stamp=?", (name, stamp))
 
     def grant(self, name, project, role):
         with self.db() as db:
@@ -348,6 +382,8 @@ def main():
             # Close the WAL before reporting a complete, standalone backup.
             with state.db() as db, closing(sqlite3.connect(path)) as dest, dest:
                 db.backup(dest)
+                dest.execute("DELETE FROM auth_flows")
+                dest.execute("DELETE FROM plugin_sessions")
                 dest.execute("DELETE FROM sessions")
         else:
             with state.db() as db:

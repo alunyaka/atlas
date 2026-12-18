@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "corporate",
+      "module": "plugins.ad_saml",
+      "label": "Active Directory",
+      "users": {
+        "exact-stable-subject": "member"
+      },
+      "settings": {
+        "base_url": "https://atlas.example.org",
+        "sp_entity_id": "https://atlas.example.org/auth/corporate/metadata",
+        "idp_entity_id": "http://idp.example.org/adfs/services/trust",
+        "sso_url": "https://idp.example.org/adfs/ls/",
+        "certificate_file": "/run/atlas-plugins/idp.pem"
+      }
+    }
+  ]
+}

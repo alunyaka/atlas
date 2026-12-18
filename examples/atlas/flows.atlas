@@ -78,6 +78,162 @@ scenario expired_session "Срок сеанса истёк" {
   group "Учётная запись / Вход и выход"
 }
 
+scenario plugin_disabled "Оставить вход по паролю" {
+  priority high
+  given "Сервер запущен без файла плагинов. Отдельно оператор пробует включить их в локальном режиме."
+  use host: PluginRegistry
+  use local: PluginRegistry
+  use user: Session
+  step startup: host.disabled
+  step discover: host.list
+  step login: user.login
+  step refuse: local.invalid
+  expect defaultLogin "Без настроек нет внешних способов входа. Существующая учётная запись доступна по паролю."
+  expect insecure "Явно настроенные плагины запрещены при локальном HTTP и в режиме демо."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_configuration "Проверить доверенные модули при запуске" {
+  priority critical
+  given "Оператор указывает файл со списком установленных модулей и настройками каждого способа входа."
+  use host: PluginRegistry
+  use broken: PluginRegistry
+  step register: host.register
+  step reject: broken.invalid
+  expect explicit "Ядро регистрирует явно указанные модули с поддерживаемой версией API."
+  expect invalid "Atlas прерывает запуск без раскрытия секретов, если файл лежит в репозитории или в ATLAS_HOME, настройки неверны, идентификатор повторяется или контракт несовместим."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_discovery "Показать публичные сведения о способах входа" {
+  priority high
+  given "Включены доверенные плагины. Пользователь ещё не вошёл в Atlas."
+  use host: PluginRegistry
+  step register: host.register
+  step discover: host.list
+  step describe: host.metadata
+  expect publicList "Список содержит только идентификаторы и подписи доступных способов входа."
+  expect info "Atlas отдаёт метаданные плагина. Для неизвестного способа входа или при отсутствии поддержки метаданных возвращает 404, при ошибке плагина — 502."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_start "Создать одноразовый запрос входа" {
+  priority critical
+  given "Браузер передаёт выбранный способ входа и адрес открытой страницы Atlas."
+  use user: Session
+  step rejected: user.pluginReject
+  step begin: user.pluginStart
+  expect request "Сервер проверяет источник запроса, идентификатор провайдера и локальный адрес возврата."
+  expect redirect "Для входа разрешён только адрес HTTPS."
+  expect browser "Запрос связан с независимым секретом в защищённой cookie браузера на пять минут."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_callback "Войти с прежними правами и завершить сеанс" {
+  priority critical
+  given "Плагин подтвердил внешний идентификатор, заранее связанный с локальной учётной записью."
+  use user: Session
+  step begin: user.pluginStart
+  step check: user.pluginVerify
+  step login: user.pluginAccept
+  step logout: user.logout
+  step checkAgain: user.revoked
+  expect destination "Браузер возвращается на исходную страницу Atlas с кодом 303. Выдана обычная cookie сеанса на восемь часов."
+  expect rights "Пользователь видит только свои проекты и доступные слои. Выход требует CSRF-токен. В журнале указан способ входа."
+  expect logout "После выхода из Atlas прежний сеанс больше не даёт доступа."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_mapping "Отклонить вход без точной привязки к учётной записи" {
+  priority critical
+  given "Ответ проверен, но внешний идентификатор не совпадает с настройкой или указанная учётная запись отсутствует."
+  use user: Session
+  step begin: user.pluginStart
+  step check: user.pluginVerify
+  step reject: user.pluginUnmapped
+  expect exact "Идентификатор сверяется с учётом регистра и пробелов. Совпадение с именем или почтой пользователя само по себе не даёт доступа."
+  expect noAccount "Без существующей локальной учётной записи Atlas не создаёт пользователя и не выдаёт сеанс."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_state "Защитить вход от чужого или повторного ответа" {
+  priority critical
+  given "Сервер проверяет, что ответ относится к текущему браузеру, провайдеру и незавершённому запросу."
+  use user: Session
+  use late: Session
+  step begin: user.pluginStart
+  step ignore: user.pluginIgnore
+  step verify: user.pluginVerify
+  step login: user.pluginAccept
+  step fresh: late.pluginStart
+  step expired: late.pluginDeny
+  expect binding "Ответ без нужной cookie или для другого провайдера отклоняется. Верный ответ для исходного запроса принимается после перезапуска с прежними настройками."
+  expect singleUse "Просроченный или уже использованный запрос не открывает сеанс."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_form "Проверить формат и размер формы" {
+  priority high
+  given "На адрес возврата поступает форма с неверным типом содержимого, повторяющимися полями или превышением лимита."
+  use user: Session
+  step begin: user.pluginStart
+  step ignore: user.pluginIgnore
+  step verify: user.pluginVerify
+  step login: user.pluginAccept
+  expect format "Ошибочный формат и дубли полей приводят к отказу. Исправленная форма для того же запроса принимается."
+  expect limit "Форма размером более 1 МиБ не принимается."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_failure "Безопасно обработать ошибку плагина" {
+  priority critical
+  given "Во время проверки ответа плагин завершился ошибкой."
+  use user: Session
+  step begin: user.pluginStart
+  step reject: user.pluginDeny
+  expect private "Ответ перенаправляет браузер на страницу ошибки входа без секретов и внутренних подробностей."
+  expect consumed "Неудача проверки не позволяет повторно использовать тот же запрос."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_revocation "Отозвать затронутые сеансы после изменения настроек" {
+  priority critical
+  given "Пользователи вошли через плагин и по паролю. После изменения списка провайдеров сервер перезапускается."
+  use external: Session
+  use local: Session
+  use pending: Session
+  step password: local.login
+  step begin: external.pluginStart
+  step check: external.pluginVerify
+  step login: external.pluginAccept
+  step another: pending.pluginStart
+  step revoke: external.pluginRevoked
+  step reject: pending.pluginDeny
+  expect revoked "Изменение или удаление провайдера отзывает его прежние сеансы. Незавершённые запросы остаются недействительными и после повторного подключения."
+  expect retained "Обычный сеанс по паролю сохраняется."
+  group "Учётная запись / Плагины входа"
+}
+
+scenario plugin_ui "Выбрать внешний вход на странице Atlas" {
+  priority high
+  given "Пользователь открыл прямую ссылку на сводку проекта. Доступны два тестовых способа входа. К локальной учётной записи ещё не подключены проекты."
+  use host: PluginRegistry
+  use user: Session
+  step startup: host.register
+  step display: host.display
+  step begin: user.pluginStart
+  step cancelled: user.pluginDeny
+  step retry: host.display
+  step restart: user.pluginStart
+  step verify: user.pluginVerify
+  step login: user.pluginAccept
+  expect choice "Рядом с полем пароля доступны две кнопки входа. Подпись кнопки учитывает язык интерфейса."
+  expect failure "После отмены входа пользователь видит предложение повторить попытку."
+  expect start "После подтверждения браузер возвращается к исходному адресу, включая проект и раздел карты."
+  expect limited "Видна кнопка выхода. У пользователя нет доступных проектов и прав администратора."
+  group "Учётная запись / Плагины входа"
+}
+
 scenario switch_project "Один участник в двух проектах" {
   priority high
   given "Участник работает тестировщиком в поддержке и гостем в магазине. Затем администратор отзывает доступ к поддержке."

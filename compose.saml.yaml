@@ -1,0 +1,17 @@
+# HTTPS server only. Keep the image, runtime settings and build secrets separate.
+# For internal sources, add compose.internal.yaml before this file.
+services:
+  atlas:
+    image: atlas-local:saml
+    pull_policy: never
+    build:
+      target: saml
+    environment:
+      ATLAS_PLUGINS_FILE: /run/atlas-plugins/plugins.json
+    volumes:
+      - type: bind
+        source: "${ATLAS_PLUGINS_DIR:?Set ATLAS_PLUGINS_DIR to a directory outside the checkout}"
+        target: /run/atlas-plugins
+        read_only: true
+        bind:
+          create_host_path: false

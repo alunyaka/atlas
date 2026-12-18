@@ -84,6 +84,48 @@ body.gate {
   align-items: center;
   justify-content: center;
 }
+#login-options .login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--secondary);
+  font-size: 13px;
+  margin: 18px 0;
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+#login-options button {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px 14px;
+  border: 1px solid #dcdad5;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+  justify-content: center;
+}
+#login-options button + button {
+  margin-top: 8px;
+}
+#login-options button:hover {
+  background: var(--hover);
+}
+#login-options [aria-live]:not(:empty) {
+  color: #a93526;
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 12px;
+}
 .signin p {
   color: var(--secondary);
   margin-top: 22px;

@@ -3,6 +3,13 @@
 !compose.internal.yaml
 !update-demo.sh
 !requirements.txt
+!plugins/
+plugins/*
+!plugins/__init__.py
+!plugins/ad_saml/
+plugins/ad_saml/*
+!plugins/ad_saml/__init__.py
+!plugins/ad_saml/requirements.txt
 !tools/
 !tools/*.py
 !tests/
@@ -21,6 +28,7 @@
 !tests/browser_navigation.py
 !tests/browser_pipeline.py
 !tests/browser_playback.py
+!tests/browser_plugins.py
 !tests/browser_recheck.py
 !tests/browser_review.py
 !tests/browser_settings.py
@@ -51,6 +59,7 @@
 !tests/test_pipeline.py
 !tests/test_placements.py
 !tests/test_playback.py
+!tests/test_plugins.py
 !tests/test_recheck.py
 !tests/test_reconcile.py
 !tests/test_repo.py
@@ -79,3 +88,7 @@
 **/.env*
 
 .atlas-build/
+**/.atlas-plugins/
+**/plugins.json
+**/*.pem
+**/*.key

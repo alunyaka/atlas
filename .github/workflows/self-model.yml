@@ -33,6 +33,7 @@ jobs:
           python3 -m unittest discover -s tests -p test_dsl_v1.py
           python3 -m unittest discover -s tests -p test_internal_build.py
           python3 -m unittest discover -s tests -p test_demo_update.py
+          python3 -m unittest discover -s tests -p test_plugins.py
 
   demo-compose:
     runs-on: ubuntu-latest
