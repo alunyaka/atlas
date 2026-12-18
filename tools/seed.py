@@ -26,10 +26,15 @@ SAMPLE_LINKS = {
         "tests/browser_audit.py": "a905fc8fa039b79c925749e4d02c45ac5d80e5e6",
         "tests/browser_canvas.py": "417782302b2abd0b393e51e9b47aa89a5bc8d257",
         "tests/browser_catalog.py": "e94dcc9b761e51995f388666f126eb17ae49bc80",
+        "tests/browser_company.py": "91eb4bd10c77029a8acc2fef449c70e61f00badf",
         "tests/browser_explore.py": "56d6f076cad6cc2f0c9d463e7a44cfe01121c6ef",
+        "tests/browser_features.py": "321a83e1edefad1e816dbfa99e75e0b8c4377982",
         "tests/browser_journeys.py": "9d5029831c1cb23e4ec67ee78beb6a5079efd509",
+        "tests/browser_pipeline.py": "482dc829bc6ad9685cd3f14f031764ea45f6028e",
         "tests/browser_playback.py": "cb8602937f941b2239d3edefd93415ddc836db70",
         "tests/browser_review.py": "8e5a5a02f4b5ce3a59f74cad568d18fe8eda95ba",
+        "tests/browser_settings.py": "b122a9caca03258d9bc0a9e0f6061cddcb40e120",
+        "tests/browser_smoke.py": "e7c7143b07138869313268915fe854b63cdcb1c3",
         "tests/test_annotations.py": "0506e302783e9fc834f17cbd598b54214a772096",
         "tests/test_architecture.py": "ec01e2d429e213caaf18c316deb5b86446e70ec9",
         "tests/test_audit_api.py": "542e856f252583753bfc5a22aeae81af1263b7f7",
@@ -57,7 +62,7 @@ SAMPLE_LINKS = {
         "tests/test_sample_links.py": "93973c18ba0886f630bf87989c2367e8b7571169",
         "tests/test_self_demo.py": "e374675e36f139ec29aba9d3c8acf15ff965937f",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
-        "tests/test_test_catalog.py": "52e63c5f583099c759524a9b0cae0dbafef086f5",
+        "tests/test_test_catalog.py": None,
         "tests/test_traces.py": "62ef65566e84bd73cf083e78d0dd2f6a2f168bb9",
         "tests/test_validation.py": "a2acc675eb01bcf5107480dfc42d4c35f2fd3552",
         "tests/test_web.py": "5f6cba4611b4fc1dd1fe93f86c5f97bf5185b06a",
@@ -72,7 +77,7 @@ def sample_links(repo, sha, tests, name):
 
     if name == "atlas":
         known = SAMPLE_LINKS[name]
-        origin = "cb0e06f81c5569364b44568fb6852129988054bd"
+        origin = "62b1ad36fadf193946ee454429a65be9942d2ae6"
         prefix = ""
     else:
         filename, expected, origin = SAMPLE_LINKS[name]

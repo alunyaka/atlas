@@ -1,0 +1,86 @@
+atlas "0.1"
+
+test desk_review_report for desk_review_trace {
+  runner "playwright"
+  level e2e
+  target "tests/browser_company.py::check_trace - 144:177"
+  covers steps, checks, passed, revision, method, code, testFile, text, history
+  group "Браузер / Helpdesk / Результаты проверки"
+  annotation "Проверка одного запуска timeout связывает шаг escalated с обработчиком, тестом и условием передачи заявки дежурному."
+}
+test desk_review_merge for desk_review_commit {
+  runner "playwright"
+  level e2e
+  target "tests/browser_company.py::check_commit - 213:298"
+  covers branch, title, blocked, restored, draft, conflict, local, merged, retained, cleanup, order, main, original, result, diff, previous, readonly
+  group "Браузер / Helpdesk / Совместная работа"
+  annotation "Во время предпросмотра отдельный коммит агента меняет тот же файл в Git. После объединения редактор сравнивает заголовки и открывает исходный отчёт через историю."
+}
+test desk_review_access for desk_review_guest {
+  runner "playwright"
+  level e2e
+  target "tests/browser_company.py::check_guest - 301:317"
+  covers text, before, implementation, tests, report, edit, coverage, method, testFile, files
+  group "Браузер / Helpdesk / Роли"
+  annotation "Отдельно проверяются доступ гостя к требованию и сценарию, состав полученной модели и ответы сервера при прямых запросах файлов."
+}
+
+test source_setup_settings for source_setup_git {
+  runner "playwright"
+  level e2e
+  target "tests/browser_settings.py::check - 13:106"
+  covers github, highlight, missing, verified, repository, gitlab, invalid, preview, retained, saved, version
+  group "Браузер / Источники проекта"
+  annotation "В исходном Helpdesk проверяют подсветку восьми строк. В новом проекте исправляют путь к файлу тестов и диапазон маркера, затем сверяют ссылку с коммитом support-qa."
+}
+test source_setup_publish for source_setup_pipeline {
+  runner "playwright"
+  level e2e
+  target "tests/browser_pipeline.py::run - 17:163"
+  covers waiting, client, command, hidden, output, received, opened, version, readonly, mixed, published
+  group "Браузер / Источники проекта"
+  annotation "Одна проверка выполняется с аналитикой из Git и без подключения к Git. В первом случае редактор показывает три файла аналитики. Во втором случае карта доступна только для чтения."
+}
+
+test map_reading_store_path for map_reading_store {
+  runner "playwright"
+  level e2e
+  target "tests/browser_architecture.py::verify - 22:120"
+  covers overview, catalog, hidden, basket, insert, isolated, checks, wires, numbers, selection, restored, depth, actions, methods, test_layer, layout
+  group "Браузер / Карта"
+  annotation "Пример «Интернет-магазин». Нумерация вызовов проверяется при ширине от 1024 пикселей. Границы узлов сравниваются для восьми сочетаний трёх слоёв."
+}
+
+test map_reading_link_position for map_reading_link {
+  runner "playwright"
+  level e2e
+  target "tests/browser_explore.py::verify_route_layout - 290:350"
+  covers overview, step_selected, visible, test_selected, revision, denied, retry, coverage, unbound, report, method, position
+  group "Браузер / Карта"
+  annotation "У шага save проверяется положение в инспекторе на компьютере. При открытии ссылки на Api видимость строки Repo.commit проверяется на всех ширинах до ручной прокрутки."
+}
+
+test route_reading_viewport for route_reading_overview {
+  runner "playwright"
+  level e2e
+  target "tests/browser_smoke.py::check_viewport - 19:55"
+  covers modules, links, order, coverage, width
+  group "Браузер / Маршруты"
+  annotation "Проверка маркетплейса при ширине 1440 и 390 пикселей. Первый тест открывается из каталога, остальные по прямой ссылке. Для каждого теста сверяются порядок шагов и привязки ожиданий из модели."
+}
+test route_reading_refund for route_reading_navigation {
+  runner "playwright"
+  level e2e
+  target "tests/browser_smoke.py::check_navigation - 58:99"
+  covers eventName, duplicate, byKey, stepVisible, receiver
+  group "Браузер / Маршруты"
+  annotation "От связи Order → Refund через сценарий late_duplicate и тест late_money к обработчику повторной оплаты. Для поиска по задаче проверен пример PAY-91."
+}
+test route_reading_compare_guest for route_reading_guest {
+  runner "playwright"
+  level e2e
+  target "tests/browser_features.py::check - 60:133"
+  covers error, map, filter, scope, totals, file
+  group "Браузер / Доступ к карте"
+  annotation "Только ветка role=guest. На английском интерфейсе проверяются ошибка входа и ограничения карты и сравнения. В тексте сравнения проверено отсутствие пути tools/service.py. Действия владельца описаны в отдельных тестах."
+}

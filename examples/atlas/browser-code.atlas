@@ -1,0 +1,472 @@
+atlas "0.1"
+
+implement DeskReview.report {
+  status done
+  handler "runSummary"
+  source "web/trace.js"
+  at Workspace
+  call visit "Показать результат timeout для выбранной версии"
+  group "Интерфейс / Результаты запусков"
+  annotation "Карточка использует отчёт загруженной версии. Шаги успешного запуска ведут к соответствующим шагам модели."
+}
+implement DeskReview.locate {
+  status done
+  handler "reveal"
+  source "web/app.js"
+  at Workspace
+  call visit "Раскрыть шаг эскалации из отчёта"
+  group "Интерфейс / Сценарии"
+}
+implement DeskReview.source {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Открыть исходник обработчика Work.escalate"
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Интерфейс / Исходники"
+  annotation "Исходник берётся из выбранной версии по привязке Work.escalate."
+}
+implement DeskReview.testFile {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Открыть исходник теста timeout"
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Интерфейс / Исходники"
+  annotation "Для теста timeout используется отдельная привязка к файлу тестов."
+}
+implement DeskReview.rule {
+  status done
+  handler "requirementBody"
+  source "web/trace.js"
+  at Workspace
+  call visit "Показать правило эскалации и его связи"
+  group "Интерфейс / Требования"
+}
+implement DeskReview.history {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Найти проверенный коммит в истории ветки"
+  group "Интерфейс / История изменений"
+  annotation "В меню истории клиент получает коммиты выбранной ветки через GET /api/history."
+}
+implement DeskReview.guest {
+  status done
+  handler "requirementView"
+  source "web/views.js"
+  at Workspace
+  call visit "Показать гостю текст требования deadline"
+  group "Интерфейс / Требования"
+}
+implement DeskReview.boundary {
+  status done
+  handler "checksView"
+  source "web/views.js"
+  at Workspace
+  call visit "Показать ожидания без сведений о покрытии"
+  group "Интерфейс / Сценарии"
+  annotation "Если слой тестов недоступен, видны только формулировки ожиданий."
+}
+implement DeskReview.forbidden {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call callProject "GET /api/file"
+  group "Проект / Видимость"
+  annotation "При прямом запросе сервер проверяет привязку в доступной пользователю модели."
+}
+implement DeskReview.testDenied {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call callProject "GET /api/file"
+  group "Проект / Видимость"
+}
+implement DeskReview.protected {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call callProject "GET /api/files"
+  group "Проект / Права записи"
+  annotation "Файлы редактора доступны только для разрешённой правки рабочей ветки."
+}
+
+implement DeskReviewEdit.rename {
+  status done
+  handler "preview"
+  source "web/editor.js"
+  at Editor
+  call edit "Показать новый заголовок требования в предпросмотре"
+  group "Редактор / Предпросмотр"
+}
+implement DeskReviewEdit.invalid {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call edit "Отключить коммит при ошибке разметки"
+  call validate "POST /api/validate"
+  group "Редактор / Проверка модели"
+}
+implement DeskReviewEdit.restore {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call edit "Проверить исправленный текст требования"
+  call validate "POST /api/validate"
+  group "Редактор / Проверка модели"
+}
+implement DeskReviewEdit.merge {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call edit "Подтвердить объединённый текст требования"
+  group "Редактор / Совместная работа"
+  annotation "После ответа 409 автор сопоставляет версию ветки со своим черновиком и подтверждает итоговый текст."
+}
+implement DeskReviewEdit.result {
+  status done
+  handler "runSummary"
+  source "web/trace.js"
+  at Workspace
+  call visit "Сообщить об отсутствии результата для нового коммита"
+  group "Интерфейс / Результаты запусков"
+}
+implement DeskReviewEdit.diff {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call visit "Сравнить заголовки требования в рабочей и основной ветках"
+  group "Интерфейс / История изменений"
+  annotation "Из истории рабочей ветки редактор запрашивает изменения относительно основной ветки через GET /api/diff."
+}
+implement DeskReviewEdit.previous {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call visit "Открыть прежнюю версию из истории"
+  call workspace "GET /api/workspace"
+  group "Проект / История изменений"
+  annotation "Версия выбирается в истории по идентификатору коммита. Сервер возвращает отчёт этой версии."
+}
+
+implement SourceSetup.inspect {
+  status done
+  handler "workspaceActions"
+  source "web/workspace.js"
+  at Workspace
+  call openSource "GET /api/file"
+  call loadSource "git cat-file"
+  group "Интерфейс / Исходники"
+}
+implement SourceSetup.missing {
+  status done
+  handler "LayerRepo.read_layers"
+  source "tools/layers.py"
+  at GitAdapter
+  call sourceSetupConfig "POST /api/check-project"
+  call checkRepo "LayerRepo.read_layers"
+  group "Проект / Проверка источников"
+}
+implement SourceSetup.valid {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call sourceSetupConfig "POST /api/check-project"
+  call checkRepo "LayerRepo.read_layers"
+  group "Проект / Проверка источников"
+}
+implement SourceSetup.connect {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call sourceSetupConfig "POST /api/save-project"
+  group "Проект / Настройка источников"
+}
+implement SourceSetup.configure {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call sourceSetupConfig "POST /api/check-project"
+  group "Проект / Проверка источников"
+}
+implement SourceSetup.wait {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call sourceSetupConfig "POST /api/save-project"
+  group "Проект / Настройка источников"
+}
+implement SourceSetup.pending {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Проект / Публикации"
+}
+implement SourceSetup.download {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call sourceSetupConfig "GET /api/publisher"
+  group "Проект / Публикации"
+}
+implement SourceSetup.issue {
+  status done
+  handler "issue"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupConfig "POST /api/layer-key"
+  group "Проект / Публикации"
+}
+implement SourceSetup.send {
+  status done
+  handler "main"
+  source "tools/publish.py"
+  at Publisher
+  call runPublisher "python3 publish.py"
+  call sourceSetupUpload "POST /api/publish"
+  group "Проект / Публикации"
+}
+implement SourceSetup.complete {
+  status done
+  handler "publish"
+  source "tools/pipeline.py"
+  at Api
+  call runPublisher "python3 publish.py"
+  call sourceSetupUpload "POST /api/publish"
+  group "Проект / Публикации"
+  annotation "После получения последнего слоя сервер возвращает версию собранной модели."
+}
+implement SourceSetup.open {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Проект / Источники"
+}
+implement SourceSetup.branch {
+  status done
+  handler "LayerRepo.create"
+  source "tools/layers.py"
+  at GitAdapter
+  call create "POST /api/create"
+  call checkRepo "LayerRepo.create"
+  group "Git / Ветки"
+}
+implement SourceSetup.invalid {
+  status done
+  handler "Project.snapshot"
+  source "tools/service.py"
+  at Api
+  call validate "POST /api/validate"
+  group "Проект / Проверка модели"
+}
+implement SourceSetup.correct {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call validate "POST /api/validate"
+  group "Редактор / Маркеры тестов"
+}
+implement SourceSetup.stay {
+  status done
+  handler "mountEditor"
+  source "web/editor.js"
+  at Editor
+  call edit "mountEditor"
+  group "Редактор / Маркеры тестов"
+}
+implement SourceSetup.save {
+  status done
+  handler "LayerRepo.commit"
+  source "tools/layers.py"
+  at GitAdapter
+  call commit "POST /api/commit"
+  call checkRepo "LayerRepo.commit"
+  group "Git / Ветки"
+}
+implement SourceSetup.refresh {
+  status done
+  handler "Project.references"
+  source "tools/service.py"
+  at Api
+  call workspace "GET /api/workspace"
+  group "Проект / Источники"
+}
+
+implement MapReading.open {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Показать обзор продукта"
+  group "Клиент / Карта"
+}
+implement MapReading.services {
+  status done
+  handler "projectArchitecture"
+  source "web/architecture-model.js"
+  at Workspace
+  call visit "Перенести связи на уровень сервисов"
+  group "Клиент / Карта"
+}
+implement MapReading.tables {
+  status done
+  handler "nodeView"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Показать таблицы внутри базы"
+  group "Клиент / Карта"
+}
+implement MapReading.calls {
+  status done
+  handler "nodeContent"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Показать методы компонентов"
+  group "Клиент / Карта"
+}
+implement MapReading.select {
+  status done
+  handler "calls"
+  source "web/architecture-details.js"
+  at Workspace
+  call visit "Перечислить вызовы выбранного шага"
+  group "Клиент / Карта"
+}
+implement MapReading.trace {
+  status done
+  handler "drawConnections"
+  source "web/architecture-wires.js"
+  at Workspace
+  call visit "Подсветить связи и пронумеровать вызовы"
+  group "Клиент / Карта"
+}
+implement MapReading.reload {
+  status done
+  handler "parseState"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Восстановить масштаб и выбранный тест из ссылки"
+  group "Клиент / Карта"
+}
+implement MapReading.layers {
+  status done
+  handler "mountArchitecture"
+  source "web/architecture.js"
+  at Workspace
+  call visit "Применить видимость слоёв"
+  group "Клиент / Карта"
+}
+implement MapReading.locate {
+  status done
+  handler "mountLocalMap"
+  source "web/local-map.js"
+  at Workspace
+  call visit "Прокрутить список к обработчику шага"
+  group "Клиент / Карта"
+}
+
+implement RouteReading.overview {
+  status done
+  handler "render"
+  source "web/app.js"
+  at Workspace
+  call visit "Показать карту модулей маркетплейса"
+  group "Карта / Маршруты"
+}
+implement RouteReading.catalog {
+  status done
+  handler "renderTestCatalog"
+  source "web/test-catalog.js"
+  at Workspace
+  call visit "Показать ссылки на автотесты"
+  group "Карта / Маршруты"
+}
+implement RouteReading.route {
+  status done
+  handler "routeView"
+  source "web/views.js"
+  at Workspace
+  call visit "Показать маршрут и ожидания выбранного теста"
+  group "Карта / Маршруты"
+  annotation "Шаги идут в порядке сценария. Отметка рядом с ожиданием отражает связь с тестом по модели."
+}
+implement RouteReading.wire {
+  status done
+  handler "wireView"
+  source "web/views.js"
+  at Workspace
+  call visit "Показать события и сценарии связи модулей"
+  group "Карта / Маршруты"
+}
+implement RouteReading.payment {
+  status done
+  handler "routeView"
+  source "web/views.js"
+  at Workspace
+  call visit "Открыть сценарий по ссылке из связи"
+  group "Карта / Маршруты"
+}
+implement RouteReading.linked {
+  status done
+  handler "routeView"
+  source "web/views.js"
+  at Workspace
+  call visit "Открыть маршрут по ссылке у ожидания"
+  group "Карта / Маршруты"
+}
+implement RouteReading.duplicate {
+  status done
+  handler "reveal"
+  source "web/app.js"
+  at Workspace
+  call visit "Раскрыть шаг повторного подтверждения"
+  group "Карта / Маршруты"
+}
+implement RouteReading.byKey {
+  status done
+  handler "navigation"
+  source "web/app.js"
+  at Workspace
+  call visit "Найти переход по номеру задачи в привязке кода"
+  group "Карта / Поиск"
+}
+implement RouteReading.follow {
+  status done
+  handler "reveal"
+  source "web/app.js"
+  at Workspace
+  call visit "Раскрыть шаг сценария по ссылке из перехода"
+  group "Карта / Маршруты"
+}
+implement RouteReading.receiver {
+  status done
+  handler "moduleView"
+  source "web/views.js"
+  at Workspace
+  call visit "Показать привязку кода у получателя события"
+  group "Карта / Маршруты"
+}

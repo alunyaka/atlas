@@ -22,20 +22,26 @@ def text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def unittest_methods(root=ROOT):
-    """Read the demo's test declarations without importing its test suite."""
+def _test_modules(root, pattern):
+    """Parse test declarations without importing test code or its dependencies."""
     root = Path(root)
     folder = root / "tests"
     if root.is_symlink() or folder.is_symlink() or not folder.is_dir():
         raise ValueError("Нужен каталог tests без символьных ссылок.")
-    classes = {}
-    for path in sorted(folder.glob("test_*.py")):
+    for path in sorted(folder.glob(pattern)):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"{path} — нужен обычный файл тестов без символьных ссылок.")
         try:
             tree = ast.parse(path.read_text(encoding="utf-8-sig"))
         except (ValueError, SyntaxError, RecursionError) as exc:
             raise ValueError(f"{path} — не удалось разобрать файл тестов.") from exc
+        yield path, tree
+
+
+def unittest_methods(root=ROOT):
+    """Read the demo's test declarations without importing its test suite."""
+    classes = {}
+    for path, tree in _test_modules(root, "test_*.py"):
         imports = {}
         for node in tree.body:
             if isinstance(node, ast.Import):
@@ -76,14 +82,49 @@ def unittest_methods(root=ROOT):
     return methods
 
 
+# New standalone browser checks use verify_*. These older entry points predate
+# the naming convention. Setup, shared assertions and runners are not cases.
+_LEGACY_BROWSER_CASES = {
+    "browser_architecture": {"verify"},
+    "browser_company": {"check_trace", "check_commit", "check_guest"},
+    "browser_features": {"check"},  # guest branch. Owner delegates to browser_journeys.
+    "browser_journeys": {"filter_code", "inspect_test_path", "compare_assertions",
+                         "read_annotation", "switch_language", "compare_versions"},
+    "browser_pipeline": {"run"},
+    "browser_settings": {"check"},
+    "browser_smoke": {"check_viewport", "check_navigation"},
+}
+
+
+def browser_entrypoints(root=ROOT):
+    """Discover one case per declared function, regardless of viewports and parameters."""
+    cases = Counter()
+    for path, tree in _test_modules(root, "browser_*.py"):
+        functions = Counter(
+            node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        )
+        names = _LEGACY_BROWSER_CASES.get(path.stem, set()) | {
+            name for name in functions if name.startswith("verify_")
+        }
+        if not names:
+            raise ValueError(f"{path} — нет самостоятельной проверки Playwright с префиксом verify_.")
+        for name in sorted(names):
+            if not functions[name]:
+                raise ValueError(f"{path} — не найдена проверка Playwright {name}.")
+            if functions[name] != 1:
+                raise ValueError(f"{path} — повторное объявление проверки Playwright {name}.")
+            cases[f"tests/{path.name}::{name}"] += 1
+    return cases
+
+
 def check_test_catalog(model, root=ROOT):
-    """Require one binding per unittest method only in the current self-demo."""
+    """Require one binding per test entry point only in the current self-demo."""
     try:
-        expected = unittest_methods(root)
+        expected = {"unittest": unittest_methods(root), "playwright": browser_entrypoints(root)}
     except (OSError, ValueError) as exc:
         return [str(exc)]
     errors = []
-    linked = Counter()
+    linked = {runner: Counter() for runner in expected}
     for ref, test in model["tests"].items():
         if test.get("level") not in ("unit", "integration", "e2e"):
             errors.append(f"{ref} — укажите уровень проверки unit, integration или e2e.")
@@ -92,18 +133,20 @@ def check_test_catalog(model, root=ROOT):
             errors.append(f"{ref} — нет маркера с диапазоном строк.")
             continue
         path, symbol = marker["path"], marker["symbol"]
-        if test.get("runner") == "unittest":
-            linked[f"{path}::{symbol}"] += 1
-        elif not (test.get("runner") == "playwright" and re.fullmatch(r"tests/browser_\w+\.py", path)
-                  and symbol.isidentifier()):
+        runner = test.get("runner")
+        if runner not in ("unittest", "playwright"):
             errors.append(f"{ref} — проверьте runner и маркер {path}::{symbol}.")
-    for key in sorted(expected - linked):
-        errors.append(f"{key} — у метода unittest нет привязки в модели.")
-    for key in sorted(linked - expected):
-        if key in expected:
-            errors.append(f"{key} — повторная привязка метода unittest.")
-        else:
-            errors.append(f"{key} — такого метода в наборе unittest нет.")
+            continue
+        linked[runner][f"{path}::{symbol}"] += 1
+    for runner, names in expected.items():
+        references = linked[runner]
+        for key in sorted(names - references):
+            errors.append(f"{key} — нет привязки в модели для {runner}.")
+        for key in sorted(references - names):
+            if key in names:
+                errors.append(f"{key} — повторная привязка в наборе {runner}.")
+            else:
+                errors.append(f"{key} — в наборе {runner} нет такой проверки.")
     return errors
 
 

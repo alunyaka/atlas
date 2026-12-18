@@ -1,0 +1,464 @@
+atlas "0.1"
+
+input DeskReviewReport "Открыть результат теста"
+input DeskReviewStep "Перейти из отчёта к эскалации"
+input DeskReviewFile "Открыть код обработчика эскалации"
+input DeskReviewTest "Открыть код теста timeout"
+input DeskReviewRule "Открыть правило эскалации"
+input DeskReviewHistory "Найти проверенный коммит в истории"
+input DeskReviewBoundary "Перейти к сценарию на границе срока"
+input DeskReviewSource "Запросить код обработчика напрямую"
+input DeskReviewTestSource "Запросить код теста напрямую"
+input DeskReviewFiles "Запросить файлы редактора"
+
+module DeskReview "Helpdesk · проверка правила эскалации" {
+  initial Selected "Проект открыт"
+  state Reported "Выбран отчёт теста timeout"
+  state Escalated "Раскрыт шаг передачи дежурному"
+  state Viewed "Открыт код обработчика"
+  state Checked "Открыт код теста"
+  state Rule "Видны связи требования"
+  final History "Версия запуска найдена в истории"
+  state Limited "Гостю доступен текст правила"
+  state Boundary "Видны ожидания сценария"
+  state CodeDenied "Доступ к коду обработчика закрыт"
+  state TestDenied "Доступ к коду теста закрыт"
+  final Protected "Доступ к файлам редактора закрыт"
+
+  transition report Selected -> Reported on DeskReviewReport when "Для выбранной версии есть результат timeout" path visit
+  transition locate Reported -> Escalated on DeskReviewStep path visit
+  transition source Escalated -> Viewed on DeskReviewFile when "Разрешено чтение кода" path visit, openSource, loadSource
+  transition testFile Viewed -> Checked on DeskReviewTest when "Разрешено чтение тестов" path visit, openSource, loadSource
+  transition rule Checked -> Rule on DeskReviewRule path visit
+  transition history Rule -> History on DeskReviewHistory path visit
+  transition guest Selected -> Limited on DeskReviewRule when "Гостю доступна только аналитика" path visit
+  transition boundary Limited -> Boundary on DeskReviewBoundary path visit
+  transition forbidden Boundary -> CodeDenied on DeskReviewSource when "У гостя нет прав на код" path callProject
+  transition testDenied CodeDenied -> TestDenied on DeskReviewTestSource when "У гостя нет прав на тесты" path callProject
+  transition protected TestDenied -> Protected on DeskReviewFiles when "Гость запрашивает файлы основной ветки" path callProject
+}
+
+input DeskReviewRename "Изменить заголовок требования"
+input DeskReviewInvalid "Допустить ошибку в разметке"
+input DeskReviewRestore "Исправить разметку"
+input DeskReviewMerge "Объединить уточнение агента со своим заголовком"
+input DeskReviewDiff "Сравнить правку с основной веткой"
+input DeskReviewPrevious "Вернуться к проверенной версии"
+
+module DeskReviewEdit "Helpdesk · совместная правка правила" {
+  initial Ready "Рабочая ветка открыта"
+  state Renamed "В предпросмотре новый заголовок"
+  state Invalid "Ошибка разметки блокирует коммит"
+  state Valid "Правку можно сохранить"
+  state Merged "Автор объединил обе правки"
+  state Changed "У нового коммита нет отчёта"
+  state Compared "Видны обе версии заголовка"
+  final Previous "Прежний отчёт открыт для чтения"
+
+  transition rename Ready -> Renamed on DeskReviewRename path edit
+  transition invalid Renamed -> Invalid on DeskReviewInvalid path edit, validate
+  transition restore Invalid -> Valid on DeskReviewRestore path edit, validate
+  transition merge Valid -> Merged on DeskReviewMerge when "За время правки агент изменил текст того же требования" path edit
+  transition result Merged -> Changed on DeskReviewReport when "Для нового коммита нет результата проверки" path visit
+  transition diff Changed -> Compared on DeskReviewDiff path visit
+  transition previous Compared -> Previous on DeskReviewPrevious path visit, workspace
+}
+
+requirement desk_review "Проверять правило Helpdesk с учётом версии и прав участника" {
+  priority critical
+  text "Из результата проверки эскалации редактор может перейти к шагу, исходникам и правилу. После совместной правки отчёт остаётся у проверенного коммита. Гость читает правило и сценарий без доступа к реализации, тестам и отчёту."
+  transitions DeskReview.report, DeskReview.locate, DeskReview.source, DeskReview.testFile, DeskReview.rule, DeskReview.history, Branch.create, DeskReviewEdit.rename, DeskReviewEdit.invalid, DeskReviewEdit.restore, Draft.save, Draft.stale, DeskReviewEdit.merge, Draft.preview, Branch.save, Draft.publish, DeskReviewEdit.result, DeskReviewEdit.diff, DeskReviewEdit.previous, Access.guest, DeskReview.guest, DeskReview.boundary, DeskReview.forbidden, DeskReview.testDenied, DeskReview.protected
+  scenarios desk_review_trace, desk_review_commit, desk_review_guest
+  group "Совместная работа / Версии и доступ"
+}
+
+scenario desk_review_trace "От результата timeout до правила передачи дежурному" {
+  priority high
+  given "В Helpdesk редактор открыл основную ветку. Для её версии опубликован успешный результат проверки порога в 30 минут."
+  use review: DeskReview
+  step report: review.report
+  step escalated: review.locate
+  step method: review.source
+  step sourceTest: review.testFile
+  step rule: review.rule
+  step history: review.history
+  expect steps "Порядок шагов в карточке timeout совпадает с отчётом и сценарием."
+  expect checks "Отмеченные в сценарии проверки совпадают с подтверждёнными в отчёте."
+  expect passed "У запуска timeout показан успешный итог."
+  expect revision "В результате указан коммит из отчёта."
+  expect method "Ссылка на шаг escalated раскрывает обработчик helpdesk.work.tick."
+  expect code "В исходнике обработчика видна функция tick."
+  expect testFile "В исходнике теста видна функция test_timeout."
+  expect text "Текст требования deadline совпадает с правилом выбранной версии."
+  expect history "В истории виден короткий идентификатор коммита из отчёта."
+  group "Совместная работа / Результат проверки"
+}
+
+scenario desk_review_commit "Согласовать изменение правила с агентом и найти прежний отчёт" {
+  priority critical
+  given "Редактор уточняет заголовок deadline. Перед первым коммитом агент меняет в той же ветке описание повторного сигнала таймера."
+  use branch: Branch
+  use author: DeskReviewEdit
+  use draft: Draft
+  step create: branch.create
+  step rename: author.rename
+  step invalid: author.invalid
+  step restore: author.restore
+  step draft: draft.save
+  step conflict: draft.stale
+  step merge: author.merge
+  step preview: draft.preview
+  step save: branch.save
+  step cleanup: draft.publish via save
+  step result: author.result
+  step diff: author.diff
+  step previous: author.previous
+  expect branch "В редакторе видно имя новой рабочей ветки с префиксом «atlas/»."
+  expect title "В предпросмотре виден новый заголовок правила."
+  expect blocked "При ошибке в разметке кнопка коммита недоступна."
+  expect restored "После исправления разметки коммит снова доступен."
+  expect draft "Сохранённый черновик содержит исправленный текст файла требований."
+  expect conflict "После изменения ветки агентом первая попытка коммита возвращает 409."
+  expect local "В окне слияния исходным текстом для объединения служит черновик редактора."
+  expect merged "В рабочей ветке сохранён заголовок редактора."
+  expect retained "В опубликованном правиле осталось уточнение агента о повторном сигнале таймера."
+  expect cleanup "После коммита личный черновик очищен."
+  expect order "История ветки показывает новый коммит, коммит агента и исходную версию в этом порядке."
+  expect main "Версия основной ветки осталась прежней."
+  expect original "В основной ветке сохранился исходный отчёт."
+  expect result "В карточке timeout для нового коммита прежний результат не показывается."
+  expect diff "В сравнении с основной веткой видны прежний и новый заголовки."
+  expect previous "В истории можно вернуться к версии с исходным отчётом timeout."
+  expect readonly "В прежней версии нет действия редактирования."
+  group "Совместная работа / Версии и конфликты"
+}
+
+scenario desk_review_guest "Прочитать условие эскалации с правами гостя" {
+  priority critical
+  given "Гостю Helpdesk разрешено читать только аналитику. Он хочет узнать, что происходит с заявкой на 29-й минуте."
+  use access: Access
+  use review: DeskReview
+  step open: access.guest
+  step rule: review.guest
+  step expectations: review.boundary
+  step method: review.forbidden
+  step sourceTest: review.testDenied
+  step files: review.protected
+  expect text "Гость видит текст требования deadline."
+  expect before "Из правила открывается сценарий sla_boundary с ожиданием для 29-й минуты."
+  expect implementation "В полученной модели нет привязок реализации."
+  expect tests "В полученной модели нет автотестов."
+  expect report "Ответ сервера не содержит отчёта запуска."
+  expect edit "Гостю недоступно действие редактирования."
+  expect coverage "У ожиданий нет отметок о покрытии тестами."
+  expect method "Прямой запрос к исходнику Work.escalate возвращает 403."
+  expect testFile "Прямой запрос к исходнику timeout возвращает 403."
+  expect files "Запрос файлов редактора возвращает 403."
+  group "Совместная работа / Роли"
+}
+
+connection sourceSetupConfig "Настройка источников проекта" { from Workspace to Api }
+connection sourceSetupUpload "Публикация файлов слоя" { from Publisher to Api }
+
+input SourceSetupRead "Открыть исходник теста"
+input SourceSetupCheck "Проверить пути трёх слоёв"
+input SourceSetupSave "Сохранить настройки проекта"
+input SourceSetupMarker "Изменить конец диапазона строк"
+input SourceSetupSwitch "Перейти к файлу другого репозитория"
+input SourceSetupClient "Скачать скрипт публикации"
+input SourceSetupKey "Выпустить ключ слоя"
+input SourceSetupSend "Отправить файлы слоя из пайплайна"
+
+module SourceSetup "Подключение источников проекта" {
+  initial Selecting "Выбор источников"
+  state Checked "Пути в Git проверены"
+  state Configured "Настройки API проверены"
+  state Waiting "Ожидаются публикации"
+  state Ready "Слои получены"
+  state Visible "Карта доступна"
+  state Editing "Открыта рабочая ветка"
+  state Corrected "Диапазон исправлен"
+  state Saved "Маркер сохранён"
+  final Updated "Ссылка ведёт на новую версию тестов"
+
+  transition inspect Selecting -> Selecting on SourceSetupRead when "Для сравнения открыт исходный проект" path visit, openSource, loadSource
+  transition missing Selecting -> Selecting on SourceSetupCheck when "В репозитории тестов нет указанного файла" path visit, sourceSetupConfig, checkRepo
+  transition valid Selecting -> Checked on SourceSetupCheck when "Все три слоя доступны в Git" path visit, sourceSetupConfig, checkRepo
+  transition connect Checked -> Ready on SourceSetupSave path visit, sourceSetupConfig
+  transition configure Selecting -> Configured on SourceSetupCheck when "Часть слоёв или все слои поступят через API" path visit, sourceSetupConfig
+  transition wait Configured -> Waiting on SourceSetupSave path visit, sourceSetupConfig
+  transition pending Waiting -> Waiting on OpenProject when "Ещё не все слои опубликованы" path visit, workspace
+  transition download Waiting -> Waiting on SourceSetupClient path visit, sourceSetupConfig
+  transition issue Waiting -> Waiting on SourceSetupKey path visit, sourceSetupConfig
+  transition send Waiting -> Waiting on SourceSetupSend when "Остались слои без публикаций" path runPublisher, sourceSetupUpload
+  transition complete Waiting -> Ready on SourceSetupSend when "Получен последний слой" path runPublisher, sourceSetupUpload
+  transition open Ready -> Visible on OpenProject path visit, workspace
+  transition branch Visible -> Editing on CreateBranch when "Файл тестов доступен для правки в Git" path visit, create, checkRepo
+  transition invalid Editing -> Editing on SourceSetupMarker when "Конец диапазона меньше начала" path edit, validate
+  transition correct Editing -> Corrected on SourceSetupMarker when "Диапазон допустим" path edit, validate
+  transition stay Corrected -> Corrected on SourceSetupSwitch when "В файле тестов остались несохранённые правки" path edit
+  transition save Corrected -> Saved on SaveChanges path edit, commit, checkRepo
+  transition refresh Saved -> Updated on OpenProject path visit, workspace
+}
+
+requirement source_setup "Подключить источники трёх слоёв в интерфейсе" {
+  priority high
+  text "Администратор выбирает для каждого слоя Git или публикацию через API и проверяет пути к файлам .atlas. Карта открывается, когда получены все слои. Ссылки на тесты используют версию их источника. В рабочей ветке можно менять только доступные для записи файлы из Git."
+  transitions SourceSetup.inspect, SourceSetup.missing, SourceSetup.valid, SourceSetup.connect, SourceSetup.configure, SourceSetup.wait, SourceSetup.pending, SourceSetup.download, SourceSetup.issue, SourceSetup.send, SourceSetup.complete, SourceSetup.open, SourceSetup.branch, SourceSetup.invalid, SourceSetup.correct, SourceSetup.stay, SourceSetup.save, SourceSetup.refresh
+  scenarios source_setup_git, source_setup_pipeline
+  group "Проект / Источники"
+}
+
+scenario source_setup_git "Перенести тесты в отдельный репозиторий и поправить маркер" {
+  priority high
+  given "Администратор сверяет тест timeout в исходном проекте поддержки. Для нового проекта он выбирает три репозитория. Тесты лежат в support-qa."
+  use project: SourceSetup
+  step original: project.inspect
+  step missing: project.missing
+  step verify: project.valid
+  step connect: project.connect
+  step open: project.open
+  step branch: project.branch
+  step invalid: project.invalid
+  step correct: project.correct
+  step other: project.stay
+  step save: project.save
+  step refresh: project.refresh
+  expect github "В исходном проекте ссылка на timeout ведёт к строкам 42–49 файла examples/helpdesk/tests/test_flow.py на GitHub."
+  expect highlight "При открытии исходника timeout в Atlas подсвечены восемь строк."
+  expect missing "При неверном пути к тестам в сообщении об ошибке указан missing.atlas."
+  expect verified "После исправления пути форма подтверждает успешную проверку."
+  expect repository "В карточке теста нового проекта источником указан support-qa."
+  expect gitlab "Ссылка на тест нового проекта ведёт к строкам 42–49 файла tests/test_flow.py на GitLab."
+  expect invalid "Редактор показывает ошибку при попытке задать диапазон 42–41."
+  expect preview "После исправления в предпросмотре видна ссылка на строки 42–48."
+  expect retained "При попытке открыть файл кода активным остаётся файл из support-qa."
+  expect saved "В загруженной после коммита модели диапазон timeout заканчивается строкой 48."
+  expect version "После коммита ссылка на timeout содержит SHA слоя тестов."
+  group "Проект / Источники"
+  annotation "Проверка маркера в редакторе относится к формату диапазона. Соответствие исправленных строк телу функции нужно сверить в исходнике."
+}
+
+scenario source_setup_pipeline "Открыть карту после публикации слоёв из пайплайна" {
+  priority high
+  given "Код и тесты проекта поддержки поступают через API. Аналитика уже доступна из Git или тоже поступит через API. Администратор настраивает для тестов ссылки на GitLab."
+  use project: SourceSetup
+  step configure: project.configure
+  step save: project.wait
+  step pending: project.pending
+  step download: project.download
+  step testsKey: project.issue
+  step tests: project.send
+  step nextKey: project.issue
+  step last: project.complete
+  step open: project.open
+  expect waiting "До получения файлов открытая страница проекта показывает ожидание публикации."
+  expect client "Скачанный publish.py совпадает с версией из поставки Atlas."
+  expect command "В готовой команде публикации нет значения ключа слоя."
+  expect hidden "После нажатия «Скрыть ключ» значение исчезает со страницы."
+  expect output "Ключ отсутствует в выводе скрипта публикации."
+  expect received "После обновления статуса у отправленного слоя видна отметка о получении."
+  expect opened "После последней публикации в ранее открытой вкладке появляется карта."
+  expect version "Ссылка на timeout в GitLab указывает на коммит опубликованного слоя тестов."
+  expect readonly "В проекте, целиком полученном через API, кнопка редактирования отсутствует."
+  expect mixed "При подключении аналитики через Git в редакторе доступны три файла."
+  expect published "В редакторе смешанного проекта два слоя помечены как полученные через API."
+  group "Проект / Источники"
+  annotation "На карте показана отправка тестов и последнего слоя. При работе без Git между ними тем же способом публикуют код. Варианты отличаются числом публикаций и доступом к редактору."
+}
+
+input MapReadingOpen "Открыть обзор продукта"
+input MapReadingServices "Приблизить карту до сервисов"
+input MapReadingTables "Рассмотреть таблицы базы"
+input MapReadingCalls "Перейти к вызовам"
+input MapReadingStep "Посмотреть вызовы одного шага"
+input MapReadingTest "Проследить весь путь автотеста"
+input MapReadingReload "Обновить страницу с выбранным тестом"
+input MapReadingLayers "Переключить слои карты"
+input MapReadingLocate "Открыть ссылку на обработчик выбранного шага"
+
+module MapReading "Чтение карты на разных уровнях" {
+  initial Ready "Проект доступен"
+  state Overview "Видны основные участники и системы"
+  state Services "Раскрыты сервисы"
+  state Tables "Видны таблицы"
+  state Calls "Доступны вызовы"
+  state Selected "Выбран шаг сценария"
+  state Traced "Выделен маршрут автотеста"
+  state Restored "Маршрут восстановлен"
+  final Filtered "Изменён состав видимых слоёв"
+  final Located "Обработчик виден в списке сервиса"
+
+  transition open Ready -> Overview on MapReadingOpen path visit
+  transition services Overview -> Services on MapReadingServices path visit
+  transition tables Services -> Tables on MapReadingTables path visit
+  transition calls Tables -> Calls on MapReadingCalls path visit
+  transition select Calls -> Selected on MapReadingStep path visit
+  transition trace Selected -> Traced on MapReadingTest path visit
+  transition reload Traced -> Restored on MapReadingReload path visit
+  transition layers Restored -> Filtered on MapReadingLayers path visit
+  transition locate Ready -> Located on MapReadingLocate when "В ссылке указаны сервис, шаг и уровень вызовов" path visit
+}
+
+requirement map_reading "Сохранять ориентиры при чтении карты" {
+  priority high
+  text "При приближении карты участник видит сервисы, таблицы и вызовы по очереди. Смена слоёв сохраняет расположение основных систем. Ссылка на конкретную версию позволяет сразу увидеть выбранный шаг длинного маршрута и найти его обработчик в списке сервиса."
+  transitions MapReading.open, MapReading.services, MapReading.tables, MapReading.calls, MapReading.select, MapReading.trace, MapReading.reload, MapReading.layers, Projection.select, Projection.functions, Projection.scenarios, Projection.code, Projection.tests, MapReading.locate
+  scenarios map_reading_store, map_reading_link
+  group "Карта / Навигация"
+}
+
+scenario map_reading_store "От обзора магазина до записи товара в корзину" {
+  priority high
+  given "Тестировщик открывает пример «Интернет-магазин» и изучает добавление товара в корзину."
+  use map: MapReading
+  step overview: map.open
+  step services: map.services
+  step tables: map.tables
+  step calls: map.calls
+  step put: map.select
+  step path: map.trace
+  step restore: map.reload
+  step layers: map.layers
+  expect overview "В обзоре видны три узла."
+  expect catalog "На уровне сервисов виден сервис товаров Catalog."
+  expect hidden "На уровне сервисов таблица корзины ещё скрыта."
+  expect basket "На уровне таблиц видна корзина Basket."
+  expect insert "У шага put показан вызов INSERT market.korzina."
+  expect isolated "В списке вызовов этого шага нет SELECT из соседнего шага."
+  expect checks "При выборе add_to_korzina выделены две проверки."
+  expect wires "Путь выбранного теста подсвечивает пять связей."
+  expect numbers "На компьютере видны номера вызовов 1.1, 1.2, 2.1 и 2.2."
+  expect selection "При переходах между четырьмя уровнями тест остаётся выбранным."
+  expect restored "После перезагрузки видно, что тест выбран."
+  expect depth "После перезагрузки открыт уровень вызовов."
+  expect actions "Переключатель сценариев управляет видимостью действий на карте."
+  expect methods "Переключатель кода управляет видимостью обработчиков."
+  expect test_layer "Переключатель автотестов управляет видимостью тестов в инспекторе."
+  expect layout "При всех восьми сочетаниях слоёв сохраняются границы верхнеуровневых узлов."
+  group "Карта / Навигация"
+  annotation "Проверяется представление вызовов в модели. Тест не обращается к базе магазина."
+}
+
+scenario map_reading_link "Найти шестой шаг коммита по ссылке на версию" {
+  priority high
+  given "Разработчик получил ссылку на шаг save сценария save_tests с выбранным тестом qa_commit. В этой версии отчёта о запуске нет."
+  use view: Projection
+  use map: MapReading
+  step linked: view.select
+  step functions: view.functions
+  step scenarios: view.scenarios
+  step code: view.code
+  step tests: view.tests
+  step local: map.locate
+  expect overview "Ссылка открывает архитектуру на уровне обзора."
+  expect step_selected "Во всех пяти проекциях выбран шестой шаг save."
+  expect visible "На компьютере выбранный шаг целиком виден под закреплённой частью инспектора."
+  expect test_selected "При смене проекции выбранным остаётся qa_commit."
+  expect revision "При переходах сохраняется версия из ссылки."
+  expect denied "В цепочке сценария пятый шаг отмечен отказом 403."
+  expect retry "Седьмой шаг показывает конфликт 409 при повторе."
+  expect coverage "В проекции тестов указано покрытие по модели 4 из 5."
+  expect unbound "Проверка записи в журнале audit помечена как оставшаяся без теста."
+  expect report "В проекции тестов явно указано отсутствие данных о запуске."
+  expect method "В раскрытом сервисе Api для шестого шага виден обработчик Repo.commit."
+  expect position "Строка обработчика целиком помещается в видимой области списка."
+  group "Карта / Навигация"
+  annotation "Шаг выбирает прямая ссылка. Вторая ссылка на ту же версию раскрывает Api сразу до списка обработчиков. Открытие исходного файла здесь не проверяется."
+}
+
+input RouteReadingMap "Открыть карту модулей"
+input RouteReadingCatalog "Развернуть список автотестов"
+input RouteReadingTest "Открыть маршрут автотеста"
+input RouteReadingWire "Посмотреть связь заказа с возвратом"
+input RouteReadingCase "Открыть сценарий поздней оплаты"
+input RouteReadingDuplicate "Раскрыть повторное подтверждение оплаты"
+input RouteReadingTicket "Найти переход по номеру задачи"
+input RouteReadingFollow "Перейти от отказа к шагу сценария"
+input RouteReadingReceiver "Открыть получателя события отказа"
+
+module RouteReading "Маркетплейс · от связи модулей к обработчику" {
+  initial Selected "Выбран маркетплейс"
+  state Overview "Видна карта модулей"
+  state Catalog "Открыт каталог тестов"
+  state Wire "Выбрана связь заказа с возвратом"
+  state Late "Открыт сценарий поздней оплаты"
+  state Route "Виден путь выбранного теста"
+  state Duplicate "Раскрыт шаг повторной оплаты"
+  state Rejected "Найден обработчик отказа в возврате"
+  state Reason "Открыт шаг отказа в сценарии"
+  final Receiver "Виден переход заказа при отказе"
+
+  transition overview Selected -> Overview on RouteReadingMap path visit
+  transition catalog Overview -> Catalog on RouteReadingCatalog path visit
+  transition route Catalog -> Route on RouteReadingTest path visit
+  transition wire Overview -> Wire on RouteReadingWire path visit
+  transition payment Wire -> Late on RouteReadingCase path visit
+  transition linked Late -> Route on RouteReadingTest when "К ожиданию привязан автотест" path visit
+  transition duplicate Route -> Duplicate on RouteReadingDuplicate when "Выбран тест поздней оплаты" path visit
+  transition byKey Duplicate -> Rejected on RouteReadingTicket path visit
+  transition follow Rejected -> Reason on RouteReadingFollow path visit
+  transition receiver Reason -> Receiver on RouteReadingReceiver path visit
+}
+
+requirement route_reading "От карты модулей к маршруту теста и обработчику" {
+  priority high
+  text "Тестировщик открывает маршрут из каталога или через связь модулей, сверяет порядок шагов и видит, какие ожидания проверяет выбранный тест. По номеру задачи он находит обработчик и переходит к получателю события. Гость с доступом только к аналитике видит ограничения при сравнении версий."
+  transitions RouteReading.overview, RouteReading.catalog, RouteReading.route, RouteReading.wire, RouteReading.payment, RouteReading.linked, RouteReading.duplicate, RouteReading.byKey, RouteReading.follow, RouteReading.receiver, Session.refuse, Session.login, Access.guest, Comparison.guest
+  scenarios route_reading_overview, route_reading_navigation, route_reading_guest
+  group "Карта / Навигация"
+}
+
+scenario route_reading_overview "От обзора маркетплейса к маршрутам автотестов" {
+  priority high
+  given "Тестировщик изучает маркетплейс с доступом ко всем слоям. Он начинает с теста поздней оплаты и затем просматривает остальные тесты."
+  use reader: RouteReading
+  step map: reader.overview
+  step catalog: reader.catalog
+  step route: reader.route
+  expect modules "Число узлов на карте совпадает с числом модулей проекта."
+  expect links "В каталоге доступна ссылка на каждый автотест маркетплейса."
+  expect order "На странице каждого теста шаги перечислены в порядке его сценария."
+  expect coverage "У каждого ожидания отметка о покрытии соответствует привязкам выбранного теста."
+  expect width "Карта и страницы тестов помещаются по ширине экрана без горизонтальной прокрутки страницы."
+  group "Карта / Навигация"
+}
+
+scenario route_reading_navigation "От связи заказа и возврата к обработчикам оплаты и отказа" {
+  priority high
+  given "Разработчик проверяет возвраты в маркетплейсе. Он изучает повторную оплату в тесте late_money, затем ищет по задаче PAY-91 место отказа в возврате."
+  use reader: RouteReading
+  step map: reader.overview
+  step wire: reader.wire
+  step payment: reader.payment
+  step linked: reader.linked
+  step duplicate: reader.duplicate
+  step search: reader.byKey
+  step follow: reader.follow
+  step receiver: reader.receiver
+  expect eventName "В связи Order → Refund указано событие RefundRequested."
+  expect duplicate "Для повторного подтверждения оплаты раскрывается обработчик billing.check_idempotency."
+  expect byKey "Поиск PAY-91 ведёт к переходу Refund.reject с обработчиком refunds.check_limit."
+  expect stepVisible "Ссылка с перехода отказа раскрывает соответствующий шаг сценария."
+  expect receiver "У получателя события Order.decline видно, что привязки к коду нет."
+  group "Карта / Навигация"
+}
+
+scenario route_reading_guest "Сравнение версий после входа гостем" {
+  priority high
+  given "В «Самом Atlas» выбран английский интерфейс. Гость имеет доступ только к аналитике. После неудачной попытки он входит с верным паролем."
+  use account: Session
+  use project: Access
+  use versions: Comparison
+  step invalid: account.refuse
+  step login: account.login
+  step map: project.guest
+  step compare: versions.guest
+  expect error "При неверных данных для входа появляется сообщение об ошибке."
+  expect map "После входа гостю доступна карта проекта."
+  expect filter "На карте отсутствует фильтр кода."
+  expect scope "Сравнение предупреждает об ограничении доступных слоёв."
+  expect totals "Сравнение не показывает итоговые счётчики тестов."
+  expect file "Путь к исходному файлу сервиса проекта отсутствует в сравнении."
+  group "Карта / Навигация"
+}

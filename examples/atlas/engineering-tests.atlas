@@ -680,6 +680,14 @@ test dev_compare_test_declarations_3 for dev_compare_test_declarations {
   group "Разработка / Интеграционные / TestCatalogTests"
 }
 
+test dev_browser_entrypoints for dev_compare_test_declarations {
+  runner "unittest"
+  level integration
+  target "tests/test_test_catalog.py::TestCatalogTests::test_browser_entrypoints - 107:139"
+  covers playwright, helper, declarations
+  group "Разработка / Интеграционные / TestCatalogTests"
+}
+
 test dev_discover_test_methods_1 for dev_discover_test_methods {
   runner "unittest"
   level integration

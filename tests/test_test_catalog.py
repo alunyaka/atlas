@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tools.check_self import check_test_catalog, unittest_methods
+from tools.check_self import browser_entrypoints, check_test_catalog, unittest_methods
 from tools.links import check_python_markers, marker
 
 
@@ -36,14 +36,14 @@ class TestCatalogTests(unittest.TestCase):
             "    def test_value(self): pass\n",
             encoding="utf-8",
         )
-        (self.folder / "browser_demo.py").write_text("def visit(): pass\n", encoding="utf-8")
+        (self.folder / "browser_demo.py").write_text("def verify_visit(): pass\n", encoding="utf-8")
         self.model = {"tests": {
             "direct": {"runner": "unittest", "level": "unit",
                        "marker": marker("tests/test_api.py::Direct::test_value - 9:10")},
             "derived": {"runner": "unittest", "level": "integration",
                         "marker": marker("tests/test_api.py::Indirect::test_value - 13:13")},
             "visit": {"runner": "playwright", "level": "e2e",
-                      "marker": marker("tests/browser_demo.py::visit - 1:1")},
+                      "marker": marker("tests/browser_demo.py::verify_visit - 1:1")},
         }}
 
     def test_static_catalog_without_imports(self):
@@ -103,3 +103,37 @@ class TestCatalogTests(unittest.TestCase):
                 else:
                     model["tests"][ref][key] = wrong
                 self.assertTrue(check_test_catalog(model, self.root))
+
+    def test_browser_entrypoints(self):
+        source = self.folder / "browser_demo.py"
+        source.write_text(
+            "def verify_visit(): pass\n"
+            "async def verify_reopen(): pass\n"
+            "def helper(): pass\n"
+            "class Fixture:\n"
+            "    def verify_nested(self): pass\n"
+            "raise RuntimeError('never import this module')\n", encoding="utf-8"
+        )
+        prefix = "tests/browser_demo.py::"
+        cases = Counter([prefix + "verify_visit", prefix + "verify_reopen"])
+        self.assertEqual(browser_entrypoints(self.root), cases)
+        tests = self.model["tests"]
+        tests["reopen"] = dict(tests["visit"], marker=marker(prefix + "verify_reopen - 2:2"))
+        self.assertEqual(check_test_catalog(self.model, self.root), [])
+        tests["reopen"] = tests["visit"]
+        errors = check_test_catalog(self.model, self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("verify_reopen" in e and "нет привязки" in e for e in errors))
+        self.assertTrue(any("verify_visit" in e and "повторная" in e for e in errors))
+        tests["reopen"] = dict(tests["visit"], marker=marker(prefix + "helper - 3:3"))
+        self.assertEqual(check_python_markers(self.model, self.root), [])
+        self.assertTrue(any("helper" in e for e in check_test_catalog(self.model, self.root)))
+
+        other = self.folder / "browser_other.py"
+        for definitions in ("def verify_once(): pass\n" * 2, "def setup(): pass\n"):
+            other.write_text(definitions, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, r"browser_other\.py"):
+                browser_entrypoints(self.root)
+        (self.folder / "browser_alias.py").symlink_to(source.name)
+        with self.assertRaisesRegex(ValueError, r"browser_alias\.py"):
+            browser_entrypoints(self.root)

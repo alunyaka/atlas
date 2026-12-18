@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии. В P2.07 отдельно учтены проигрывание сценария по модели и просмотр шагов и проверок из отчёта выбранной версии. В P2.08 добавлены сверка с описью из коммита и принятие решений по замечаниям. В P3.09 учтены просмотр индивидуальных результатов проверок и сопоставление маршрута с наблюдениями одного запуска.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии. В P2.07 отдельно учтены проигрывание сценария по модели и просмотр шагов и проверок из отчёта выбранной версии. В P2.08 добавлены сверка с описью из коммита и принятие решений по замечаниям. В P3.09 учтены просмотр индивидуальных результатов проверок и сопоставление маршрута с наблюдениями одного запуска. В D3 описаны прежние возможности. Для карты магазина проверяют четыре уровня детализации и восемь сочетаний слоёв на уровне вызовов. Для исходников проверяют открытие обработчика и теста, подсветку строк и отказ гостю. Для связей модулей прослеживают шаг и получателя события в маркетплейсе. Состав каталога проверок не меняет размер перечня целей.",
   "features": [
     {
       "id": "session",
@@ -12,7 +12,7 @@
       "id": "project_access",
       "title": "Сменить проект, открыть только доступные слои и потерять доступ после отзыва роли (GET /api/workspace)",
       "sources": ["web/workspace.js::start", "tools/admin.py::Store.grant", "tools/company.py::App.api", "tools/service.py::redact"],
-      "requirements": ["guest_view"]
+      "requirements": ["guest_view", "desk_review", "route_reading"]
     },
     {
       "id": "accounts",
@@ -36,13 +36,13 @@
       "id": "repositories",
       "title": "Зарегистрировать репозиторий, настроить ссылки и доступность для новых проектов (POST /api/repository, tools.admin repository)",
       "sources": ["web/settings.js::settings", "tools/catalog.py::save_repo", "tools/admin.py::main"],
-      "gap": "Не описаны допустимые адреса Git, выбор GitHub или GitLab и последствия отключения подключения."
+      "gap": "В source_setup_git проверяются ссылки в GitHub и GitLab. Остаётся описать регистрацию подключения, допустимые адреса Git и последствия отключения репозитория."
     },
     {
       "id": "project_layout",
       "title": "Загрузить, проверить и сохранить источники и пути трёх слоёв проекта (GET /api/paths, POST /api/check-project, POST /api/save-project)",
       "sources": ["web/settings.js::settings", "web/pipeline.js::sourceForm", "tools/company.py::App.api", "tools/catalog.py::prepare"],
-      "requirements": ["project_connections"]
+      "requirements": ["project_connections", "source_setup"]
     },
     {
       "id": "register_project",
@@ -54,19 +54,19 @@
       "id": "layer_credentials",
       "title": "Выдать, заменить или отозвать ключ публикации одного слоя (POST /api/layer-key)",
       "sources": ["web/pipeline.js::keyActions", "tools/pipeline.py::issue", "tools/pipeline.py::authorize"],
-      "gap": "Не описаны границы действия ключа по проекту и слою и отклонение прежнего ключа."
+      "gap": "В source_setup_pipeline проверяется скрытие ключа. Остаётся описать границы его действия по проекту и слою, отзыв и отклонение прежнего ключа после замены."
     },
     {
       "id": "layer_publish",
       "title": "Получить скрипт и отправить файлы слоя из пайплайна (GET /api/publisher, tools.publish, POST /api/publish)",
       "sources": ["web/pipeline.js::publications", "tools/company.py::App.api", "tools/publish.py::main", "tools/pipeline.py::publish"],
-      "requirements": ["validated_layer_upload"]
+      "requirements": ["validated_layer_upload", "source_setup"]
     },
     {
       "id": "layer_snapshot",
       "title": "Проверить готовность слоёв и открыть совместный снимок Git и API (GET /api/layer-status, GET /api/workspace)",
-      "sources": ["web/pipeline.js::publications", "tools/service.py::Project._action", "tools/pipeline.py::inspect", "tools/layers.py::LayerRepo.read_layers"],
-      "requirements": ["layer_composition"]
+      "sources": ["web/pipeline.js::publications", "tools/service.py::Project._action", "tools/service.py::Project.workspace", "tools/pipeline.py::inspect", "tools/layers.py::LayerRepo.read_layers"],
+      "requirements": ["layer_composition", "source_setup"]
     },
     {
       "id": "qa_worktree",
@@ -78,7 +78,7 @@
       "id": "distributed_branches",
       "title": "Работать с веткой проекта из нескольких Git-репозиториев",
       "sources": ["tools/layers.py::LayerRepo.create", "tools/layers.py::LayerRepo.commit", "tools/service.py::Project._action"],
-      "requirements": ["separate_layer_writes", "git_working_branch"]
+      "requirements": ["separate_layer_writes", "git_working_branch", "source_setup"]
     },
     {
       "id": "edit_model",
@@ -108,7 +108,7 @@
       "id": "draft",
       "title": "Сохранить личный черновик, восстановить его в ветке и очистить после коммита (POST /api/draft, GET /api/files)",
       "sources": ["web/editor.js::mountEditor", "tools/service.py::Project.draft", "tools/service.py::Project._action"],
-      "requirements": ["private_draft"]
+      "requirements": ["private_draft", "desk_review"]
     },
     {
       "id": "validate_draft",
@@ -120,7 +120,7 @@
       "id": "draft_conflict",
       "title": "Отклонить устаревший коммит и сверить черновик с новой версией ветки (POST /api/commit, POST /api/validate)",
       "sources": ["web/editor.js::mountEditor", "tools/service.py::Project._action", "tools/repo.py::Repo.commit"],
-      "requirements": ["fresh_revision"]
+      "requirements": ["fresh_revision", "desk_review"]
     },
     {
       "id": "annotations",
@@ -138,37 +138,37 @@
       "id": "workspace_refresh",
       "title": "Отследить новую версию ветки, конфигурации или отчёта и обновить открытый проект (GET /api/head)",
       "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.run_id"],
-      "gap": "Нет правила обновления после внешнего push, при потере связи или во время правки в редакторе."
+      "gap": "В watch_commit проверяется возобновление опроса после просмотра. Остаётся описать обновление уже открытой карты после внешнего push, при потере связи и во время правки в редакторе."
     },
     {
       "id": "history",
       "title": "Переключаться между ветками, открыть прошлую версию и посмотреть разницу из истории (GET /api/history, GET /api/diff)",
-      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::compare"],
-      "gap": "Отдельного требования к истории, скрытию метаданных по правам и разнице из меню ветки пока нет."
+      "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project._action", "tools/service.py::Project.workspace", "tools/service.py::compare"],
+      "gap": "В desk_review_commit видны порядок коммитов, разница с основной веткой и возврат к прежней версии. Остаётся описать выбор другой рабочей ветки и ограничения видимости истории по правам."
     },
     {
       "id": "compare_versions",
       "title": "Сравнить две выбранные версии проекта с учётом доступных слоёв (GET /api/compare)",
       "sources": ["web/comparison.js::mountComparison", "web/comparison-model.js::projectChanges", "tools/comparison.py::comparison", "tools/comparison.py::read_side"],
-      "requirements": ["compare_versions", "snapshot_sources"]
+      "requirements": ["compare_versions", "snapshot_sources", "route_reading"]
     },
     {
       "id": "search",
       "title": "Найти объект по имени, ID или тексту и раскрыть его группу в навигации",
       "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/model.js::indexModel"],
-      "gap": "Нет правила поиска по иерархии требований, модулей, обработчиков, сценариев и тестов."
+      "gap": "В route_reading_navigation поиск по PAY-91 приводит к обработчику. В find_developer_test ищут тест. Остаётся описать поиск по имени, ID и тексту в остальных разделах дерева."
     },
     {
       "id": "sharing",
       "title": "Скопировать ссылку на выбранный экран или снимок и открыть её со своими правами",
       "sources": ["web/app.js::copy", "web/app.js::render", "web/workspace.js::workspaceActions"],
-      "gap": "Не описан перенос выбранного объекта, ветки и закреплённой ревизии по ссылке."
+      "gap": "В map_reading_link готовая ссылка открывает выбранный шаг закреплённой версии. Остаётся описать копирование ссылки в рабочей ветке и её открытие пользователем с другими правами."
     },
     {
       "id": "architecture",
       "title": "Приближать карту, перемещать её, менять детализацию и независимо включать слои",
-      "sources": ["web/architecture.js::mountArchitecture", "web/architecture-model.js::projectArchitecture", "web/architecture-navigation.js::enableNavigation", "web/architecture-details.js::properties"],
-      "gap": "Нет общего правила для четырёх уровней всей карты и независимого переключения трёх слоёв на каждом уровне."
+      "sources": ["web/architecture.js::mountArchitecture", "web/architecture-model.js::projectArchitecture", "web/architecture-navigation.js::enableNavigation", "web/architecture-details.js::properties", "web/architecture-wires.js::drawConnections"],
+      "requirements": ["map_reading"]
     },
     {
       "id": "local_zoom",
@@ -180,19 +180,19 @@
       "id": "projections",
       "title": "Проследить выбранный шаг и его тест через пять проекций в пределах доступных слоёв",
       "sources": ["web/architecture.js::mountArchitecture", "web/projections.js::projectionIndex", "web/projections.js::renderProjection"],
-      "requirements": ["projections"]
+      "requirements": ["projections", "map_reading"]
     },
     {
       "id": "module_graph",
       "title": "Перейти от карты модулей к состояниям, переходам и связям событий",
-      "sources": ["web/map.js::mountMap", "web/graph.js::mountGraph", "web/views.js::moduleView", "web/views.js::wireView"],
-      "gap": "Нет сценария перехода от события одного модуля к его получателю и связанным шагам."
+      "sources": ["web/map.js::mountMap", "web/graph.js::mountGraph", "web/views.js::moduleView", "web/views.js::wireView", "web/app.js::reveal"],
+      "requirements": ["route_reading"]
     },
     {
       "id": "test_route",
       "title": "Пройти от требования к сценарию и увидеть маршрут выбранного теста с его проверками",
       "sources": ["web/trace.js::requirementBody", "web/views.js::routeView", "web/architecture-details.js::details", "web/architecture.js::mountArchitecture"],
-      "requirements": ["test_route"]
+      "requirements": ["test_route", "route_reading", "map_reading", "desk_review"]
     },
     {
       "id": "code_filter",
@@ -204,13 +204,13 @@
       "id": "source_file",
       "title": "Открыть разрешённый исходник или тест в выбранной версии (GET /api/file)",
       "sources": ["web/workspace.js::workspaceActions", "tools/service.py::Project.source_paths", "tools/service.py::Project._action"],
-      "gap": "Фильтр и сравнение описывают открытие файла. Нет отдельного правила отклонения запроса к недоступной привязке и выделения строк по маркеру."
+      "requirements": ["desk_review", "source_setup"]
     },
     {
       "id": "repository_links",
       "title": "Скопировать маркер теста и перейти к строкам в GitHub или GitLab",
       "sources": ["web/trace.js::markerLink", "web/app.js::copy", "tools/links.py::permalink", "tools/service.py::Project.references"],
-      "requirements": ["portable_test_markers", "sample_permalink"]
+      "requirements": ["portable_test_markers", "sample_permalink", "source_setup"]
     },
     {
       "id": "quality_summary",
@@ -228,7 +228,7 @@
       "id": "run_report",
       "title": "Принять проверенный отчёт и показать его только для соответствующей версии (POST /api/run, GET /api/workspace)",
       "sources": ["tools/service.py::check_run", "tools/service.py::Project.report", "tools/service.py::Project._action", "web/trace.js::runSummary"],
-      "requirements": ["revision_scope"]
+      "requirements": ["revision_scope", "desk_review"]
     },
     {
       "id": "pytest_report",
@@ -299,7 +299,7 @@
     {
       "id": "developer_test_inventory",
       "title": "Полнота каталога тестов Atlas",
-      "sources": ["tools/check_self.py::check_test_catalog", "tools/check_self.py::unittest_methods"],
+      "sources": ["tools/check_self.py::check_test_catalog", "tools/check_self.py::unittest_methods", "tools/check_self.py::browser_entrypoints"],
       "requirements": ["developer_test_inventory"]
     },
     {
