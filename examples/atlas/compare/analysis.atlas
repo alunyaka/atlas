@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 connection compareQuery "Сравнение двух версий" { from Workspace to Api }
 

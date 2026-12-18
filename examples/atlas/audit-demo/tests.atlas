@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 test audit_demo_change for audit_change {
   runner "playwright"

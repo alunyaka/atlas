@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input EditAnnotation "Ввести текст и ссылку"
 input OpenAnnotation "Открыть аннотацию"

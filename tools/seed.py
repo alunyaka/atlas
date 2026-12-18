@@ -40,7 +40,7 @@ SAMPLE_LINKS = {
         "tests/browser_pipeline.py": "482dc829bc6ad9685cd3f14f031764ea45f6028e",
         "tests/browser_playback.py": "0c21b5f57b23b97411d70db39f761257a100fc4f",
         "tests/browser_recheck.py": "f2d70e4d8bb43efa433c740059aa892735378ab5",
-        "tests/browser_review.py": "0dcf606a45ee66fde080a586b22555ba5f97e898",
+        "tests/browser_review.py": "766a54513f9e7c5999b714abdfcff208c85e6456",
         "tests/browser_settings.py": "b122a9caca03258d9bc0a9e0f6061cddcb40e120",
         "tests/browser_smoke.py": "e7c7143b07138869313268915fe854b63cdcb1c3",
         "tests/browser_studio.py": "71155c66f25071ad9ad775efaab0941c08561aaf",
@@ -55,8 +55,8 @@ SAMPLE_LINKS = {
         "tests/test_dsl_v1.py": "5c73cb39a35dd4f4a546449bce457e270f83c9f3",
         "tests/test_evidence.py": "e0e35f816e69e0d0bdd4de59e59cd2c0a58e6e37",
         "tests/test_example.py": "0b0ebf6555c2859f4588a2343e74621fa5ea59eb",
-        "tests/test_impact.py": "abd5c1a6155326671afad5202000a5a24321d259",
-        "tests/test_internal_build.py": "96203ec16526e79ab87f8840c42bb84bdf34276d",
+        "tests/test_impact.py": "77f36f9095d9fde6a7a8c8f9fea1b22a1fd85aed",
+        "tests/test_internal_build.py": "31188f7e158845203e37daa23865f13fd43d2bf5",
         "tests/test_inventory.py": "d270ae341d0b8f2e6fb0ae080063ab097fd0f81c",
         "tests/test_javascript_links.py": "9dbbc1bc2b2a3089ae4d0647ba379c12d07129d5",
         "tests/test_levels.py": "352985db31a760aeaa90277a05be2529f3f5ef23",
@@ -74,7 +74,7 @@ SAMPLE_LINKS = {
         "tests/test_results.py": "78a73812373e94cd6753f84ba8556d972e25fdca",
         "tests/test_risk_metrics.py": "117de60b94dffaa1aa77717ce3cb72a3eedc1b36",
         "tests/test_sample_links.py": "93973c18ba0886f630bf87989c2367e8b7571169",
-        "tests/test_self_demo.py": "c0c5255360e8120468765dea9ac2a1eefd5a6bee",
+        "tests/test_self_demo.py": "8de5db5b59b2564333a1abd7743be6f45ac189c8",
         "tests/test_service.py": "b24602be8ceaf3fc137cb3b0a21b05dd0ffad31d",
         "tests/test_test_catalog.py": "055070c98f548314fb439cb9f3da93365e77e3da",
         "tests/test_traces.py": "62ef65566e84bd73cf083e78d0dd2f6a2f168bb9",
@@ -183,6 +183,7 @@ def sample(state, name, title, *, audit_demo=True):
                 "tools/agent.py",
                 "tools/atlas.py",
                 "tools/catalog.py",
+                "tools/check_build.py",
                 "tools/check_self.py",
                 "tools/company.py",
                 "tools/comparison.py",
@@ -290,9 +291,9 @@ def sample(state, name, title, *, audit_demo=True):
         if name == "atlas":
             release = [destination / "release" / f"{layer}.atlas" for layer in ("analysis", "code", "tests")]
             binding = destination / "audit-demo/binding.atlas"
-            binding.write_text('atlas "0.1"\n', encoding="utf-8")
+            binding.write_text('atlas "1.0"\n', encoding="utf-8")
             for path in release:
-                path.write_text('atlas "0.1"\n', encoding="utf-8")
+                path.write_text('atlas "1.0"\n', encoding="utf-8")
             commit("Демо 1.0 · Сеансы, права, редактор и работа с ветками")
             git("tag", "demo-v1.0")
             git("branch", "atlas/demo/baseline")
@@ -302,7 +303,7 @@ def sample(state, name, title, *, audit_demo=True):
             git("tag", "demo-v2.0")
             if audit_demo:
                 # The course snapshots are immutable. Keep reports off the ordinary main branch.
-                binding.write_text('atlas "0.1"\n# Запись о коммите ещё не проверяется.\n', encoding="utf-8")
+                binding.write_text('atlas "1.0"\n# Запись о коммите ещё не проверяется.\n', encoding="utf-8")
                 commit("До изменения · Четыре проверки из пяти")
                 git("tag", "demo-audit-before")
                 reports.append(audit_report(git("rev-parse", "HEAD"), include_audit=False))

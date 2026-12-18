@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 product Atlas "Сам Atlas"
 
 component Member "Участник" { kind actor }

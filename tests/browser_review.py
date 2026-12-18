@@ -132,7 +132,7 @@ def verify_summary(page, atlas, shot):
     done = {ref for ref, binding in data["implements"].items() if binding["status"] == "done"}
     checks = {(s, key) for s, case in data["scenarios"].items() for key in case["expects"]}
     covered = {(t["scenario"], key) for t in data["tests"].values() for key in t["covers"]}
-    assert refs - done == {"BuildFiles.inspect"}
+    assert refs == done
     assert checks - covered == {("save_tests", "audit")}
     metrics = find(".metrics .metric strong")
     expect(metrics.nth(0)).to_have_text(f"{len(done)} из {len(refs)}")

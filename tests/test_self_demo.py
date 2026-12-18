@@ -7,6 +7,7 @@ from pathlib import Path
 from tools.atlas import load
 from tools.check_self import check_test_catalog
 from tools.links import check_links, check_python_markers
+from tools.migrate import migrate
 from tools.service import compare, parse_files
 
 
@@ -24,7 +25,13 @@ class SelfDemoTests(unittest.TestCase):
         self.assertEqual(check_python_markers(self.model, ROOT), [])
 
     def test_routes_and_sources(self):
+        self.assertEqual(migrate(DEMO, check=True), [], "Self-demo files must use Atlas DSL 1.0")
         artifacts = self.model["artifacts"]
+        build = self.model["implements"]["BuildFiles.inspect"]
+        self.assertEqual((build["source"], build["handler"]), ("tools/check_build.py", "inspect_build"))
+        self.assertIn("compose.internal.yaml", artifacts["BuildConfig"]["files"])
+        self.assertEqual(build["at"], "BuildConfig")
+        self.assertIn("checkBuild", build["calls"])
         paths = {Path(p) for item in artifacts.values() for p in item["files"]}
         self.assertTrue({".py", ".js", ".css"} <= {p.suffix for p in paths})
         for path in paths:
@@ -33,12 +40,8 @@ class SelfDemoTests(unittest.TestCase):
             for name, edge in data["transitions"].items():
                 with self.subTest(module=module, transition=name):
                     ref = f"{module}.{name}"
-                    if ref == "BuildFiles.inspect":
-                        self.assertNotIn(ref, self.model["implements"])
-                        self.assertIn("compose.internal.yaml", artifacts["BuildConfig"]["files"])
-                        self.assertEqual(edge["path"], ["checkBuild"])
-                        continue
                     code = self.model["implements"][ref]
+                    self.assertEqual(code["status"], "done")
                     self.assertIn(code["source"], artifacts[code["at"]]["files"])
                     self.assertTrue(edge["path"])
                     self.assertTrue(code["calls"])
@@ -77,7 +80,7 @@ class SelfDemoTests(unittest.TestCase):
         files = {f.relative_to(DEMO).as_posix(): f.read_text(encoding="utf-8") for f in DEMO.rglob("*.atlas")}
         files["atlas.project.json"] = (DEMO / "atlas.project.json").read_text(encoding="utf-8")
         for layer in ("analysis", "code", "tests"):
-            files[f"release/{layer}.atlas"] = 'atlas "0.1"\n'
+            files[f"release/{layer}.atlas"] = 'atlas "1.0"\n'
         before, _ = parse_files(files)
         self.assertEqual(check_links(before, ROOT), [])
         self.assertEqual(check_python_markers(before, ROOT), [])

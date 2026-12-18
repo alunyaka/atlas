@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input StartPlayback "Проиграть маршрут с выбранного шага"
 input OpenPlaybackLink "Открыть ссылку на шаг и вызов"

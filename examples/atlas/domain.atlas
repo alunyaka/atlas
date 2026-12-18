@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input SignIn "Войти в Atlas"
 input SignOut "Выйти из Atlas"

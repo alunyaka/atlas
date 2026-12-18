@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 connection navHead "Версия открытой карты" { from Workspace to Api }
 connection navRun "Номер последнего отчёта" { from Api to Storage }

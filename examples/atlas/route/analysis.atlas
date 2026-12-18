@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input ChooseRoute "Выбрать автотест"
 input InspectNeighbor "Открыть сведения о соседнем компоненте"

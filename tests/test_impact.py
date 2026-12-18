@@ -107,7 +107,7 @@ class ImpactTests(unittest.TestCase):
     def test_compare_reversed(self):
         folder = DEMO / "atlas"
         before = parse_files({
-            p.relative_to(folder).as_posix(): 'atlas "0.1"\n' if p.parent == folder / "release" else p.read_text(encoding="utf-8")
+            p.relative_to(folder).as_posix(): 'atlas "1.0"\n' if p.parent == folder / "release" else p.read_text(encoding="utf-8")
             for p in folder.rglob("*.atlas")
         } | {"atlas.project.json": (folder / "atlas.project.json").read_text(encoding="utf-8")})[0]
         after = load(folder)

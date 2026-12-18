@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 component Ci "Пайплайн CI" { kind service parent Clients }
 component Runs "runs" { kind table parent Storage }

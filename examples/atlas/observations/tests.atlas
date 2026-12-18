@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 test inventory_snapshot for inventory_commit {
   runner "unittest"

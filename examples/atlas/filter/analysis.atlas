@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 connection openSource "Просмотр исходника" { from Workspace to Api }
 connection loadSource "Чтение файла из Git" { from Api to Origin }

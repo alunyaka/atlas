@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 component AdminCli "Администрирование Atlas" { kind service parent Server }
 connection adminCommand "Команда администратора" { from Member to AdminCli }

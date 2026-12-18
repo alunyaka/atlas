@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 test dev_inspect_1 for dev_inspect {
   runner "unittest"
@@ -13,6 +13,22 @@ test dev_inspect_2 for dev_inspect {
   level integration
   target "tests/test_internal_build.py::InternalBuildTests::test_local_files_are_ignored - 75:79"
   covers result2
+  group "Разработка / Интеграционные / InternalBuildTests"
+}
+
+test dev_inspect_3 for dev_inspect {
+  runner "unittest"
+  level integration
+  target "tests/test_internal_build.py::InternalBuildTests::test_inspect_build_passes_for_both_modes - 107:114"
+  covers success
+  group "Разработка / Интеграционные / InternalBuildTests"
+}
+
+test dev_inspect_4 for dev_inspect {
+  runner "unittest"
+  level integration
+  target "tests/test_internal_build.py::InternalBuildTests::test_inspect_build_rejects_unsafe_configuration - 116:160"
+  covers files, git, config, safe
   group "Разработка / Интеграционные / InternalBuildTests"
 }
 
@@ -579,7 +595,7 @@ test dev_self_python_ranges_2 for dev_self_python_ranges {
 test dev_self_python_ranges_3 for dev_self_python_ranges {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_test_ranges_match_whole_functions_or_methods - 22:24"
+  target "tests/test_self_demo.py::SelfDemoTests::test_test_ranges_match_whole_functions_or_methods - 23:25"
   covers result3
   group "Разработка / Интеграционные / SelfDemoTests"
 }
@@ -619,15 +635,15 @@ test dev_test_marker_file_1 for dev_test_marker_file {
 test dev_self_demo_paths_1 for dev_self_demo_paths {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_routes_and_sources - 26:44"
-  covers result1
+  target "tests/test_self_demo.py::SelfDemoTests::test_routes_and_sources - 27:47"
+  covers result1, version
   group "Разработка / Интеграционные / SelfDemoTests"
 }
 
 test dev_self_demo_paths_2 for dev_self_demo_paths {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_qa_commit_has_separate_audit_proof - 46:74"
+  target "tests/test_self_demo.py::SelfDemoTests::test_qa_commit_has_separate_audit_proof - 49:77"
   covers result2
   group "Разработка / Интеграционные / SelfDemoTests"
 }
@@ -635,7 +651,7 @@ test dev_self_demo_paths_2 for dev_self_demo_paths {
 test dev_self_demo_report_difference_1 for dev_self_demo_report_difference {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_report_feature_can_be_added_as_one_release - 76:98"
+  target "tests/test_self_demo.py::SelfDemoTests::test_report_feature_can_be_added_as_one_release - 79:101"
   covers result1
   group "Разработка / Интеграционные / SelfDemoTests"
 }
@@ -691,7 +707,7 @@ test dev_browser_entrypoints for dev_compare_test_declarations {
 test dev_discover_test_methods_1 for dev_discover_test_methods {
   runner "unittest"
   level integration
-  target "tests/test_self_demo.py::SelfDemoTests::test_unittest_discovery_matches_catalog - 100:119"
+  target "tests/test_self_demo.py::SelfDemoTests::test_unittest_discovery_matches_catalog - 103:122"
   covers result1
   group "Разработка / Интеграционные / SelfDemoTests"
 }

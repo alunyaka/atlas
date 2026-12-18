@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 test recheck_threshold for recheck_scope {
   runner "unittest"

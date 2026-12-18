@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input AddNode "Добавить компонент из палитры"
 input DrawLink "Соединить компоненты"

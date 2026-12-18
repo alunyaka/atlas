@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input FocusStep "Выделить текущий шаг на карте"
 input FocusLocate "Показать выбранный вызов на карте"

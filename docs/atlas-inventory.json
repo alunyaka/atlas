@@ -340,8 +340,8 @@
     },
     {
       "id": "private_sources",
-      "title": "Собрать Atlas с внутренними источниками",
-      "sources": ["compose.internal.yaml", "Dockerfile"],
+      "title": "Проверить настройки и собрать Atlas с внутренними источниками",
+      "sources": ["tools/check_build.py::inspect_build", "compose.internal.yaml", "Dockerfile"],
       "requirements": ["private_sources"]
     },
     {

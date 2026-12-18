@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 input DeskReviewReport "Открыть результат теста"
 input DeskReviewStep "Перейти из отчёта к эскалации"

@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 test navigation_working_history for nav_working_history {
   runner "playwright"

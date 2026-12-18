@@ -1,4 +1,4 @@
-atlas "0.1"
+atlas "1.0"
 
 test annotation_commit for publish_annotation {
   runner "playwright"
