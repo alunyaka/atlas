@@ -51,6 +51,7 @@ SAMPLE_LINKS = {
         "tests/test_audit_api.py": "a6556427d116bb01d4c6f8cd65fe0709d14fc7e0",
         "tests/test_company.py": "ed6c436a82f63e2ed4481af55f4337b1603831b7",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
+        "tests/test_demo_compose.py": "cfaba0d09143c70156d1a4cc0fd0644a5c7eaaa4",
         "tests/test_demo_update.py": "64aac0aa253637e421d32652c8e60d8aec40bb30",
         "tests/test_deviation.py": "becb46fe3c12df7f9d9bb4053f7ceed032edb1eb",
         "tests/test_dsl_v1.py": "5c73cb39a35dd4f4a546449bce457e270f83c9f3",

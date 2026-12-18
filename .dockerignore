@@ -33,6 +33,7 @@
 !tests/test_audit_api.py
 !tests/test_company.py
 !tests/test_comparison.py
+!tests/test_demo_compose.py
 !tests/test_demo_update.py
 !tests/test_deviation.py
 !tests/test_dsl_v1.py

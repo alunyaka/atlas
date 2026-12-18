@@ -937,6 +937,15 @@ test refresh_script_test for refresh_script {
   annotation "Подставная команда Docker проверяет порядок вызовов и восстановление сервиса. Реальные контейнеры в этой проверке не запускаются."
 }
 
+test refresh_compose_test for refresh_compose {
+  runner "unittest"
+  level e2e
+  target "tests/test_demo_compose.py::ComposeUpgradeTests::test_upgrade_existing_volume - 88:182"
+  covers build, service, settings, access, draft, history, catalog, repeatable
+  group "Разработка / Сквозные / ComposeUpgradeTests"
+  annotation "В GitHub Actions проверка запускает Docker Compose и дважды обновляет демо в одном томе. При локальном запуске unittest пропускает её, если не задано ATLAS_COMPOSE_E2E=1."
+}
+
 test refresh_access_test for refresh_access {
   runner "unittest"
   level integration

@@ -1,5 +1,6 @@
 name: Atlas model
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -32,3 +33,29 @@ jobs:
           python3 -m unittest discover -s tests -p test_dsl_v1.py
           python3 -m unittest discover -s tests -p test_internal_build.py
           python3 -m unittest discover -s tests -p test_demo_update.py
+
+  demo-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The test seeds the volume from a pinned pre-updater release.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Docker and Compose
+        run: |
+          docker version
+          docker compose version
+      - name: Rebuild without cache and upgrade the running demo twice on its original volume
+        env:
+          ATLAS_COMPOSE_E2E: "1"
+        run: |
+          python3 -u - <<'PYTHON'
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_demo_compose.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 1 or result.skipped or not result.wasSuccessful():
+              raise SystemExit("Expected one passing Docker Compose test, with no skips")
+          PYTHON

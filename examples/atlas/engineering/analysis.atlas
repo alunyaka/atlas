@@ -1343,7 +1343,7 @@ requirement demo_update "Обновить демопроекты в сущест
   priority high
   text "После обновления Atlas администратор одной командой получает свежие примеры, сохраняя пользовательские проекты, ветки, черновики, права и ключи. Команда пропускает конфликтующие группы и объясняет причину. Повтор безопасен, в том числе после сбоя."
   transitions DemoRefresh.enter, DemoRefresh.reject, DemoRefresh.busy, DemoRefresh.access, DemoRefresh.deny, DemoRefresh.add, DemoRefresh.select, DemoRefresh.skip, DemoRefresh.prepare, DemoRefresh.protect, DemoRefresh.same, DemoRefresh.journal, DemoRefresh.apply, DemoRefresh.finish, DemoRefresh.market, DemoRefresh.checkMarket, DemoRefresh.custom, DemoRefresh.recover
-  scenarios refresh_script, refresh_access, refresh_mode, refresh_locks, refresh_legacy, refresh_upgrade, refresh_lessons, refresh_market, refresh_custom_market, refresh_conflicts, refresh_ownership, refresh_recovery
+  scenarios refresh_script, refresh_compose, refresh_access, refresh_mode, refresh_locks, refresh_legacy, refresh_upgrade, refresh_lessons, refresh_market, refresh_custom_market, refresh_conflicts, refresh_ownership, refresh_recovery
   group "Разработка / Локальное демо"
 }
 
@@ -1355,6 +1355,33 @@ scenario refresh_script "Обновить локальное демо одной
   expect order "Скрипт сначала собирает образ, затем останавливает сервис Atlas, вызывает помощник с --update и запускает сервис снова."
   expect options "Скрипт сохраняет имя проекта Compose из -p и использует --env-file для внутренних источников. Если в .atlas-build отсутствует build.env, сборка не начинается."
   expect failed "После ошибки обновления скрипт запускает сервис снова. При ошибке сборки сервис не останавливается."
+  group "Разработка / Локальное демо"
+}
+
+scenario refresh_compose "Обновить работающий Atlas в прежнем томе Docker Compose" {
+  priority high
+  given "В отдельном проекте Compose работает предыдущая версия Atlas. В томе уже есть пять демопроектов, пользовательский проект, изменённые права, ключ публикации и черновик в рабочей ветке."
+  use job: DemoRefresh
+  use retry: DemoRefresh
+  step launch: job.enter
+  step verify: job.access
+  step source: job.select
+  step plan: job.prepare
+  step record: job.journal
+  step switchRefs: job.apply
+  step save: job.finish
+  step repeat: retry.enter
+  step again: retry.access
+  step recheck: retry.select
+  step unchanged: retry.same
+  expect build "Сборка текущей версии с --pull --no-cache проходит успешно. До запуска скрипта прежний сервис остаётся работоспособным."
+  expect service "После sh update-demo.sh -p с именем проекта Atlas работает на новом образе. Проверка готовности и вход с прежним паролем проходят успешно."
+  expect settings "Сохранены исходный том с Git и SQLite, порт и срок хранения отчётов."
+  expect access "Пять примеров и пользовательский проект доступны. В storefront сохранены права только на чтение. Контрольная сумма ключа публикации тестов market-ci не изменилась."
+  expect draft "Рабочая ветка и черновик пользователя доступны после обновления."
+  expect history "В проекте самого Atlas изменилась основная версия. Прежний коммит доступен в её истории."
+  expect catalog "Каталог автотестов и ссылки на исходники соответствуют обновлённой модели самого Atlas."
+  expect repeatable "Повторный запуск успешен. Ссылки Git, публикации, отчёты, данные о качестве и ключи слоёв не изменились."
   group "Разработка / Локальное демо"
 }
 
