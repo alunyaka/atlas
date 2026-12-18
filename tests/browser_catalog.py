@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from browser_canvas import DIALOG, canvas, commit, git, login, preview, read, step, submit
 from browser_company import Store, api, sample, serve
-from browser_explore import select_view, session, sign_in
+from browser_explore import select_view, session, settled, sign_in
 
 
 def open_catalog(page):
@@ -78,6 +78,19 @@ def verify_navigation(page, url, shot):
     expect(view.locator("[data-p-check=geometry]")).to_have_attribute("data-p-status", "hit")
     expect(view.locator("[data-p-check=layout]")).to_have_attribute("data-p-status", "other")
     expect(view.locator("[data-tc-scenario-total]")).to_contain_text("3 из 3")
+    if page.viewport_size["width"] >= 1024:
+        # Check before any click can scroll a partly obscured control into view.
+        settled(page)
+        pinned = find(".am-pinned").bounding_box()
+        panel = find(".am-inspector").bounding_box()
+        play = details.locator("[data-pb-start]")
+        expect(play).to_have_accessible_name("Проиграть с шага 4")
+        heading = details.locator(".am-section-title:has([data-pb-start])")
+        current = details.locator('li:has([data-step=compare][aria-pressed=true])')
+        for element in (heading, play, current):
+            box = element.bounding_box()
+            assert box["y"] >= pinned["y"] + pinned["height"], (box, pinned)
+            assert box["y"] + box["height"] <= panel["y"] + panel["height"], (box, panel)
     shot("catalog-test")
     view.locator("[data-p-check=layout] [data-p-test=canvas_move]").click()
     expect(view.locator("[data-p-check=layout]")).to_have_attribute("data-p-status", "hit")

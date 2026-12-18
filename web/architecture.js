@@ -425,11 +425,21 @@ export function mountArchitecture(main, model, sidebar, highlightRoute) {
     const selected = find('.am-details [data-step][aria-pressed="true"]')
     if (!selected) return
     // Keep the selected transition in view even after neighbouring cards fold.
-    const inset = find('.am-pinned').offsetHeight + 20
-    const { top } = inspector.getBoundingClientRect()
+    const pinned = find('.am-pinned').offsetHeight
+    const { top, bottom } = inspector.getBoundingClientRect()
     const offset = selected.getBoundingClientRect().top - top
-    const preferred = Math.max(inset, inspector.clientHeight * 0.38)
-    inspector.scrollTop += offset - preferred
+    let delta = offset - Math.max(pinned + 20, inspector.clientHeight * 0.38)
+    // Keep playback and the expanded step together when both fit below the sticky header.
+    const heading = find('.am-details [data-pb-start]')?.closest('.am-section-title')
+    if (heading) {
+      const min = selected.closest('li').getBoundingClientRect().bottom - bottom
+      const max = heading.getBoundingClientRect().top - top - pinned
+      if (min <= max) {
+        const gap = Math.min(8, (max - min) / 2)
+        delta = Math.min(max - gap, Math.max(min + gap, delta))
+      }
+    }
+    inspector.scrollTop += delta
   }
   function refresh(trace = false) {
     const top = inspector.scrollTop

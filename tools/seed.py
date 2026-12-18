@@ -25,7 +25,7 @@ SAMPLE_LINKS = {
         "tests/browser_architecture.py": "8c04a751fc9e3d28067c91ec8e4845683409c3e1",
         "tests/browser_audit.py": "a905fc8fa039b79c925749e4d02c45ac5d80e5e6",
         "tests/browser_canvas.py": "417782302b2abd0b393e51e9b47aa89a5bc8d257",
-        "tests/browser_catalog.py": "e94dcc9b761e51995f388666f126eb17ae49bc80",
+        "tests/browser_catalog.py": None,
         "tests/browser_company.py": "91eb4bd10c77029a8acc2fef449c70e61f00badf",
         "tests/browser_explore.py": "56d6f076cad6cc2f0c9d463e7a44cfe01121c6ef",
         "tests/browser_features.py": "321a83e1edefad1e816dbfa99e75e0b8c4377982",
