@@ -1,0 +1,10 @@
+atlas "0.1"
+scenario zeroQuantity "Проверка нуля" {
+  priority normal
+  given "Передано целое число 0"
+  use q: Quantity
+  step checkZero: q.rejectZero
+  expect rejected "Первое значение результата равно False"
+  expect reason "Второе значение результата равно ZERO"
+  group "Товары / Границы"
+}

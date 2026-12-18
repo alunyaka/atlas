@@ -1,0 +1,10 @@
+atlas "0.1"
+artifact Validator { technology "Python" file "quantity.py" }
+implement Quantity.rejectZero {
+  status done
+  handler "validate_quantity"
+  source "quantity.py"
+  at Validator
+  call invoke "validate_quantity(0)"
+  group "Библиотека / Валидация"
+}

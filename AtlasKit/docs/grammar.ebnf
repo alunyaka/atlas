@@ -1,0 +1,53 @@
+(* Atlas DSL 0.1. Терминалы заключены в кавычки. [] означает 0..1, {} означает 0..n.
+   Лексические правила, включая ID, STRING, UINT и разделители, заданы в spec.md, раздел 2. *)
+
+file           = "atlas", STRING, { declaration }, EOF ;
+declaration    = product | trigger | module | requirement | scenario | implementation | test
+                 | component | placement | connection | artifact ;
+product        = "product", ID, STRING ;
+trigger        = ("input" | "event"), ID, STRING ;
+component      = "component", ID, STRING, "{",
+                 "kind", ("actor" | "system" | "service" | "database" | "table"),
+                 [ "parent", ID ], [ annotation ], "}" ;
+placement      = "placement", ID, "{", "x", UINT, "y", UINT, "width", UINT, "height", UINT, "}" ;
+connection     = "connection", ID, STRING, "{", "from", ID, "to", ID,
+                 [ "protocol", STRING ], [ annotation ], "}" ;
+artifact       = "artifact", ID, "{", ( "technology", STRING, { file_path }
+                 | file_path, { file_path } ), "}" ;
+file_path      = "file", STRING ;
+group          = "group", STRING ;
+annotation     = "annotation", STRING, [ "link", STRING ] | "link", STRING ;
+
+module         = "module", ID, STRING, "{", { state | transition }, [ annotation ], "}" ;
+state          = ("initial" | "state" | "final"), ID, STRING ;
+transition     = "transition", ID, ID, "->", ID, "on", ID,
+                 [ "when", STRING ], [ "emit", ids ], [ "path", ids ] ;
+
+requirement    = "requirement", ID, STRING, "{",
+                 priority, "text", STRING,
+                 [ "transitions", reference, { ",", reference } ],
+                 [ "scenarios", ids ], [ group ], [ annotation ],
+                 "}" ;
+priority       = "priority", ("critical" | "high" | "normal") ;
+
+scenario       = "scenario", ID, STRING, "{",
+                 priority,
+                 "given", STRING,
+                 use, { use }, step, { step }, expectation, { expectation }, [ group ], [ annotation ],
+                 "}" ;
+use            = "use", ID, ":", ID ;
+step           = "step", ID, ":", reference, [ "via", ID ] ;
+expectation    = "expect", ID, STRING ;
+
+implementation = "implement", reference, "{",
+                 "status", ("planned" | "doing" | "done"),
+                 [ "handler", STRING ], [ "source", STRING ], [ "ticket", STRING ],
+                 [ "at", ID ], { "call", ID, STRING }, [ group ], [ annotation ],
+                 "}" ;
+test           = "test", ID, "for", ID, "{",
+                 [ "runner", STRING ], [ "level", ("unit" | "integration" | "e2e") ],
+                 "target", STRING, "covers", ids, [ group ], [ annotation ],
+                 "}" ;
+
+ids            = ID, { ",", ID } ;
+reference      = ID, ".", ID ;

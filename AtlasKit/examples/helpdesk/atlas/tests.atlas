@@ -1,0 +1,31 @@
+atlas "0.1"
+
+test regular for routine_case {
+  target "tests/test_flow.py::test_regular - 14:21"
+  covers assigned_first, resolved, author_reply
+}
+
+test missing_description for blank_case {
+  target "tests/test_flow.py::test_missing_description - 24:28"
+  covers unassigned, prompt
+}
+
+test outage for outage_case {
+  target "tests/test_flow.py::test_outage - 31:39"
+  covers immediate, fixed, two_recipients
+}
+
+test timeout for sla_boundary {
+  target "tests/test_flow.py::test_timeout - 42:49"
+  covers before, on_time
+}
+
+test duplicate for delayed_timer {
+  target "tests/test_flow.py::test_duplicate - 52:60"
+  covers late, once
+}
+
+test unauthorized for wrong_team {
+  target "tests/test_flow.py::test_unauthorized - 63:70"
+  covers retained, silent
+}

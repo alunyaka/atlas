@@ -1,0 +1,51 @@
+atlas "0.1"
+product Helpdesk "Внутренняя поддержка"
+
+input Submit "Сотрудник отправил заявку"
+input Tick "Поступило время ожидания с момента регистрации"
+input Answer "Команда предложила решение"
+event Registered "Заявка зарегистрирована"
+event Rejected "Не хватает описания"
+event Routine "Нужна первая линия"
+event Outage "Сервис недоступен всем"
+event Escalated "Заявка передана дежурному"
+event Resolved "Решение принято"
+
+module Intake "Приём заявок" {
+  initial New "Новая заявка"
+  final Accepted "Зарегистрирована"
+  final Returned "Возвращена автору"
+  transition accept New -> Accepted on Submit when "Описание после обрезки пробелов непустое" emit Registered
+  transition reject New -> Returned on Submit when "Описание пустое или содержит только пробелы" emit Rejected
+}
+
+module Triage "Приоритизация" {
+  initial Pending "Оценка влияния"
+  final Standard "Обычная"
+  final Critical "Критическая"
+  transition standard Pending -> Standard on Registered when "Сбой затронул отдельного сотрудника" emit Routine
+  transition urgent Pending -> Critical on Registered when "Отмечена недоступность для всех" emit Outage
+}
+
+module Work "Обработка заявки" {
+  initial Waiting "Ожидает назначения"
+  state Assigned "У первой линии"
+  state Escalated "У дежурного"
+  final Closed "Закрыта"
+  transition assign Waiting -> Assigned on Routine
+  transition expedite Waiting -> Escalated on Outage emit Escalated
+  transition wait Assigned -> Assigned on Tick when "С регистрации прошло меньше 30 минут"
+  transition escalate Assigned -> Escalated on Tick when "С регистрации прошло 30 минут или больше" emit Escalated
+  transition ignore Escalated -> Escalated on Tick when "Дежурный уже назначен"
+  transition solve Assigned -> Closed on Answer when "Решение предложила первая линия" emit Resolved
+  transition deny Escalated -> Escalated on Answer when "Ответила первая линия"
+  transition finish Escalated -> Closed on Answer when "Ответил дежурный" emit Resolved
+}
+
+module Notice "Уведомления" {
+  initial Empty "Ожидает события"
+  final Queued "В исходящих"
+  transition clarify Empty -> Queued on Rejected
+  transition page Empty -> Queued on Escalated
+  transition reply Empty -> Queued on Resolved
+}

@@ -1,0 +1,8 @@
+atlas "0.1"
+test zeroRejected for zeroQuantity {
+  level unit
+  target "tests/test_quantity.py::test_zero - 4:6"
+  covers rejected
+  group "Модульные / Количество"
+  annotation "Код причины тест не сверяет."
+}

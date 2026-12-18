@@ -1,0 +1,36 @@
+atlas "0.1"
+
+requirement description "Для работы нужно описание" {
+  priority high
+  text "Убирать пробелы по краям описания. Если оно стало пустым, вернуть заявку автору с просьбой дополнить её. Такую заявку нельзя назначить команде."
+  transitions Intake.accept, Intake.reject, Notice.clarify
+  scenarios routine_case, blank_case
+}
+
+requirement ownership "Назначение по влиянию сбоя" {
+  priority critical
+  text "Обычная заявка поступает первой линии. Когда сервис недоступен всем, заявка сразу поступает дежурному. В исходящие нужно добавить одно сообщение дежурному с описанием сбоя."
+  transitions Triage.standard, Triage.urgent, Work.assign, Work.expedite, Notice.page
+  scenarios routine_case, outage_case
+}
+
+requirement deadline "Эскалация через 30 минут" {
+  priority critical
+  text "До 30-й минуты обычная заявка остаётся у первой линии. Начиная с 30-й минуты, первое событие таймера передаёт нерешённую заявку дежурному. Следующие события не дублируют уведомление."
+  transitions Work.wait, Work.escalate, Work.ignore, Notice.page
+  scenarios sla_boundary, delayed_timer
+}
+
+requirement closing "Закрыть заявку может только назначенная команда" {
+  priority critical
+  text "После эскалации ответ первой линии нужно отклонить. Сохранить заявку у дежурного, оставить решение пустым и не уведомлять автора о закрытии."
+  transitions Work.deny, Work.finish
+  scenarios wrong_team, outage_case
+}
+
+requirement feedback "Ответ автору" {
+  priority high
+  text "При закрытии сохранять решение и ставить в очередь ровно одно сообщение с решением на имя автора."
+  transitions Work.solve, Work.finish, Notice.reply
+  scenarios routine_case, outage_case
+}
