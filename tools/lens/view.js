@@ -1,8 +1,17 @@
-'use strict';
+// The CLI owns its whole document. In a workspace, contain every control,
+// selection, keyboard shortcut and source capability in this one instance.
+export function mountLens(host, snapshot, options = {}) {
+const embedded = host !== document;
+const root = embedded ? host.attachShadow({mode:'open'}) : document;
+const body = embedded ? document.createElement('div') : document.body;
+const cleanup = new AbortController();
+const {signal} = cleanup;
+const {t = value => value, locale = 'ru', source, canRead, navigate, modelLink} = options;
+let fragment = embedded ? options.fragment || '' : location.hash.slice(1);
 
 // Snapshot values are text, including symbol names, SQL identifiers and source code.
 // The only markup in the viewer is the shell and the built-in Atlas icon sprite.
-const $ = id => document.getElementById(id);
+const $ = id => root.getElementById(id);
 function el(tag, cls, ...children) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -15,7 +24,7 @@ const note = text => el('p', '', text);
 const text = x => Array.isArray(x) ? x.join(', ') : String(x ?? '');
 const short = x => text(x).slice(0, 8);
 const lookup = (dictionary, key) => Object.hasOwn(dictionary, key) ? dictionary[key] : key;
-const count = x => span('count', x.toLocaleString('ru'));
+const count = x => span('count', x.toLocaleString(locale));
 const label = (name, value, cls = '') => span('label ' + cls, icon(name), value);
 function svg(tag, attrs = {}) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -47,7 +56,7 @@ function facts(rows) {
   const dl = el('dl');
   for (const [key, val] of rows) {
     if (val == null || text(val) === '') continue;
-    dl.append(el('dt', '', key), el('dd', '', typeof val === 'boolean' ? (val ? 'Да' : 'Нет') : text(val)));
+    dl.append(el('dt', '', key), el('dd', '', typeof val === 'boolean' ? (val ? t('Да') : t('Нет')) : text(val)));
   }
   return dl;
 }
@@ -71,9 +80,9 @@ function page(items, draw, size = 40, cls = '') {
     const list = div(cls, items.slice(start, start + size).map((item,i) => draw(item, start + i)));
     root.replaceChildren(list);
     if (items.length <= size) return;
-    root.append(div('pager', tool('chevron-left', 'Предыдущая страница', start && (() => flip(start - size))),
-      span('muted', `${start + 1}–${Math.min(start + size, items.length)} из ${items.length}`),
-      tool('chevron-right', 'Следующая страница', start + size < items.length && (() => flip(start + size)))));
+    root.append(div('pager', tool('chevron-left', t('Предыдущая страница'), start && (() => flip(start - size))),
+      span('muted', `${start + 1}–${Math.min(start + size, items.length)}${t(' из ')}${items.length}`),
+      tool('chevron-right', t('Следующая страница'), start + size < items.length && (() => flip(start + size)))));
   }
   function flip(start) {
     show(start);
@@ -86,37 +95,37 @@ function page(items, draw, size = 40, cls = '') {
 }
 
 const kinds = {
-  project: ['Проект', 'boxes'], service: ['Сервис', 'server', 'blue'], file: ['Файл', 'file-code-2'],
-  module: ['Модуль', 'box', 'blue'], route: ['Маршрут', 'route', 'red'],
-  contract: ['Контракт', 'link-2', 'red'], class: ['Класс', 'box', 'violet'],
-  method: ['Метод', 'square-code', 'violet'], function: ['Функция', 'code-xml', 'violet'],
-  test: ['Тест', 'flask-conical', 'green'], table: ['Таблица', 'database', 'blue'],
-  column: ['Колонка', 'rows-3', 'blue'], index: ['Индекс', 'list', 'blue'],
-  migration: ['Миграция', 'git-branch', 'blue'], database: ['База данных', 'database', 'blue'],
-  package: ['Пакет', 'package', 'gold'], constraint: ['Ограничение', 'sliders-horizontal', 'gold'],
-  manifest: ['Манифест', 'files', 'gold'], image: ['Стадия сборки', 'boxes', 'gold'],
-  technology: ['Технология', 'layers', 'gold'], scenario: ['Сценарий', 'workflow', 'red'],
+  project: [t('Проект'), 'boxes'], service: [t('Сервис'), 'server', 'blue'], file: [t('Файл'), 'file-code-2'],
+  module: [t('Модуль'), 'box', 'blue'], route: [t('Маршрут'), 'route', 'red'],
+  contract: [t('Контракт'), 'link-2', 'red'], class: [t('Класс'), 'box', 'violet'],
+  method: [t('Метод'), 'square-code', 'violet'], function: [t('Функция'), 'code-xml', 'violet'],
+  test: [t('Тест'), 'flask-conical', 'green'], table: [t('Таблица'), 'database', 'blue'],
+  column: [t('Колонка'), 'rows-3', 'blue'], index: [t('Индекс'), 'list', 'blue'],
+  migration: [t('Миграция'), 'git-branch', 'blue'], database: [t('База данных'), 'database', 'blue'],
+  package: [t('Пакет'), 'package', 'gold'], constraint: [t('Ограничение'), 'sliders-horizontal', 'gold'],
+  manifest: [t('Манифест'), 'files', 'gold'], image: [t('Стадия сборки'), 'boxes', 'gold'],
+  technology: [t('Технология'), 'layers', 'gold'], scenario: [t('Сценарий'), 'workflow', 'red'],
 };
 const relations = {
-  calls: 'вызывает', declares: 'объявляет', contains: 'содержит', imports: 'импортирует',
-  installs: 'устанавливает из', reads: 'читает', writes: 'пишет в', verifies: 'проверяет',
-  depends: 'зависит от', copies: 'копирует из', inherits: 'наследует', launches: 'запускает',
-  pins: 'фиксирует', resolves: 'разрешается в', includes: 'включает', constrains: 'ограничивает',
-  maps: 'сопоставлен с', creates: 'создаёт', drops: 'удаляет', renames: 'переименовывает',
-  changes: 'меняет', implements: 'реализует', routes: 'ведёт к', handles: 'обрабатывает',
-  uses: 'использует', observes: 'наблюдает', consumes: 'зависит от', dispatches: 'передаёт в',
+  calls: t('вызывает'), declares: t('объявляет'), contains: t('содержит'), imports: t('импортирует'),
+  installs: t('устанавливает из'), reads: t('читает'), writes: t('пишет в'), verifies: t('проверяет'),
+  depends: t('зависит от'), copies: t('копирует из'), inherits: t('наследует'), launches: t('запускает'),
+  pins: t('фиксирует'), resolves: t('разрешается в'), includes: t('включает'), constrains: t('ограничивает'),
+  maps: t('сопоставлен с'), creates: t('создаёт'), drops: t('удаляет'), renames: t('переименовывает'),
+  changes: t('меняет'), implements: t('реализует'), routes: t('ведёт к'), handles: t('обрабатывает'),
+  uses: t('использует'), observes: t('наблюдает'), consumes: t('зависит от'), dispatches: t('передаёт в'),
 };
 const states = {
-  changed: 'Изменено', existing: 'Уже существовало', added: 'Добавлено', removed: 'Удалено',
-  moved: 'Перенос', relocated: 'Сдвиг строк', matched: 'Найдено', missing: 'Нет реализации',
-  review: 'На проверку', planned: 'В плане', accepted: 'Принято', rejected: 'Отклонено',
-  deferred: 'Отложено', unknown: 'Неизвестно', done: 'Реализовано', partial: 'Частично',
-  passed: 'Пройдено', failed: 'Ошибка', skipped: 'Пропущено', met: 'Выполнено',
-  pending: 'Ожидает', deployed: 'Развёрнуто', disabled: 'Выключено', mismatch: 'Расхождение',
-  candidate: 'Предположение', observed: 'Наблюдение', path: 'Путь', explicit: 'Явная связь',
-  declaration: 'Объявление', lock: 'Lock-файл', graph: 'Граф зависимостей', sbom: 'SBOM',
-  info: 'Сведения', unsupported: 'Не поддерживается', excluded: 'Исключено', error: 'Ошибка',
-  base: 'Основа', head: 'Текущая версия', both: 'Обе версии', direct: 'Прямое', indirect: 'Косвенное',
+  changed: t('Изменено'), existing: t('Уже существовало'), added: t('Добавлено'), removed: t('Удалено'),
+  moved: t('Перенос'), relocated: t('Сдвиг строк'), matched: t('Найдено'), missing: t('Нет реализации'),
+  review: t('На проверку'), planned: t('В плане'), accepted: t('Принято'), rejected: t('Отклонено'),
+  deferred: t('Отложено'), unknown: t('Неизвестно'), done: t('Реализовано'), partial: t('Частично'),
+  passed: t('Пройдено'), failed: t('Ошибка'), skipped: t('Пропущено'), met: t('Выполнено'),
+  pending: t('Ожидает'), deployed: t('Развёрнуто'), disabled: t('Выключено'), mismatch: t('Расхождение'),
+  candidate: t('Предположение'), observed: t('Наблюдение'), path: t('Путь'), explicit: t('Явная связь'),
+  declaration: t('Объявление'), lock: t('Lock-файл'), graph: t('Граф зависимостей'), sbom: 'SBOM',
+  info: t('Сведения'), unsupported: t('Не поддерживается'), excluded: t('Исключено'), error: t('Ошибка'),
+  base: t('Основа'), head: t('Текущая версия'), both: t('Обе версии'), direct: t('Прямое'), indirect: t('Косвенное'),
 };
 const statusName = value => lookup(states, value);
 const kind = n => Object.hasOwn(kinds, n.kind) ? kinds[n.kind] : [n.kind, 'box', 'quiet'];
@@ -125,43 +134,43 @@ const address = n => n.path ? n.path + (n.line ? ':' + n.line + (n.end > n.line 
 const filename = path => path.split('/').pop();
 const directory = path => path.includes('/') ? path.split('/')[0] : '';
 const candidate = e => [e.confidence, e.certainty].some(c => c && !['confirmed','explicit'].includes(c));
-const relation = e => lookup(relations, e.kind) + (candidate(e) ? ' · предположение' : '');
+const relation = e => lookup(relations, e.kind) + (candidate(e) ? t(' · предположение') : '');
 function badge(status) {
   const [name, cls] = {
     added: ['plus', 'green'], removed: ['minus', 'red'], moved: ['arrow-right', 'blue'],
     changed: ['circle-dot', 'gold'], relocated: ['move', 'quiet'], impact: ['git-fork', 'violet'],
     passed: ['circle-check','green'], failed: ['circle-alert','red'], met: ['check-check','green'],
   }[status] || ['circle-dashed', 'gold'];
-  return label(name, status === 'impact' ? 'Возможное влияние' : statusName(status), cls);
+  return label(name, status === 'impact' ? t('Возможное влияние') : statusName(status), cls);
 }
 
 const layers = {
-  overview: ['Обзор', 'map'],
-  code: ['Код', 'code-xml', ['module', 'class', 'function', 'method']],
-  routes: ['API и маршруты', 'route', ['route', 'contract']],
-  packages: ['Пакеты и сборки', 'package', ['package', 'manifest', 'image', 'constraint', 'technology']],
-  data: ['Данные', 'database', ['table', 'migration', 'index', 'column', 'database']],
-  tests: ['Тесты', 'flask-conical', ['test']],
-  scenarios: ['Сценарии', 'workflow'],
-  changes: ['Изменения', 'git-pull-request'],
-  impact: ['Влияние', 'git-fork'],
-  report: ['Поставка', 'truck'],
-  issues: ['Диагностика', 'circle-alert'],
+  overview: [t('Обзор'), 'map'],
+  code: [t('Код'), 'code-xml', ['module', 'class', 'function', 'method']],
+  routes: [t('API и маршруты'), 'route', ['route', 'contract']],
+  packages: [t('Пакеты и сборки'), 'package', ['package', 'manifest', 'image', 'constraint', 'technology']],
+  data: [t('Данные'), 'database', ['table', 'migration', 'index', 'column', 'database']],
+  tests: [t('Тесты'), 'flask-conical', ['test']],
+  scenarios: [t('Сценарии'), 'workflow'],
+  changes: [t('Изменения'), 'git-pull-request'],
+  impact: [t('Влияние'), 'git-fork'],
+  report: [t('Поставка'), 'truck'],
+  issues: [t('Диагностика'), 'circle-alert'],
 };
-const levels = ['Обзор', 'Файлы', 'Символы', 'Связи'];
+const levels = [t('Обзор'), t('Файлы'), t('Символы'), t('Связи')];
 let scan, nodes, forward, reverse, files, byPath, byKind, changes, impacts, bound, cases, tests, requirements;
-const plural = new Intl.PluralRules('ru');
+const plural = new Intl.PluralRules(locale);
 function number(n, forms) {
   const index = {one:0, few:1, many:2}[plural.select(n)] ?? 2;
-  return n.toLocaleString('ru') + ' ' + forms[index];
+  return n.toLocaleString(locale) + ' ' + forms[index];
 }
-const objectsLabel = n => number(n,['объект','объекта','объектов']);
+const objectsLabel = n => number(n,[t('объект'),t('объекта'),t('объектов')]);
 function splitSymbol(name) {
   // Prefer splitting on a qualified symbol boundary to breaking inside an identifier.
   return text(name).split(/(?<=[./_:])/).flatMap(word => [word,el('wbr')]);
 }
 function prepare(data) {
-  if (data.schema !== 'atlas-scan/1') throw Error('Нужен снимок atlas-scan/1.');
+  if (data.schema !== 'atlas-scan/1') throw Error(t('Нужен снимок atlas-scan/1.'));
   scan = data;
   if (scan.mode === 'catalog') {
     // Use only the declaring service in this authorized catalog page.
@@ -207,12 +216,23 @@ const defaults = {layer: 'overview', zoom: '0', node: '', folder: '', path: '', 
 const filters = ['kind', 'owner', 'profile', 'ecosystem', 'version', 'status', 'degree', 'service', 'language', 'scope', 'evidence'];
 let state;
 function readState() {
-  const params = new URLSearchParams(location.hash.slice(1));
+  const params = new URLSearchParams(fragment);
   state = {...defaults};
   for (const key of Object.keys(state)) state[key] = params.get(key) || defaults[key];
   if (!Object.hasOwn(layers, state.layer)) state.layer = 'overview';
   if (!nodes.has(state.node)) state.node = '';
   if (!cases.has(state.scenario)) state.scenario = '';
+  // Only a test bound to this exact scenario can identify its own checks.
+  // Discard unrelated selections from navigation history and pasted links.
+  if (state.layer === 'scenarios' && state.scenario && state.node &&
+      !bound.get(state.node)?.some(item => item.role === 'test' && item.scenarios.includes(state.scenario))) {
+    state.node = '';
+    params.delete('node');
+    params.delete('path');
+    fragment = String(params);
+    if (embedded) navigate?.(fragment);
+    else history.replaceState(null, '', '#' + fragment);
+  }
   if (!/^[0123]$/.test(state.zoom) || (state.node && !params.has('zoom'))) state.zoom = state.node ? '3' : '0';
 }
 // Keep the selection independent of the current projection. URL fragments stay local.
@@ -221,23 +241,25 @@ function go(patch, replace = false) {
   const next = {...state, ...patch};
   const query = new URLSearchParams();
   for (const key of Object.keys(defaults)) if (next[key]) query.set(key, next[key]);
-  const hash = '#' + query;
-  if (hash === location.hash) { closePanels(); return; }
+  const hash = String(query);
+  if (hash === fragment) { closePanels(); return; }
   if (!replace) {
-    back = [...back.slice(-99), location.hash];
+    back = [...back.slice(-99), fragment];
     ahead = [];
   }
   openHash(hash);
 }
 function openHash(hash) {
-  history.replaceState(null, '', hash || location.pathname);
+  fragment = hash;
+  if (embedded) navigate?.(hash);
+  else history.replaceState(null, '', hash ? '#' + hash : location.pathname);
   readState();
   closePanels();
   render();
 }
 function travel(from, to) {
   if (!from.length) return;
-  to.push(location.hash);
+  to.push(fragment);
   openHash(from.pop());
 }
 function switchLayer(layer) {
@@ -274,50 +296,67 @@ function scenarioButton(id, title) {
 }
 function launchPanel(side) {
   const cls = side === 'rail' ? 'folded' : 'closed';
-  if (matchMedia(side === 'rail' ? '(min-width:901px)' : '(min-width:1101px)').matches) {
-    document.body.classList.toggle(cls);
+  if (side === 'rail' ? !embedded && matchMedia('(min-width:901px)').matches : matchMedia('(min-width:1101px)').matches) {
+    body.classList.toggle(cls);
   } else {
     closePanels();
-    document.body.classList.add('show-' + side);
+    body.classList.add('show-' + side);
+    $('layer-picker')?.setAttribute('aria-expanded', String(side === 'rail'));
     const panel = side === 'rail' ? $('rail') : $('inspect');
-    for (const el of document.querySelectorAll('header, main, nav, aside')) el.inert = el !== panel;
+    for (const el of root.querySelectorAll('header, main, .map, nav, aside')) el.inert = el !== panel;
     panel.querySelector('button')?.focus();
   }
 }
 function closePanels() {
-  document.body.classList.remove('show-info','show-rail');
-  for (const el of document.querySelectorAll('header, main, nav, aside')) el.inert = false;
+  body.classList.remove('show-info','show-rail');
+  $('layer-picker')?.setAttribute('aria-expanded','false');
+  for (const el of root.querySelectorAll('header, main, .map, nav, aside')) el.inert = false;
 }
 function shell() {
-  const previous = tool('chevron-left', 'Назад', back.length && (() => travel(back, ahead)));
-  const next = tool('chevron-right', 'Вперёд', ahead.length && (() => travel(ahead, back)));
-  const menu = tool('menu', 'Слои карты', () => launchPanel('rail'));
+  const previous = tool('chevron-left', t('Назад'), back.length && (() => travel(back, ahead)));
+  const next = tool('chevron-right', t('Вперёд'), ahead.length && (() => travel(ahead, back)));
+  const menu = tool('menu', t('Слои карты'), () => launchPanel('rail'));
   menu.classList.add('menu');
   const repo = button('repo', () => go(defaults), icon('boxes'), span('ellipsis', scan.repo));
   repo.title = scan.repo;
   const sha = button('rev', () => switchLayer('issues'), icon('git-branch'),
     el('code', 'ellipsis', scan.diff ? short(scan.diff.base) + ' → ' + short(scan.revision) : short(scan.revision)));
   sha.title = [scan.diff?.base, scan.revision].filter(Boolean).join(' → ');
-  $('history').replaceChildren(menu, previous, next, repo, sha);
+  if (embedded) {
+    const [title, name] = layers[state.layer];
+    const choose = button('action', () => launchPanel('rail'), icon(name), span('ellipsis',title), icon('chevron-down'));
+    choose.id = 'layer-picker';
+    choose.title = t('Слои карты');
+    choose.setAttribute('aria-controls','rail');
+    choose.setAttribute('aria-expanded','false');
+    $('history').replaceChildren(previous, next, choose);
+  } else $('history').replaceChildren(menu, previous, next, repo, sha);
   const partial = scan.partial || scan.diff?.partial;
   const status = button('label ' + (partial ? 'gold' : 'green'), () => switchLayer('issues'),
-    icon(partial ? 'circle-alert' : 'circle-check'), span('wide', partial ? 'Неполный снимок' : 'Снимок'));
+    icon(partial ? 'circle-alert' : 'circle-check'), span('wide', partial ? t('Неполный снимок') : t('Снимок')));
   if (partial) status.classList.add('partial');
-  status.title = partial ? 'Неполный снимок · Диагностика' : 'Сведения о снимке';
-  $('tools').replaceChildren(status, tool('panel-left', 'Сведения об объекте', () => launchPanel('info')));
+  status.title = partial ? t('Неполный снимок · Диагностика') : t('Сведения о снимке');
+  if (embedded && !partial && scan.mode !== 'catalog') {
+    status.querySelector('span').textContent = short(scan.revision);
+    status.title = sha.title;
+  }
+  $('tools').replaceChildren(status, tool('panel-left', t('Сведения об объекте'), () => launchPanel('info')));
   $('search').value = state.q;
   const totals = {scenarios: cases.size, changes: scan.diff?.changes.length, impact: impacts.size,
     issues: scan.issues.length};
   $('layers').replaceChildren();
   for (const [key, [title, name, types]] of Object.entries(layers)) {
-    if (key === 'overview' || key === 'scenarios') $('layers').append(el('h3', '', key === 'overview' ? 'Проект' : 'Проверка'));
+    if (embedded && !options.project && (
+      (key === 'scenarios' && !scan.bindings) || (key === 'report' && !scan.report) ||
+      (key === 'changes' && !scan.diff) || (key === 'impact' && !scan.impact))) continue;
+    if (key === 'overview' || key === 'scenarios') $('layers').append(el('h3', '', key === 'overview' ? t('Проект') : t('Проверка')));
     const total = types ? types.reduce((a,t) => a + (byKind.get(t)?.length || 0), 0) : totals[key];
     const btn = button('', () => switchLayer(key), icon(name), span('grow', title), total ? count(total) : null);
     btn.dataset.layer = key;
     if (state.layer === key && !state.q) btn.setAttribute('aria-current', 'page');
     $('layers').append(btn);
   }
-  const shortcuts = button('', help, icon('keyboard'), 'Клавиши');
+  const shortcuts = button('', () => { closePanels(); help(); }, icon('keyboard'), t('Клавиши'));
   $('foot').replaceChildren(shortcuts);
 }
 
@@ -329,34 +368,66 @@ function annotations(n) {
 function row(n, ...tags) {
   let hint = address(n);
   if (n.kind === 'package') {
-    hint = [n.ecosystem, 'запрос ' + (n.requested || 'неизвестен'), 'версия ' + (n.version || n.resolved || 'неизвестна'),
-      n.scope, n.testOnly && 'только тесты', n.service || n.module, n.owner, text(n.profiles), hint].filter(Boolean).join(' · ');
+    hint = [n.ecosystem, t('запрос ') + (n.requested || t('неизвестен')), t('версия ') + (n.version || n.resolved || t('неизвестна')),
+      n.scope, n.testOnly && t('только тесты'), n.service || n.module, n.owner, text(n.profiles), hint].filter(Boolean).join(' · ');
   }
-  if (n.kind === 'manifest' && n.declarations != null) hint += ' · Объявлений ' + n.declarations;
-  if (n.kind === 'service') hint = [n.owner, n.profile, short(n.revision), n.stale && 'Устаревший снимок'].filter(Boolean).join(' · ');
+  if (n.kind === 'manifest' && n.declarations != null) hint += t(' · Объявлений ') + n.declarations;
+  if (n.kind === 'service') hint = [n.owner, n.profile, short(n.revision), n.stale && t('Устаревший снимок')].filter(Boolean).join(' · ');
   const info = div('grow', div('wrap', el('b','',n.name), ...tags, annotations(n)), hint && div('muted', hint));
   const result = nodeButton(n, 'item', glyph(n), info, span('kind',kind(n)[0]), icon('chevron-right'));
   if (n.id === state.node) result.classList.add('active');
   return result;
 }
 function list(items, draw = n => row(n)) {
-  return items.length ? page(items, draw, 40, 'list') : div('empty', note('Объектов по этому запросу нет.'),
-    button('action', () => go(defaults), 'К обзору'));
+  return items.length ? page(items, draw, 40, 'list') : div('empty', note(t('Объектов по этому запросу нет.')),
+    button('action', () => go(defaults), t('К обзору')));
+}
+// The directory contains a permission-filtered page. Follow only its own
+// edges, even when two services use the same path or the same package name.
+function serviceMap(services) {
+  function serviceRow(service) {
+    const parent = (reverse.get(service.id) || []).find(edge => edge.kind === 'contains');
+    const project = nodes.get(parent?.source);
+    const edges = forward.get(service.id) || [];
+    const linked = kind => edges.filter(e => e.kind === kind).map(e => nodes.get(e.target)).filter(Boolean);
+    const packages = linked('declares');
+    const sources = linked('contains');
+    const meta = [service.owner, service.profile, service.revision && t('SHA сервиса') + ' ' + short(service.revision)].filter(Boolean).join(' · ');
+    const title = div('service-title', project && nodeButton(project,'link',glyph(project),project.name),
+      nodeButton(service,'service-id',glyph(service),service.name,icon('chevron-right')),
+      span('muted',meta), service.stale && span('gold',t('Устаревший снимок')));
+    const targets = div('service-targets');
+    if (packages.length) targets.append(page(packages,pkg => nodeButton(pkg,'service-package',
+      glyph(pkg),div('grow',el('b','',pkg.name),div('muted',
+        [pkg.ecosystem,pkg.version || pkg.requested,statusName(pkg.evidence)].filter(Boolean).join(' · '))),
+      icon('chevron-right')),4,'service-packages'));
+    else targets.append(note(t('В этой выборке нет пакетов сервиса.')));
+    const row = div('service-row',title, packages.length ? icon('arrow-right') : span(''),targets);
+    if (sources.length) row.append(details(t('Файлы и тесты сервиса') + ' · ' + sources.length,
+      page(sources,n => jump(n.id),8,'wrap')));
+    return row;
+  }
+  const panel = div('service-map',el('h3','section-title',t('Сервисы и пакеты')),page(services,serviceRow,6));
+  const contracts = scan.edges.filter(e => e.kind === 'consumes');
+  if (contracts.length) panel.append(el('h3','section-title',t('Контракты')),page(contracts,e =>
+    div('wrap',jump(e.source),span('muted',e.name,e.version ? ' · ' + e.version : ''),icon('arrow-right'),jump(e.target)),10));
+  return panel;
 }
 function overview() {
-  const root = div('architecture',scan.mode === 'catalog' ? null : folderMap());
+  if (scan.mode === 'catalog' && byKind.has('service')) return serviceMap(byKind.get('service'));
+  const root = div('architecture',folderMap());
   const services = scan.nodes.filter(n => ['service','project','database'].includes(n.kind));
   if (services.length) {
-    root.append(el('h3', 'section-title', 'Проекты, сервисы и данные'), page(services, n => row(n), 6));
+    root.append(el('h3', 'section-title', t('Проекты, сервисы и данные')), page(services, n => row(n), 6));
   }
   if (files.length) {
     const folders = [...group(files, n => directory(n.path))].sort((a,b) => b[1].length - a[1].length);
     const total = n => (byPath.get(n.path)?.length || 1) - 1;
-    root.append(div('between section-title', el('h3', '', 'Каталоги и файлы'), span('muted', 'Справа — число объектов')));
+    root.append(div('between section-title', el('h3', '', t('Каталоги и файлы')), span('muted', t('Справа — число объектов'))));
     root.append(page(folders, ([folder,items]) => {
       const open = () => go({...defaults, node: state.node, folder: folder || '.', zoom: '1'});
       const panel = el('article','folder',button('folder-title', open, icon(folder ? 'files' : 'boxes'),
-        span('grow ellipsis',folder || 'В корне'), count(items.length), icon('chevron-right')));
+        span('grow ellipsis',folder || t('В корне')), count(items.length), icon('chevron-right')));
       const branch = div('branch');
       const ranked = items.sort((a,b) => total(b) - total(a) || a.name.localeCompare(b.name));
       for (const n of ranked.slice(0,5)) {
@@ -371,15 +442,15 @@ function overview() {
         branch.append(file);
       }
       panel.append(branch);
-      if (items.length > 5) panel.append(button('more', open, 'Ещё ' + (items.length - 5), icon('arrow-right')));
+      if (items.length > 5) panel.append(button('more', open, t('Ещё ') + (items.length - 5), icon('arrow-right')));
       return panel;
     }, 12, 'folders'));
   }
   const tables = byKind.get('table') || [];
-  if (tables.length) root.append(el('h3','section-title','Таблицы · ' + tables.length),page(tables,n => jump(n.id),18,'wrap'));
+  if (tables.length) root.append(el('h3','section-title',t('Таблицы · ') + tables.length),page(tables,n => jump(n.id),18,'wrap'));
   if (!root.childElementCount) {
-    return scan.nodes.length ? list(scan.nodes) : empty('map','Снимок без объектов',
-      'Проверьте корни проекта и причины пропусков в диагностике.');
+    return scan.nodes.length ? list(scan.nodes) : empty('map',t('Снимок без объектов'),
+      t('Проверьте корни проекта и причины пропусков в диагностике.'));
   }
   return root;
 }
@@ -411,7 +482,7 @@ function nodeList() {
   const panel = div('');
   if (state.path) {
     const file = files.find(n => n.path === state.path);
-    if (file) panel.append(div('wrap file-label', nodeButton(file,'link',icon('network'),'Связи файла'), sourceButton(file)));
+    if (file) panel.append(div('wrap file-label', nodeButton(file,'link',icon('network'),t('Связи файла')), sourceButton(file)));
   }
   panel.append(list(symbols));
   return panel;
@@ -443,13 +514,13 @@ function searchResults() {
   if (!filters.some(f => state[f])) {
     for (const requirement of requirements.values()) {
       add(requirement.id, [requirement.title,requirement.text],
-        () => result(requirementButton(requirement.id),requirement,'Требование','layers'),[requirement.title]);
+        () => result(requirementButton(requirement.id),requirement,t('Требование'),'layers'),[requirement.title]);
     }
     for (const scenario of cases.values()) {
       const linked = scenario.requirements.map(id => requirements.get(id));
       add(scenario.id, [scenario.title,scenario.requirements,scenario.given,
         ...linked.flatMap(r => [r?.title, r?.text]), ...scenario.expectations.map(e => e.title)],
-        () => result(scenarioButton(scenario.id,scenario.title),scenario,'Сценарий','workflow'));
+        () => result(scenarioButton(scenario.id,scenario.title),scenario,t('Сценарий'),'workflow'));
     }
     for (const issue of scan.issues) add(issue.path,[issue.reason], () => diagnostic(issue));
   }
@@ -458,7 +529,7 @@ function searchResults() {
 }
 
 function facet(key, title, values, names = statusName) {
-  const select = el('select', '', el('option', '', 'Все'));
+  const select = el('select', '', el('option', '', t('Все')));
   select.options[0].value = '';
   for (const value of [...new Set(values.filter(Boolean))].sort()) {
     const opt = el('option', '', names(value));
@@ -472,17 +543,17 @@ function facet(key, title, values, names = statusName) {
 function filterDialog() {
   const all = [...nodes.values()];
   const form = div('form',
-    facet('kind','Тип объекта',all.map(n => n.kind), v => kind({kind:v})[0]),
-    facet('owner','Владелец',all.map(n => n.owner), text),
-    facet('service','Сервис',all.map(n => n.service), text),
-    facet('language','Язык',all.map(n => n.language), text),
-    facet('scope','Область',all.map(n => n.scope), text),
-    facet('evidence','Основание',all.map(n => n.evidence)),
-    facet('profile','Профиль или цель',all.flatMap(n => n.profiles || [n.profile || scan.profile]),text),
-    facet('ecosystem','Экосистема',all.map(n => n.ecosystem),text),
-    facet('version','Версия или запрос',all.flatMap(n => [n.requested,n.version,n.resolved]),text),
-    facet('status','Изменение',scan.diff?.changes.map(c => c.status) || []),
-    facet('degree','Влияние',[...impacts.values()].map(n => n.degree)));
+    facet('kind',t('Тип объекта'),all.map(n => n.kind), v => kind({kind:v})[0]),
+    facet('owner',t('Владелец'),all.map(n => n.owner), text),
+    facet('service',t('Сервис'),all.map(n => n.service), text),
+    facet('language',t('Язык'),all.map(n => n.language), text),
+    facet('scope',t('Область'),all.map(n => n.scope), text),
+    facet('evidence',t('Основание'),all.map(n => n.evidence)),
+    facet('profile',t('Профиль или цель'),all.flatMap(n => n.profiles || [n.profile || scan.profile]),text),
+    facet('ecosystem',t('Экосистема'),all.map(n => n.ecosystem),text),
+    facet('version',t('Версия или запрос'),all.flatMap(n => [n.requested,n.version,n.resolved]),text),
+    facet('status',t('Изменение'),scan.diff?.changes.map(c => c.status) || []),
+    facet('degree',t('Влияние'),[...impacts.values()].map(n => n.degree)));
   for (const select of form.querySelectorAll('select')) {
     if (select.options.length === 1) select.parentNode.remove();
   }
@@ -493,19 +564,19 @@ function filterDialog() {
     $('settings').close();
     go(patch);
   }
-  showDialog('Фильтры', form, div('between',button('quiet', () => apply(true),'Сбросить'),
-    button('primary', () => apply(false),'Применить')));
+  showDialog(t('Фильтры'), form, div('between',button('quiet', () => apply(true),t('Сбросить')),
+    button('primary', () => apply(false),t('Применить'))));
 }
 function showDialog(title, ...children) {
   const modal = $('settings');
-  modal.replaceChildren(div('between', el('h2','',title), tool('x','Закрыть',() => modal.close())), ...children);
+  modal.replaceChildren(div('between', el('h2','',title), tool('x',t('Закрыть'),() => modal.close())), ...children);
   modal.showModal();
 }
 function help() {
-  showDialog('Работа с картой', facts([['/ или Ctrl K','Поиск во всём снимке'],['Enter','Открыть первый результат'],
-    ['− и +','Переключить масштаб'],['Alt ← и Alt →','Назад и вперёд'],['Esc','Закрыть панель или поиск']]),
-    note('Стрелки ведут от потребителя к зависимости, от целого к части. Выберите соседа на карте, чтобы раскрыть его связи.'),
-    note('Слои меняют содержимое карты и сохраняют объект в правой панели. Скопируйте адрес вкладки, чтобы вернуться к нему в этом сеансе.'));
+  showDialog(t('Работа с картой'), facts([[t('/ или Ctrl K'),t('Поиск во всём снимке')],['Enter',t('Открыть первый результат')],
+    [t('− и +'),t('Переключить масштаб')],[t('Alt ← и Alt →'),t('Назад и вперёд')],['Esc',t('Закрыть панель или поиск')]]),
+    note(t('Стрелки ведут от потребителя к зависимости, от целого к части. Выберите соседа на карте, чтобы раскрыть его связи.')),
+    note(t('Слои меняют содержимое карты и сохраняют объект в правой панели. Скопируйте адрес вкладки, чтобы вернуться к нему в этом сеансе.')));
 }
 function zoomBar() {
   const z = Number(state.zoom);
@@ -515,8 +586,8 @@ function zoomBar() {
     btn.setAttribute('aria-pressed',String(z === i && state.layer === 'overview'));
     return btn;
   });
-  return div('steps',tool('minus','Отдалить', z > 0 && (() => zoomTo(z - 1))),stops,
-    tool('plus','Приблизить', z < 3 && (() => zoomTo(z + 1))));
+  return div('steps',tool('minus',t('Отдалить'), z > 0 && (() => zoomTo(z - 1))),stops,
+    tool('plus',t('Приблизить'), z < 3 && (() => zoomTo(z + 1))));
 }
 
 // Local graph. Collapse repeated calls between two nodes, keeping every call site.
@@ -528,21 +599,21 @@ function neighbors(n, incoming) {
 }
 function side(items, incoming) {
   const col = div(incoming ? 'incoming' : 'outgoing');
-  col.append(div('side-title',incoming ? 'Входящие' : 'Исходящие',count(items.length)));
+  col.append(div('side-title',incoming ? t('Входящие') : t('Исходящие'),count(items.length)));
   col.append(items.length ? page(items, edges => {
     const e = edges[0], n = nodes.get(incoming ? e.source : e.target);
     const lines = edges.map(edge => edge.line).filter(Boolean);
-    const hint = relation(e) + (lines.length ? ' · стр. ' + lines.slice(0,4).join(', ') +
+    const hint = relation(e) + (lines.length ? t(' · стр. ') + lines.slice(0,4).join(', ') +
       (lines.length > 4 ? '…' : '') : '');
     const btn = nodeButton(n, 'neighbor', div('wrap',label(kind(n)[1],kind(n)[0],kind(n)[2]),annotations(n)),
       el('b','',n.name),span('muted',address(n)),span('relation',hint));
     if (candidate(e)) btn.classList.add('candidate');
     return btn;
-  },5,'stack') : note('В снимке не найдено'));
+  },5,'stack') : note(t('В снимке не найдено')));
   return col;
 }
 function wires() {
-  document.querySelector('.diagram')?.reflow();
+  root.querySelector('.diagram')?.reflow();
   const graph = $('graph');
   if (!graph) return;
   const stage = graph.getBoundingClientRect();
@@ -565,7 +636,7 @@ function wires() {
 function graph(n) {
   const focus = div('stack',label(kind(n)[1],kind(n)[0],kind(n)[2]), el('h2','',splitSymbol(n.name)),
     span('muted',address(n)), annotations(n), n.path ? sourceButton(n) : null,
-    button('link phone',() => launchPanel('info'),'Сведения',icon('arrow-right')));
+    button('link phone',() => launchPanel('info'),t('Сведения'),icon('arrow-right')));
   focus.id = 'focus';
   const lines = svg('svg',{id:'wires','aria-hidden':'true'});
   const graph = div('',lines,side(neighbors(n,true),true),focus,side(neighbors(n,false),false));
@@ -574,9 +645,9 @@ function graph(n) {
   const links = bound.get(n.id) || [];
   if (links.length) {
     const scenarios = new Set(links.flatMap(item => item.scenarios));
-    root.append(el('h3','section-title','Сценарии модели'),page([...scenarios],id => scenarioButton(id),6,'stack'));
+    root.append(el('h3','section-title',t('Сценарии модели')),page([...scenarios],id => scenarioButton(id),6,'stack'));
   }
-  if (['package','image','manifest'].includes(n.kind)) root.append(dependencyPaths(n));
+  if (scan.mode !== 'catalog' && ['package','image','manifest'].includes(n.kind)) root.append(dependencyPaths(n));
   if (impacts.has(n.id)) root.append(impactPaths(impacts.get(n.id)));
   return root;
 }
@@ -604,11 +675,11 @@ function dependencyPaths(start) {
     }
     if (budget < 0 || paths.length === 60) break;
   }
-  const panel = div('',el('h3','section-title',upstream ? 'Пути в сборки' : 'Пакеты по рецепту сборки'));
-  if (!paths.length) panel.append(note('Явных путей до сборки в снимке нет.'));
+  const panel = div('',el('h3','section-title',upstream ? t('Пути в сборки') : t('Пакеты по рецепту сборки')));
+  if (!paths.length) panel.append(note(t('Явных путей до сборки в снимке нет.')));
   else panel.append(page(paths, path => chain(path),6));
-  if (limited) panel.append(note('Пути показаны частично. Ограничены глубина и число результатов.'));
-  panel.append(note('Рецепт сборки не подтверждает наличие пакета в работающем образе.'));
+  if (limited) panel.append(note(t('Пути показаны частично. Ограничены глубина и число результатов.')));
+  panel.append(note(t('Рецепт сборки не подтверждает наличие пакета в работающем образе.')));
   return panel;
 }
 function chain(ids, edges) {
@@ -624,48 +695,62 @@ function chain(ids, edges) {
 }
 
 const fieldNames = {
-  status:'Состояние', version:'Версия', scope:'Область', evidence:'Основание', language:'Язык',
-  declarations:'Объявлений', format:'Формат', group:'Группа', origin:'Источник', service:'Сервис',
-  module:'Модуль', ecosystem:'Экосистема', profiles:'Цели', classifier:'Классификатор',
-  testOnly:'Только тесты', artifactDigest:'Хеш сборки', marker:'Условие', packageType:'Тип пакета',
-  extras:'Опции', scalaBinary:'Scala', dialect:'Диалект', table:'Таблица', unique:'Уникальный',
-  contractType:'Тип контракта', environment:'Среда', contact:'Контакт', published:'Публикация',
-  stale:'Устарел', method:'Метод HTTP', handler:'Обработчик', purl:'PURL',
-  body:'Тело', signature:'Сигнатура', location:'Строки', path:'Путь', assertions:'Утверждения',
-  digest:'Содержимое', requested:'Запрошено', resolved:'Выбрано',
+  status:t('Состояние'), version:t('Версия'), scope:t('Область'), evidence:t('Основание'), language:t('Язык'),
+  declarations:t('Объявлений'), format:t('Формат'), group:t('Группа'), origin:t('Источник'), service:t('Сервис'),
+  module:t('Модуль'), ecosystem:t('Экосистема'), profiles:t('Цели'), classifier:t('Классификатор'),
+  testOnly:t('Только тесты'), artifactDigest:t('Хеш сборки'), marker:t('Условие'), packageType:t('Тип пакета'),
+  extras:t('Опции'), scalaBinary:'Scala', dialect:t('Диалект'), table:t('Таблица'), unique:t('Уникальный'),
+  contractType:t('Тип контракта'), environment:t('Среда'), contact:t('Контакт'), published:t('Публикация'),
+  stale:t('Устарел'), method:t('Метод HTTP'), handler:t('Обработчик'), purl:'PURL',
+  body:t('Тело'), signature:t('Сигнатура'), location:t('Строки'), path:t('Путь'), assertions:t('Утверждения'),
+  digest:t('Содержимое'), requested:t('Запрошено'), resolved:t('Выбрано'),
 };
 function section(title, ...children) {
   return el('section','', el('h3','',title), ...children);
 }
 function inspector(n) {
   const aside = $('inspect');
-  const close = tool('x','Закрыть сведения', closePanels);
-  aside.replaceChildren(div('between phone', 'Сведения', close));
+  const close = tool('x',t('Закрыть сведения'), closePanels);
+  aside.replaceChildren(div('between phone', t('Сведения'), close));
+  if (!n && state.layer === 'scenarios' && cases.has(state.scenario)) {
+    const scenario = cases.get(state.scenario);
+    const steps = new Set(scenario.steps.map(step => step.transition));
+    const bindings = scan.bindings.items.filter(item => item.node && (item.role === 'test'
+      ? item.scenarios.includes(scenario.id) : steps.has(item.key.replace(/^implement:/,''))));
+    aside.append(section(t('Сценарий'),el('code','muted',scenario.id),
+      facts([[t('Владелец'),scenario.owner],[t('Шаги'),scenario.steps.length],[t('Ожидания'),scenario.expectations.length]])));
+    if (bindings.length) aside.append(section(t('Привязки сценария'),page(bindings,item =>
+      div('stack binding',jump(item.node),el('code','muted',item.key)),7)));
+    return;
+  }
   if (!n) return summaryPanel(aside);
   const delta = changes.get(n.id), links = bound.get(n.id) || [];
-  const clear = tool('x','Снять выбор',() => go({...defaults,layer:state.layer}));
+  const clear = tool('x',t('Снять выбор'),() => go({...defaults,layer:state.layer}));
   clear.classList.add('clear-selection');
-  clear.append(span('phone','Снять выбор'));
+  clear.append(span('phone',t('Снять выбор')));
   aside.append(el('section','stack',div('between',label(kind(n)[1],kind(n)[0],kind(n)[2]),clear),
     el('h2','',splitSymbol(n.name)),
     n.path && el('code','quiet',address(n)), annotations(n),
-    div('wrap',n.path && sourceButton(n), state.zoom !== '3' && nodeButton(n,'link',icon('network'),'Связи'))));
-  if (delta) aside.append(section('Две версии', deltaInfo(delta)));
+    div('wrap',n.path && sourceButton(n), state.zoom !== '3' && nodeButton(n,'link',icon('network'),t('Связи')))));
+  if (delta) aside.append(section(t('Две версии'), deltaInfo(delta)));
   if (links.length) {
-    aside.append(section('В модели',page(links, item => div('stack binding',
+    aside.append(section(t('В модели'),page(links, item => div('stack binding',
       div('wrap',el('b','',item.key),statusName(item.status)),note(item.reason),
-      item.covers?.length ? note('Ожидания · ' + item.covers.join(', ')) : null,
+      item.covers?.length ? note(t('Ожидания · ') + item.covers.join(', ')) : null,
       page(item.scenarios,id => scenarioButton(id),5,'stack')),3)));
-  } else if (['test','function','method','route','package'].includes(n.kind)) {
-    aside.append(section('В модели',scan.bindings ? note('Нет прямой привязки к сценарию.') :
-      button('link',() => switchLayer('scenarios'),'Как подключить сценарии',icon('arrow-right'))));
+  } else if ((!embedded || scan.bindings) && scan.mode !== 'catalog' &&
+      ['test','function','method','route','package'].includes(n.kind)) {
+    aside.append(section(t('В модели'),scan.bindings ? note(t('Нет прямой привязки к сценарию.')) :
+      button('link',() => switchLayer('scenarios'),t('Как подключить сценарии'),icon('arrow-right'))));
   }
   const baseOnly = delta?.before?.id === n.id && n.id !== delta?.after?.id;
-  const meta = [['Владелец',n.owner || links.find(x => x.owner)?.owner || 'Не указан'],
-    ['Профиль',n.profile || scan.profile], ['Ревизия',short(n.revision || (baseOnly ? scan.diff.base : scan.revision))]];
+  const meta = [[t('Владелец'),n.owner || links.find(x => x.owner)?.owner || t('Не указан')],
+    [t('Профиль'),n.profile || scan.profile], [scan.mode === 'catalog' ?
+      n.revision ? t('SHA сервиса') : t('ID выборки') : t('Ревизия'),
+      short(n.revision || (baseOnly ? scan.diff.base : scan.revision))]];
   if (n.kind === 'package') {
-    meta.push(['Запрошено',n.requested || 'Неизвестно'],['Выбрано',n.resolved || n.version || 'Неизвестно'],
-      ['Зависимость',n.direct == null ? 'Неизвестно' : n.direct ? 'Прямая' : 'Транзитивная']);
+    meta.push([t('Запрошено'),n.requested || t('Неизвестно')],[t('Выбрано'),n.resolved || n.version || t('Неизвестно')],
+      [t('Зависимость'),n.direct == null ? t('Неизвестно') : n.direct ? t('Прямая') : t('Транзитивная')]);
   }
   for (const key of ['ecosystem','scope','evidence','testOnly','profiles','service','module','group','marker','extras',
     'version','declarations','origin','packageType','classifier','scalaBinary','artifactDigest','purl','status','dialect',
@@ -673,17 +758,17 @@ function inspector(n) {
     if (key === 'version' && n.kind === 'package') continue;
     meta.push([fieldNames[key], typeof n[key] === 'string' ? statusName(n[key]) : n[key]]);
   }
-  aside.append(section('Свойства',facts(meta)));
-  if (n.history?.length) aside.append(section('История',page(n.history,r => note(r.name + ' · ' + address(r)),6)));
-  if (impacts.has(n.id)) aside.append(section('Возможное влияние',impactPaths(impacts.get(n.id))));
-  aside.append(section('Источник',el('code','',n.id),
-    n.signature && details('Отпечаток сигнатуры',el('code','',n.signature))));
-  aside.append(section('Наблюдения',reportLink()));
+  aside.append(section(t('Свойства'),facts(meta)));
+  if (n.history?.length) aside.append(section(t('История'),page(n.history,r => note(r.name + ' · ' + address(r)),6)));
+  if (impacts.has(n.id)) aside.append(section(t('Возможное влияние'),impactPaths(impacts.get(n.id))));
+  aside.append(section(t('Источник'),el('code','',n.id),
+    n.signature && details(t('Отпечаток сигнатуры'),el('code','',n.signature))));
+  if (!embedded || options.project || scan.report) aside.append(section(t('Наблюдения'),reportLink()));
 }
 function reportLink() {
   const r = scan.report;
-  const target = r?.target ? ' · цель ' + short(r.target) : '';
-  const hint = r ? 'Отчёт · ' + (short(r.revision) || 'нет ревизии') + target : 'Нет сведений о поставке';
+  const target = r?.target ? t(' · цель ') + short(r.target) : '';
+  const hint = r ? t('Отчёт · ') + (short(r.revision) || t('нет ревизии')) + target : t('Нет сведений о поставке');
   return button('link',() => switchLayer('report'),icon('truck'),hint,icon('arrow-right'));
 }
 function summaryPanel(aside) {
@@ -695,24 +780,34 @@ function summaryPanel(aside) {
     const width = items.length * 1000 / scan.nodes.length;
     meter.append(svg('rect',{x:offset,y:0,width,height:7,class:tone || 'quiet'}));
     offset += width;
-    stats.append(button('item legend',() => go({...defaults,zoom:k === 'file' ? '1' : '2',kind:k}),
-      span(tone,icon(name)),title,count(items.length)));
+    const catalog = scan.mode === 'catalog';
+    const label = k !== 'test' ? title : catalog ? t('Примеры тестов') : t('Тесты по имени');
+    const row = button('item legend',() => go({...defaults,zoom:k === 'file' ? '1' : '2',kind:k}),
+      span(tone,icon(name)),label,count(items.length));
+    if (k === 'test') row.title = catalog ? t('В выборке до пяти примеров на сервис.') :
+      t('Функции test_* и verify_* в доступном коде. Привязки в модели и результаты запусков учитываются отдельно.');
+    stats.append(row);
   }
-  aside.append(section('Состав снимка',el('h2','',objectsLabel(scan.nodes.length)),meter,stats));
-  const connections = div('stack', facts([['Файлов',files.length],['Связей',scan.edges.length],
-    ['Профиль',scan.profile],['Ревизия',short(scan.revision)]]));
-  if (scan.mode === 'commit') connections.append(note('Правки вне коммита не учтены.'));
+  aside.append(section(t('Состав снимка'),el('h2','',objectsLabel(scan.nodes.length)),meter,stats));
+  const connections = div('stack', facts([[t('Файлов'),files.length],[t('Связей'),scan.edges.length],
+    [t('Профиль'),scan.profile],[scan.mode === 'catalog' ? t('ID выборки') : t('Ревизия'),short(scan.revision)]]));
+  if (options.project) connections.append(note(t('Только доступные файлы, указанные в реализации, компонентах и тестах.')));
+  if (scan.mode === 'commit') connections.append(note(t('Правки вне коммита не учтены.')));
   if (scan.partial) connections.append(button('link gold',() => switchLayer('issues'),
-    icon('circle-alert'),'Что пропущено',icon('arrow-right')));
-  aside.append(section('Область анализа', connections));
-  aside.append(section('Проверка',div('stack',
-    button('link',() => switchLayer('scenarios'),icon('workflow'),scan.bindings ? 'Сценарии · ' + cases.size : 'Подключить модель'),
-    reportLink())));
+    icon('circle-alert'),t('Что пропущено'),icon('arrow-right')));
+  aside.append(section(t('Область анализа'), connections));
+  if (embedded && !scan.bindings && !scan.report) return;
+  aside.append(section(t('Проверка'),div('stack',
+    (!embedded || scan.bindings) && button('link',() => switchLayer('scenarios'),
+      icon('workflow'),scan.bindings ? t('Сценарии · ') + cases.size : t('Подключить модель')),
+    (!embedded || options.project || scan.report) && reportLink())));
 }
 
-function sourceButton(n, side = 'head', title = 'Исходник') {
+function sourceButton(n, side = 'head', title = t('Исходник')) {
   const change = changes.get(n.id);
   if (change && change.before?.id === n.id && n.id !== change.after?.id) side = 'base';
+  if (!source || (canRead && !canRead(n,side))) return title === t('Исходник') ?
+    span('muted',t('Исходник недоступен')) : el('code','muted',title);
   const btn = button('action',() => openSource(n,side), icon('file-code-2'), title);
   btn.dataset.source = side;
   return btn;
@@ -720,14 +815,14 @@ function sourceButton(n, side = 'head', title = 'Исходник') {
 async function openSource(n, side) {
   const modal = $('source');
   const revision = side === 'base' ? scan.diff?.base : scan.revision;
-  const panel = div('code-view',note('Загрузка…'));
-  const close = tool('x','Закрыть исходник',() => modal.close());
+  const panel = div('code-view',note(t('Загрузка…')));
+  panel.tabIndex = 0;
+  panel.setAttribute('aria-label',t('Исходник'));
+  const close = tool('x',t('Закрыть исходник'),() => modal.close());
   modal.replaceChildren(div('between',el('code','',address(n)),span('muted',short(revision)),close),panel);
   modal.showModal();
   try {
-    const response = await fetch('/source?' + new URLSearchParams({id:n.id, side}));
-    if (!response.ok) throw Error();
-    const data = await response.json();
+    const data = await source(n,side);
     if (data.path !== n.path) throw Error();
     const lines = data.text.replace(/\r?\n$/,'').split(/\r?\n/);
     const start = Math.max(0, Math.min(n.line - 4, lines.length - 1));
@@ -739,14 +834,19 @@ async function openSource(n, side) {
       panel.replaceChildren(code);
       panel.scrollTop = panel.scrollLeft = 0;
       modal.querySelector('.pager')?.remove();
-      modal.append(div('pager',tool('chevron-left','Строки выше',index && (() => show(Math.max(0,index-300)))),
-        span('muted',`${index+1}–${end} из ${lines.length}`),
-        tool('chevron-right','Строки ниже',end < lines.length && (() => show(end)))));
+      modal.querySelector('.scroll-hint')?.remove();
+      if (panel.scrollWidth > panel.clientWidth) {
+        modal.append(span('muted scroll-hint',icon('arrow-right'),t('Длинные строки можно прокрутить вправо')));
+      }
+      modal.append(div('pager',tool('chevron-left',t('Строки выше'),index && (() => show(Math.max(0,index-300)))),
+        span('muted',`${index+1}–${end}${t(' из ')}${lines.length}`),
+        tool('chevron-right',t('Строки ниже'),end < lines.length && (() => show(end)))));
     };
     if (panel.isConnected) show(start);
   } catch {
-    panel.replaceChildren(empty('file-code-2','Исходник недоступен',
-      'Для просмотра откройте локальный репозиторий с нужной ревизией. Сохранённый снимок содержит только адреса.'));
+    panel.replaceChildren(empty('file-code-2',t('Исходник недоступен'),
+      embedded ? t('Проверьте доступ к файлу и выбранную версию проекта.') :
+        t('Для просмотра откройте локальный репозиторий с нужной ревизией. Сохранённый снимок содержит только адреса.')));
   }
 }
 function diagnostic(d) {
@@ -755,12 +855,12 @@ function diagnostic(d) {
 }
 function diagnostics() {
   const issues = scan.diff?.issues || scan.issues;
-  return div('stack',facts([['Текущая версия',scan.revision],['Основа',scan.diff?.base],['Профиль',scan.profile],
-    ['Режим',lookup({commit:'Коммит Git',index:'Индекс Git',worktree:'Рабочая копия',catalog:'Каталог'},scan.mode)],
-    ['Корни',scan.roots],['Исключения',scan.excluded],['Вне анализа',scan.otherFiles],['Схема',scan.schema],
-    ['Анализатор',scan.analyzer]]),
-    scan.mode === 'commit' && note('Правки вне коммита не учтены.'),
-    el('h3','section-title','Сообщения · ' + issues.length),page(issues,diagnostic));
+  return div('stack',facts([[scan.mode === 'catalog' ? t('ID выборки') : t('Текущая версия'),scan.revision],[t('Основа'),scan.diff?.base],[t('Профиль'),scan.profile],
+    [t('Режим'),lookup({commit:t('Коммит Git'),index:t('Индекс Git'),worktree:t('Рабочая копия'),catalog:t('Каталог')},scan.mode)],
+    [t('Корни'),scan.roots],[t('Исключения'),scan.excluded],[t('Вне анализа'),scan.otherFiles],[t('Схема'),scan.schema],
+    [t('Анализатор'),scan.analyzer]]),
+    scan.mode === 'commit' && note(t('Правки вне коммита не учтены.')),
+    el('h3','section-title',t('Сообщения · ') + issues.length),page(issues,diagnostic));
 }
 function render() {
   const canvas = $('canvas'), n = nodes.get(state.node), layer = state.layer, z = +state.zoom;
@@ -769,12 +869,12 @@ function render() {
   const overviewMode = layer === 'overview' && !state.q;
   if (state.q) {
     const [total, results] = searchResults();
-    title = 'Поиск по снимку';
-    info = 'Найдено · ' + total;
+    title = t('Поиск по снимку');
+    info = t('Найдено · ') + total;
     content = results;
   } else if (overviewMode && z === 0) {
-    title = 'Карта проекта';
-    info = [number(files.length,['файл','файла','файлов']),objectsLabel(scan.nodes.length),number(scan.edges.length,['связь','связи','связей'])].join('  ·  ');
+    title = scan.mode === 'catalog' ? t('Карта сервисов') : options.project ? t('Техническая карта') : t('Карта проекта');
+    info = [number(files.length,[t('файл'),t('файла'),t('файлов')]),objectsLabel(scan.nodes.length),number(scan.edges.length,[t('связь'),t('связи'),t('связей')])].join('  ·  ');
     content = overview();
   } else if (overviewMode && z === 3 && n) {
     title = n.name;
@@ -782,7 +882,7 @@ function render() {
     content = graph(n);
   } else if (overviewMode || layers[layer][2]) {
     title = overviewMode ? state.path || state.folder || levels[z] : title;
-    info = layer === 'tests' ? 'Определения в коде. Сведения о запуске — в поставке.' : '';
+    info = layer === 'tests' ? t('Определения в коде. Сведения о запуске — в поставке.') : '';
     content = nodeList();
   } else if (layer === 'issues') {
     content = diagnostics();
@@ -790,13 +890,14 @@ function render() {
     const scenario = cases.get(state.scenario);
     if (scenario) title = scenario.title;
     info = scenario?.id || scan.bindings?.summary || '';
+    if (options.project && scan.bindings?.testsAvailable === false && !scenario) info = '';
     content = scenarioView(scenario);
   } else if (layer === 'changes' || layer === 'impact') {
     info = scan.diff ? short(scan.diff.base) + ' → ' + short(scan.revision) : '';
     content = comparison(layer);
   } else {
-    title = scan.report?.command === 'plan' ? 'План · ' + (scan.report.title || scan.report.project) : 'Поставка';
-    info = scan.report ? ['Отчёт',scan.report.project,short(scan.report.revision)].filter(Boolean).join(' · ') : '';
+    title = scan.report?.command === 'plan' ? t('План · ') + (scan.report.title || scan.report.project) : t('Поставка');
+    info = scan.report ? [t('Отчёт'),scan.report.project,short(scan.report.revision)].filter(Boolean).join(' · ') : '';
     content = releaseView();
   }
   const heading = div('grow',el('h1','',title),info && note(info));
@@ -804,11 +905,14 @@ function render() {
   if (z !== 3 && (state.q || overviewMode || layers[layer][2] || ['changes','impact'].includes(layer))) {
     const total = filters.filter(f => state[f]).length;
     tools.append(button(total ? 'active action' : 'action',filterDialog,icon('sliders-horizontal'),
-      span('wide','Фильтры'),total || null));
+      span('wide',t('Фильтры')),total || null));
   }
-  if (state.scenario && layer === 'scenarios') tools.append(button('action',()=>switchLayer('scenarios'),icon('list'),'Все'));
+  if (state.scenario && layer === 'scenarios') tools.append(button('action',()=>switchLayer('scenarios'),icon('list'),t('Все')));
   if (z === 3 && n && n.path && n.kind !== 'file' && byPath.has(n.path)) {
-    tools.append(button('action',() => zoomTo(2),icon('files'),span('wide','К файлу')));
+    tools.append(button('action',() => zoomTo(2),icon('files'),span('wide',t('К файлу'))));
+  }
+  if (layer === 'scenarios' && cases.has(state.scenario) && modelLink) {
+    tools.append(modelLink('scenario', state.scenario));
   }
   $('heading').replaceChildren(heading,tools);
   $('zoom').replaceChildren();
@@ -817,32 +921,35 @@ function render() {
   canvas.scrollTop = 0;
   inspector(n);
   $('inspect').scrollTop = 0;
-  document.title = `${title} · ${scan.repo} · Atlas`;
+  if (!embedded) document.title = `${title} · ${scan.repo} · Atlas`;
   wires();
 }
 function start(data) {
   prepare(data);
   readState();
   $('veil').onclick = closePanels;
-  document.querySelector('.brand').append(tool('panel-left-close','Свернуть слои',() => launchPanel('rail')));
+  if (!embedded) root.querySelector('.brand').append(tool('panel-left-close',t('Свернуть слои'),() => launchPanel('rail')));
   $('find').prepend(icon('search'));
   $('search').oninput = e => go({layer:'overview', zoom:'0', path:'', folder:'', q:e.target.value}, !!state.q);
   $('search').onkeydown = e => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       $('canvas').querySelector('button')?.click();
-      if (!document.querySelector('dialog[open]')) $('canvas').focus();
+      if (!root.querySelector('dialog[open]')) $('canvas').focus();
     }
   };
   window.addEventListener('keydown',e => {
-    if (document.querySelector('dialog[open]')) return;
+    const target = e.composedPath()[0];
+    if (e.defaultPrevented || root.querySelector('dialog[open]') ||
+        (embedded && (document.querySelector('dialog[open], body.drawer') ||
+        (target !== $('search') && target.matches?.('input, select, textarea, [contenteditable]'))))) return;
     if (e.key === 'Escape') {
-      if (document.body.classList.contains('show-info') || document.body.classList.contains('show-rail')) closePanels();
+      if (body.classList.contains('show-info') || body.classList.contains('show-rail')) closePanels();
       else if (state.q) go({q:''});
       else $('search').blur();
       return;
     }
-    if (e.target === $('search') && !e.altKey) return;
+    if (target === $('search') && !e.altKey) return;
     if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'k')) {
       closePanels();
       $('search').focus();
@@ -853,16 +960,19 @@ function start(data) {
       zoomTo(Math.max(0,Math.min(3,Number(state.zoom) + (e.key === '-' ? -1 : 1))));
     } else return;
     e.preventDefault();
-  });
-  window.addEventListener('hashchange',()=> { readState(); render(); });
-  window.addEventListener('resize',closePanels);
-  new ResizeObserver(wires).observe($('canvas'));
-  document.fonts.ready.then(wires);
+  }, {signal});
+  if (!embedded) window.addEventListener('hashchange',()=> {
+    fragment = location.hash.slice(1);
+    readState();
+    render();
+  }, {signal});
+  window.addEventListener('resize',closePanels,{signal});
+  const observer = new ResizeObserver(wires);
+  observer.observe($('canvas'));
+  signal.addEventListener('abort', () => observer.disconnect());
+  document.fonts.ready.then(() => { if (!signal.aborted) wires(); });
   render();
 }
-fetch('/snapshot.json').then(r => r.json()).then(start).catch(err => {
-  $('canvas').replaceChildren(empty('octagon-alert','Не удалось открыть карту',err.message));
-});
 
 // Review projections. Keep the two revisions separate, even when both contain
 // a symbol with the same ID. An inferred impact is never a recorded test run.
@@ -876,7 +986,7 @@ function deltaInfo(change) {
     panel.append(sourceButton(n,side,hint));
   }
   if (change.candidates?.length) {
-    panel.append(details('Возможные соответствия',page(change.candidates,id => jump(id),5,'stack')));
+    panel.append(details(t('Возможные соответствия'),page(change.candidates,id => jump(id),5,'stack')));
   }
   return panel;
 }
@@ -888,42 +998,44 @@ function impactPaths(entry) {
 function comparison(layer) {
   const impact = layer === 'impact';
   const data = impact ? scan.impact : scan.diff;
-  if (!data) return empty('git-pull-request','Нужна вторая ревизия',
-    'Укажите основу сравнения в локальном репозитории. Снимки будут собраны с одними настройками.',
+  if (!data && options.project) return empty('git-pull-request',t('Нужна вторая ревизия'),
+    t('Выберите версию в списке «Сравнить» над картой. Доступны версии из истории этой ветки.'));
+  if (!data) return empty('git-pull-request',t('Нужна вторая ревизия'),
+    t('Укажите основу сравнения в локальном репозитории. Снимки будут собраны с одними настройками.'),
     './atlas view --base HEAD~1');
   const root = div('stack');
-  if (data.partial) root.append(label('circle-alert','Часть данных недоступна. Список может быть неполным.','gold'));
+  if (data.partial) root.append(label('circle-alert',t('Часть данных недоступна. Список может быть неполным.'),'gold'));
   if (!impact) {
     const filtered = data.changes.filter(x => selected(x.after || x.before));
     const show = entries => page(entries, d => div('review-entry',row(d.after || d.before),
-      details('Адреса и поля',deltaInfo(d))), 20);
+      details(t('Адреса и поля'),deltaInfo(d))), 20);
     const shifts = filtered.filter(d => d.status === 'relocated');
-    root.append(note('Объектов · ' + filtered.length + '   Связей в сравнении · ' + data.edges.length));
-    if (shifts.length) root.append(details('Сдвиги строк · ' + shifts.length,show(shifts)));
+    root.append(note(t('Объектов · ') + filtered.length + t('   Связей в сравнении · ') + data.edges.length));
+    if (shifts.length) root.append(details(t('Сдвиги строк · ') + shifts.length,show(shifts)));
     const main = filtered.filter(d => d.status !== 'relocated');
     if (main.length) root.append(show(main));
-    if (data.edges.length) root.append(details('Изменения связей · ' + data.edges.length,
+    if (data.edges.length) root.append(details(t('Изменения связей · ') + data.edges.length,
       page(data.edges,e => div('wrap review-entry',badge(e.status),jump(e.source),relation(e),jump(e.target)),20)));
     return root;
   }
-  if (data.truncated) root.append(label('circle-alert','Пути показаны частично. Глубина до ' + data.depth + ' шагов.','gold'));
-  root.append(note('Технические связи помогают выбрать проверки. Остальные тесты тоже могут потребоваться.'));
+  if (data.truncated) root.append(label('circle-alert',t('Пути показаны частично. Глубина до ') + data.depth + t(' шагов.'),'gold'));
+  root.append(note(t('Технические связи помогают выбрать проверки. Остальные тесты тоже могут потребоваться.')));
   const matches = data.items.filter(item => selected(nodes.get(item.id) || item));
-  if (!matches.length) root.append(note('Для выбранных условий потребителей в выдаче нет.'));
+  if (!matches.length) root.append(note(t('Для выбранных условий потребителей в выдаче нет.')));
   const grouped = group(matches, item => item.degree + '-' + item.status);
   for (const entries of grouped.values()) {
     const {degree,status} = entries[0];
-    const title = statusName(degree) + ' влияние · ' + statusName(status).toLowerCase() + ' · ' + entries.length;
+    const title = statusName(degree) + t(' влияние · ') + statusName(status).toLowerCase() + ' · ' + entries.length;
     const section = details(title,page(entries, item => div('review-entry',row(nodes.get(item.id) || item),
-      details('Пути влияния · ' + item.paths.length,impactPaths(item))),12));
+      details(t('Пути влияния · ') + item.paths.length,impactPaths(item))),12));
     section.open = degree === 'direct' && status === 'existing';
     root.append(section);
   }
   const bindings = data.bindings || [];
-  if (bindings.length) root.prepend(details('Затронутые привязки · ' + bindings.length,
+  if (bindings.length) root.prepend(details(t('Затронутые привязки · ') + bindings.length,
     page(bindings,b => div('review-entry stack',div('wrap',jump(b.node),statusName(b.side),statusName(b.status)),
       b.scenario && (b.side !== 'base' && cases.has(b.scenario) ? scenarioButton(b.scenario) : note(b.title)),
-      facts([['Шаг',b.step],['Владелец',b.owner],['Ожидания',b.expectations],['Тесты',b.tests],['Пробелы',b.gaps]])),10)));
+      facts([[t('Шаг'),b.step],[t('Владелец'),b.owner],[t('Ожидания'),b.expectations],[t('Тесты'),b.tests],[t('Пробелы'),b.gaps]])),10)));
   return root;
 }
 function requirementButton(id) {
@@ -931,34 +1043,39 @@ function requirementButton(id) {
   const title = rule?.title || id;
   function open() {
     const linked = [...cases.values()].filter(s => s.requirements.includes(id));
-    showDialog(title,el('code','muted',id),note(rule?.text || 'Описание отсутствует'),
-      el('h3','','Сценарии · ' + linked.length),page(linked,scenario => {
+    showDialog(title,el('code','muted',id),note(rule?.text || t('Описание отсутствует')),
+      modelLink?.('requirement',id),
+      el('h3','',t('Сценарии · ') + linked.length),page(linked,scenario => {
         const btn = scenarioButton(scenario.id);
         btn.addEventListener('click',() => $('settings').close());
         return btn;
       },8,'stack'));
   }
   const link = button('link',open,icon('layers'),title,icon('arrow-up-right'));
-  link.title = 'Требование · ' + id;
+  link.title = t('Требование · ') + id;
   link.dataset.requirement = id;
   return link;
 }
 function scenarioView(scenario) {
-  if (!scan.bindings) return empty('workflow','Подключите модель Atlas',
-    'Укажите путь к модели, чтобы увидеть шаги, условия и ожидаемые результаты рядом с кодом.',
+  if (!scan.bindings) return empty('workflow',t('Подключите модель Atlas'),
+    t('Укажите путь к модели, чтобы увидеть шаги, условия и ожидаемые результаты рядом с кодом.'),
     './atlas view --model examples/atlas');
+  const restricted = scan.bindings.testsAvailable === false;
+  const unavailable = t('Для этой области тесты недоступны');
   if (!scenario) {
     const gaps = scan.bindings.gaps || [];
     const panel = div('');
-    if (gaps.length) panel.append(details('Ожидания без подтверждённой проверки · ' + gaps.length,
+    if (restricted) panel.append(note(unavailable));
+    else if (gaps.length) panel.append(details(t('Ожидания без подтверждённой проверки · ') + gaps.length,
       page(gaps,g => div('diagnostic',scenarioButton(g.scenario),note(g.title)),10)));
     panel.append(page([...cases.values()], s => {
       const covered = s.expectations.filter(e => !e.gap).length;
       const btn = scenarioButton(s.id);
       btn.className = 'item';
       btn.replaceChildren(span('red',icon('workflow')),div('grow',el('b','',s.title),div('muted',s.id)),
-        span(covered < s.expectations.length ? 'gold' : 'green',covered + ' из ' + s.expectations.length),icon('chevron-right'));
-      btn.title = 'Ожидания с привязками к тестам';
+        restricted ? span('muted') : span(covered < s.expectations.length ? 'gold' : 'green',covered + t(' из ') + s.expectations.length),
+        icon('chevron-right'));
+      btn.title = restricted ? unavailable : t('Ожидания с привязками к тестам');
       return btn;
     },30,'list'));
     return panel;
@@ -970,17 +1087,18 @@ function scenarioView(scenario) {
     return div('step',span('number',index + 1),div('grow',el('b','',step.title),
       div('wrap',span('quiet',[step.from,step.to].filter(Boolean).join(' → ')),
         step.condition && span('gold',text(step.condition))),
-      div('wrap',el('code','muted',step.transition),ref?.node ? jump(ref.node) : span('muted','Нет обработчика'),
+      div('wrap',el('code','muted',step.transition),ref?.node ? jump(ref.node) : span('muted',s.implementation === 'unknown' ? t('Реализация недоступна') : t('Нет обработчика')),
         ref && span('muted',statusName(ref.status)))));
   },25);
   const checks = page(s.expectations, expectation => {
     const entry = div('check',div('wrap',el('b','',expectation.title),el('code','muted',expectation.id)));
+    if (restricted) return entry;
     const links = div('wrap');
-    if (expectation.gap) links.append(label('circle-alert','Нет подтверждённой проверки','gold'));
+    if (expectation.gap) links.append(label('circle-alert',t('Нет подтверждённой проверки'),'gold'));
     for (const name of expectation.declaredTests || expectation.tests) {
       const item = tests.get(name);
       const active = item?.node && item.node === state.node;
-      const title = (active ? 'Этот тест · ' : '') + name;
+      const title = (active ? t('Этот тест · ') : '') + name;
       const btn = item?.node ? nodeButton(nodes.get(item.node),'jump' + (active ? ' active' : ''),icon('flask-conical'),title)
         : el('code','',name);
       links.append(btn);
@@ -994,67 +1112,67 @@ function scenarioView(scenario) {
   const direct = s.directRequirements?.map(r => r.id) || s.requirements;
   const related = s.relatedRequirements || [];
   const intent = div('intent',
-    div('wrap',span('muted','Прямые требования · ' + direct.length),
+    div('wrap',span('muted',t('Прямые требования · ') + direct.length),
       direct.length ? page(direct,requirementButton,6,'wrap') : null),
-    related.length ? details('Через общие шаги · ' + related.length, page(related,requirementButton,8,'wrap')) : null);
-  return div('scenario',intent,facts([['Условие',s.given],['Владелец',s.owner],
-    ['По модели',statusName(s.implementation)]]),
-    el('h3','section-title','Путь по модели'),steps,
-    el('h3','section-title',`Ожидания с тестами · ${covered} из ${s.expectations.length}`),
-    note('Привязки в модели. Для проверки результата запуска откройте поставку.'),
-    node?.kind === 'test' && note('В фокусе · ' + node.name),checks);
+    related.length ? details(t('Через общие шаги · ') + related.length, page(related,requirementButton,8,'wrap')) : null);
+  return div('scenario',intent,facts([[t('Условие'),s.given],[t('Владелец'),s.owner],
+    [t('По модели'),statusName(s.implementation)]]),
+    el('h3','section-title',t('Путь по модели')),steps,
+    el('h3','section-title',restricted ? t('Ожидания') : t('Ожидания с тестами · ') + covered + t(' из ') + s.expectations.length),
+    note(restricted ? unavailable : t('Привязки в модели. Для проверки результата запуска откройте поставку.')),
+    node?.kind === 'test' && note(t('В фокусе · ') + node.name),checks);
 }
 function releaseView() {
   const r = scan.report;
-  if (!r) return empty('truck','Нет сведений о поставке',
-    'Сформируйте отчёт командой release или plan и откройте его со снимком нужной ревизии.',
+  if (!r) return empty('truck',t('Нет сведений о поставке'),
+    t('Сформируйте отчёт командой release или plan и откройте его со снимком нужной ревизии.'),
     './atlas view --report report.json');
   if (!(r.schema === 'atlas-plan/1' && r.command === 'plan' && Array.isArray(r.items) ||
-        r.schema === 'atlas-release/1' && r.command === 'release' && Array.isArray(r.results))) return empty('circle-alert','Неизвестный отчёт',
-    'Поддерживаются результаты команд release и plan.');
-  const available = r.available == null ? 'Неизвестно' : r.available ? 'Включено' : 'Выключено';
+        r.schema === 'atlas-release/1' && r.command === 'release' && Array.isArray(r.results))) return empty('circle-alert',t('Неизвестный отчёт'),
+    t('Поддерживаются результаты команд release и plan.'));
+  const available = r.available == null ? t('Неизвестно') : r.available ? t('Включено') : t('Выключено');
   const panel = div('stack report');
   const matched = scan.revision === r.revision && (!r.profile || scan.profile === r.profile)
     && (!scan.bindings || scan.bindings.product === r.project)
     && (!r.modelDigest || !scan.bindings || r.modelDigest === scan.bindings.modelDigest);
   if (!matched) {
-    panel.append(label('circle-alert','Отчёт не подтверждает текущий снимок. Проверьте проект, ревизию и профиль.','gold'));
+    panel.append(label('circle-alert',t('Отчёт не подтверждает текущий снимок. Проверьте проект, ревизию и профиль.'),'gold'));
   }
-  const provenance = details('Основание отчёта',facts([['Версия формата',r.schema],
-    ['Проект',r.project],['Основа',r.base],['Цель',r.target],['Ревизия',r.revision],['Источник',r.publisher],
-    ['Цель согласована',r.decision ? r.decision === 'approve' : null],['Сборка совпала',r.releaseMatched],
-    ['Модель совпала',r.modelMatched],['Отпечаток',r.fingerprint]]));
+  const provenance = details(t('Основание отчёта'),facts([[t('Версия формата'),r.schema],
+    [t('Проект'),r.project],[t('Основа'),r.base],[t('Цель'),r.target],[t('Ревизия'),r.revision],[t('Источник'),r.publisher],
+    [t('Цель согласована'),r.decision ? r.decision === 'approve' : null],[t('Сборка совпала'),r.releaseMatched],
+    [t('Модель совпала'),r.modelMatched],[t('Отпечаток'),r.fingerprint]]));
   panel.append(note(r.summary),provenance);
   if (matched) {
-    const link = button('link',() => switchLayer('issues'),icon('git-branch'),'Снимок ' + short(r.revision),icon('arrow-right'));
+    const link = button('link',() => switchLayer('issues'),icon('git-branch'),t('Снимок ') + short(r.revision),icon('arrow-right'));
     panel.append(link);
   }
-  panel.append(facts([['Цель',r.target],
-    ['Сборка',r.build],['Образ',r.artifact],['Среда',r.environment],['Аудитория',r.audience],
-    ['Функция',r.feature],['Доступность',available],['Состояние',statusName(r.status)],['На дату',r.asOf]]));
+  panel.append(facts([[t('Цель'),r.target],
+    [t('Сборка'),r.build],[t('Образ'),r.artifact],[t('Среда'),r.environment],[t('Аудитория'),r.audience],
+    [t('Функция'),r.feature],[t('Доступность'),available],[t('Состояние'),statusName(r.status)],[t('На дату'),r.asOf]]));
   if (r.command === 'plan') {
-    for (const [key,label] of [['unexpected','Зависимости вне плана'],['conflicts','Конфликты']]) {
+    for (const [key,label] of [['unexpected',t('Зависимости вне плана')],['conflicts',t('Конфликты')]]) {
       if (r[key]?.length) panel.append(el('h3','gold',label),page(r[key],item => el('code','',item),10,'stack'));
     }
-    for (const [key,title] of [['intended','Основа → цель'],['actual','Основа → снимок'],['deviations','Отклонения от цели']]) {
+    for (const [key,title] of [['intended',t('Основа → цель')],['actual',t('Основа → снимок')],['deviations',t('Отклонения от цели')]]) {
       const d = r[key];
-      if (d) panel.append(details(title,facts([['Добавлено',d.added],['Изменено',d.changed],
-        ['Удалено',d.removed],['Новые зависимости',d.dependenciesAdded],['Удалённые зависимости',d.dependenciesRemoved]])));
+      if (d) panel.append(details(title,facts([[t('Добавлено'),d.added],[t('Изменено'),d.changed],
+        [t('Удалено'),d.removed],[t('Новые зависимости'),d.dependenciesAdded],[t('Удалённые зависимости'),d.dependenciesRemoved]])));
     }
-    panel.append(el('h3','section-title','Ожидания'),page(r.items,item => div('review-entry stack',
+    panel.append(el('h3','section-title',t('Ожидания')),page(r.items,item => div('review-entry stack',
       div('wrap',badge(item.status),el('b','',item.title)),
-      facts([['Сценарий',item.scenario],['Ожидание',item.expectation],['По модели',statusName(item.implementation)],
-        ['Тесты',item.tests?.length ? item.tests : 'Нет привязки'],['Не найдены',item.missingTests],['Результат',statusName(item.result)],
-        ['Совпадает с целью',item.samePromise],['Доступность',available]])),12));
+      facts([[t('Сценарий'),item.scenario],[t('Ожидание'),item.expectation],[t('По модели'),statusName(item.implementation)],
+        [t('Тесты'),item.tests?.length ? item.tests : t('Нет привязки')],[t('Не найдены'),item.missingTests],[t('Результат'),statusName(item.result)],
+        [t('Совпадает с целью'),item.samePromise],[t('Доступность'),available]])),12));
   } else {
-    panel.append(page(r.issues || [],note),el('h3','section-title','Наблюдения'),
-      facts([['Запуск',r.run],['Среда запуска',r.testEnvironment],['Дата',r.testedAt],['Область',lookup({deployment:'Развёртывание',build:'Сборка'},r.testScope)]]),
+    panel.append(page(r.issues || [],note),el('h3','section-title',t('Наблюдения')),
+      facts([[t('Запуск'),r.run],[t('Среда запуска'),r.testEnvironment],[t('Дата'),r.testedAt],[t('Область'),lookup({deployment:t('Развёртывание'),build:t('Сборка')},r.testScope)]]),
       r.results.length ? page(r.results,test => div('review-entry',div('wrap',badge(test.status),
-        el('b','',test.test)),note(text(test.checks))),20) : note('Нет результатов проверок по этой сборке.'));
-    for (const [key,title] of [['deployments','Развёртывания'],['observations','История запусков'],['migrations','Миграции']]) {
+        el('b','',test.test)),note(text(test.checks))),20) : note(t('Нет результатов проверок по этой сборке.')));
+    for (const [key,title] of [['deployments',t('Развёртывания')],['observations',t('История запусков')],['migrations',t('Миграции')]]) {
       if (r[key]?.length) panel.append(details(title + ' · ' + r[key].length,
-        page([...r[key]].reverse(),ev => div('review-entry',facts([['ID',ev.id],['Дата',ev.created],['Среда',ev.environment],
-          ['Сборка',ev.build],['Образ',ev.artifact],['Включено',ev.enabled],['Состояние',statusName(ev.status)]])),10)));
+        page([...r[key]].reverse(),ev => div('review-entry',facts([['ID',ev.id],[t('Дата'),ev.created],[t('Среда'),ev.environment],
+          [t('Сборка'),ev.build],[t('Образ'),ev.artifact],[t('Включено'),ev.enabled],[t('Состояние'),statusName(ev.status)]])),10)));
     }
   }
   return panel;
@@ -1076,7 +1194,7 @@ function folderMap() {
     edges.get(key).items.push(e);
   }
   if (!edges.size) return null;
-  const name = key => key === '.' ? 'В корне' : key;
+  const name = key => key === '.' ? t('В корне') : key;
   const ranked = [...edges.values()].sort((a,b) => b.items.length - a.items.length);
   const links = ranked.slice(0,4);
   function open(pair) {
@@ -1098,7 +1216,7 @@ function folderMap() {
   function card(key) {
     const target = button('directory',() => go({...defaults,folder:key,zoom:'1'}),
       div('row',icon(key === '.' ? 'boxes' : 'files'),el('b','ellipsis',name(key))),
-      span('muted','Файлов · ' + fileCounts.get(key)));
+      span('muted',t('Файлов · ') + fileCounts.get(key)));
     target.title = name(key);
     target.dataset.directory = key;
     return target;
@@ -1117,7 +1235,7 @@ function folderMap() {
     links.every(({a,b}) => levels.get(a) === levels.get(b)+1);
   if (draw) {
     for (let i=columns.size-1;i>=0;i--) diagram.append(div('cluster',columns.get(i).map(card)));
-    const arrows = svg('svg',{'aria-label':'Число связей между каталогами'});
+    const arrows = svg('svg',{'aria-label':t('Число связей между каталогами')});
     diagram.append(arrows);
     diagram.reflow = () => {
       const area = diagram.getBoundingClientRect();
@@ -1144,9 +1262,81 @@ function folderMap() {
       }
     };
   }
-  const panel = div('directory-map',div('between section-title',el('h3','','Связи каталогов'),
-    span('muted','Число связей · нажмите для разбора')),draw && diagram,div(draw ? 'pairs fallback' : 'pairs',links.map(pairRow)));
-  if (ranked.length > links.length) panel.append(details('Другие связи · ' + (ranked.length-links.length),
+  const panel = div('directory-map',div('between section-title',el('h3','',t('Связи каталогов')),
+    span('muted',t('Число связей · нажмите для разбора'))),draw && diagram,div(draw ? 'pairs fallback' : 'pairs',links.map(pairRow)));
+  if (ranked.length > links.length) panel.append(details(t('Другие связи · ') + (ranked.length-links.length),
     page(ranked.slice(links.length),pairRow,8,'pairs')));
   return panel;
+}
+
+function embeddedShell() {
+  const part = (tag,id,...children) => {
+    const element = el(tag,'',...children);
+    element.id = id;
+    return element;
+  };
+  const sheet = el('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = '/view.css';
+  body.hidden = true;
+  sheet.onload = () => {
+    if (signal.aborted) return;
+    body.hidden = false;
+    wires();
+  };
+  sheet.onerror = () => {
+    if (!signal.aborted) root.replaceChildren(note(t('Не удалось загрузить стили карты. Обновите страницу.')));
+  };
+  const query = part('input','search');
+  query.type = 'search';
+  query.autocomplete = 'off';
+  query.spellcheck = false;
+  const fitSearch = () => {
+    query.placeholder = matchMedia('(max-width: 380px)').matches ? t('Поиск') : t('Поиск по снимку');
+  };
+  fitSearch();
+  window.addEventListener('resize', fitSearch, {signal});
+  query.setAttribute('aria-label',t('Поиск по снимку'));
+  const canvas = part('div','canvas');
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label',t('Содержимое карты'));
+  body.className = 'embedded';
+  if (!host.childElementCount) body.classList.add('no-controls');
+  body.append(part('nav','rail',part('div','layers'),part('div','foot')),
+    el('header','',part('div','history'),part('label','find',query,el('kbd','','/')),
+      el('slot'),part('div','tools')),
+    el('section','map',part('div','heading'),canvas,part('div','zoom')),
+    part('aside','inspect'),part('button','veil'),part('dialog','source'),part('dialog','settings'));
+  root.append(sheet,body);
+  for (const [id,label] of [['rail',t('Слои карты')],['zoom',t('Масштаб карты')],['inspect',t('Сведения об объекте')],
+    ['veil',t('Закрыть панель')],['source',t('Исходник')],['settings',t('Настройки карты')]]) {
+    $(id).setAttribute('aria-label',label);
+  }
+  $('zoom').setAttribute('role','group');
+}
+
+function destroy() {
+  cleanup.abort();
+  for (const dialog of root.querySelectorAll('dialog[open]')) dialog.close();
+  if (embedded) root.replaceChildren();
+}
+try {
+  if (embedded) embeddedShell();
+  start(snapshot);
+  return destroy;
+} catch (error) {
+  destroy();
+  throw error;
+}
+}
+
+if (document.querySelector('script[data-lens-standalone]')) {
+  const source = async (n, side) => {
+    const response = await fetch('/source?' + new URLSearchParams({id:n.id,side}));
+    if (!response.ok) throw Error();
+    return response.json();
+  };
+  fetch('/snapshot.json').then(r => r.json()).then(data => mountLens(document,data,{source})).catch(err => {
+    document.getElementById('canvas').textContent = 'Не удалось открыть карту. ' + err.message;
+  });
 }

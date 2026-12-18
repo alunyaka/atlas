@@ -5,6 +5,7 @@ import hmac
 import json
 import logging
 import os
+import sqlite3
 import threading
 import time
 from http import HTTPStatus
@@ -14,6 +15,8 @@ from urllib.parse import parse_qs
 from . import catalog, pipeline, plugins
 from pathlib import Path
 from .admin import Store, digest, home, permissions
+from .lens import catalog as directory, catalog_store
+from .lens.viewer import STATIC as VIEW_ASSETS
 from .repo import Conflict, RepoError
 from .service import Problem, Project, require
 from .web import static_file
@@ -34,6 +37,7 @@ POST = {
     "run",
     "scan",
     "decision",
+    "catalog/v1/publish",
 }
 GET = {
     "layer-status",
@@ -50,6 +54,11 @@ GET = {
     "reconcile",
     "file",
     "files",
+    "lens",
+    "catalog/v1/services",
+    "catalog/v1/packages",
+    "catalog/v1/contracts",
+    "catalog/v1/map",
 }
 LOG = logging.getLogger("atlas")
 LIMIT = 16 * 1024 * 1024
@@ -141,7 +150,11 @@ class App:
                 data = self.api(action, env, headers)
             else:
                 require(method in ("GET", "HEAD"), "Метод не поддерживается", 405)
-                resource = static_file(path)
+                if path in ("/view.js", "/view.css"):
+                    asset, mime = VIEW_ASSETS[path]
+                    resource = mime + "; charset=utf-8", asset.read_bytes()
+                else:
+                    resource = static_file(path)
                 require(resource, "Страница не найдена", 404)
                 kind, data = resource
                 # Hash-only navigation can revalidate the SVG sprite.
@@ -168,12 +181,83 @@ class App:
             ("Set-Cookie", self.cookie + "=" + token + flags + ("; Secure" if self.secure else ""))
         )
 
-    def api(self, action, env, headers):
+    def service(self, pid, ci_token=None):
+        """Resolve the current configuration in the same lock as project edits."""
+        with self.lock:
+            if pid not in self.projects or ci_token is not None:
+                with self.state.db() as db:
+                    latest = db.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+                    require(latest, "Проект недоступен", 404)
+                    if ci_token is not None:
+                        require(latest["token"] == ci_token)
+                if pid not in self.projects:
+                    self.projects[pid] = Project(self.state, latest)
+            return self.projects[pid]
+
+    def catalog_api(self, action, env, query, projects=None):
+        """Explicit Bearer credentials never fall back to a browser session."""
+        kind = action.rsplit("/", 1)[1]
+        write = kind == "publish"
         try:
-            args = parse_qs(env.get("QUERY_STRING", ""), max_num_fields=20)
+            length = env.get("CONTENT_LENGTH") or "0"
+            require(length.isdecimal() and not env.get("HTTP_TRANSFER_ENCODING"), "Неверная длина", 400)
+            require(write or int(length) == 0, "Неожиданное тело запроса", 400)
+            if projects is not None:
+                from .lens import organization
+
+                def read(p):
+                    return self.service(p["id"]).execute(
+                        "lens-index", {"id": "Atlas"}, p["rights"], "", {}, {}
+                    )
+
+                result = organization.search(self.state, projects, read, kind, query)
+            else:
+                header = env.get("HTTP_AUTHORIZATION", "")
+                require(header.startswith("Bearer "), "Требуется ключ каталога", 401)
+                token = header[7:]
+                config = self.state.home / "catalog.json"
+                db = self.state.home / "catalog.sqlite3"
+                require(config.is_file() and not config.is_symlink(),
+                        "Каталог не настроен для работы с ключами", 503)
+                doc = None
+                if write:
+                    catalog_store.authorize(catalog_store.registry(config), token, write=True)
+                    require(not query, "Публикация не принимает параметры", 400)
+                    require(env.get("CONTENT_TYPE", "").partition(";")[0].strip().lower() == "application/json",
+                            "Нужен JSON", 415)
+                    require(0 < int(length) <= catalog_store.MAX_BYTES, "Допустимый размер до 8 МиБ", 413)
+                    raw = env["wsgi.input"].read(int(length))
+                    require(len(raw) == int(length), "Получена часть снимка", 400)
+                    doc = catalog_store.parse_json(raw)
+                result = directory.dispatch(config, db, token, kind, query, doc)
+            body = catalog_store.canonical(result).encode()
+            require(len(body) <= directory.MAX_RESPONSE, "Уменьшите размер страницы", 413)
+            return body
+        except Problem:
+            raise
+        except catalog_store.CatalogError as exc:
+            raise Problem(exc.status, str(exc)) from None
+        except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
+            raise Problem(400, "Проверьте параметры каталога") from None
+        except (OSError, sqlite3.Error):
+            raise Problem(503, "Каталог недоступен. Проверьте конфигурацию.") from None
+
+    def api(self, action, env, headers):
+        is_directory = action.startswith("catalog/v1/")
+        strict = is_directory or action == "lens"
+        try:
+            args = parse_qs(env.get("QUERY_STRING", ""), max_num_fields=20,
+                            keep_blank_values=strict, strict_parsing=strict)
             query = {k: v[0] for k, v in args.items()}
         except ValueError:
             raise Problem(400, "Некорректные параметры") from None
+        if strict:
+            require(all(len(v) == 1 for v in args.values()), "Повторяются параметры", 400)
+        if is_directory and (action in POST or "HTTP_AUTHORIZATION" in env):
+            return self.catalog_api(action, env, query)
+        if action == "lens":
+            require(set(query) <= {"project", "branch", "revision", "base", "layer"},
+                    "Проверьте параметры карты", 400)
         project = query.get("project", "")
         branch = query.get("branch", "")
         if action == "publish":
@@ -333,20 +417,27 @@ class App:
                         "administrator": administrator,
                         "projects": [{k: p[k] for k in ("id", "title", "base")} for p in projects],
                     }
-                config = next((p for p in projects if p["id"] == project), None)
-                require(config)
-                access = config["rights"]
+                if not is_directory:
+                    config = next((p for p in projects if p["id"] == project), None)
+                    require(config)
+                    access = config["rights"]
 
-        with self.lock:
-            if project not in self.projects or ci:
-                with self.state.db() as db:
-                    latest = db.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
-                    if ci:
-                        require(latest["token"] == config["token"])
-            if project not in self.projects:
-                self.projects[project] = Project(self.state, latest)
-            service = self.projects[project]
-        return service.execute(action, user, access, branch, query, payload(env) if action in POST else {})
+        if is_directory:
+            result = self.catalog_api(action, env, query, projects)
+        else:
+            if action == "lens":
+                require(any(access[key] != "none" for key in ("code", "tests")))
+            service = self.service(project, config["token"] if ci else None)
+            result = service.execute(action, user, access, branch, query, payload(env) if action in POST else {})
+        if is_directory or action == "lens":
+            # A cold scan can outlive a session or concurrent grant change.
+            # Never keep a database transaction open across repository I/O.
+            with self.state.db() as db:
+                active = db.execute("SELECT 1 FROM sessions WHERE id=? AND user=? AND expiry>?",
+                                    (token, user["id"], int(time.time()))).fetchone()
+                require(active and self.state.access(db, user["id"], token) == projects,
+                        "Доступ изменился. Обновите страницу.")
+        return result
 
 
 def create_app():

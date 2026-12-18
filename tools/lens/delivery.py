@@ -119,8 +119,17 @@ class _Symbols:
             return False
         return not self.partial
 
-    def find(self, path, symbol, old):
+    def exact(self, path, symbol, *, module=False):
         direct = self.lookup.get((path, symbol), [])
+        if direct or not module or not path or not path.endswith(".py") or not symbol:
+            return direct
+        # A Python implementation can include its complete module path in
+        # the DSL. An actual Class.method on this file always takes precedence.
+        prefix = path[:-3].removesuffix("/__init__").replace("/", "::") + "::"
+        return self.lookup.get((path, symbol.removeprefix(prefix)), [])
+
+    def find(self, path, symbol, old, *, module=False):
+        direct = self.exact(path, symbol, module=module)
         if direct:
             return direct, len(direct) == 1
         candidates = {n["id"]: n for n in self.names.get(symbol, [])}
@@ -259,9 +268,10 @@ def bind(snapshot, model, *, base=None, previous=None, history=None, decisions=(
             key = f"{role}:{name}"
             path, symbol, span = _address(obj, role)
             old_obj = prior[table].get(name)
-            original = before.lookup.get(_address(old_obj, role)[:2], []) if old_obj and before else []
+            module = role == "implement"
+            original = before.exact(*_address(old_obj, role)[:2], module=module) if old_obj and before else []
             old = original[0] if len(original) == 1 else None
-            candidates, direct = symbols.find(path, symbol, old)
+            candidates, direct = symbols.find(path, symbol, old, module=module)
             by_id = {node["id"]: node for node in candidates}
             prior_choice = latest.get(key, {})
             request = proposed.pop(key, None)

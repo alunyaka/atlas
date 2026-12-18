@@ -98,15 +98,18 @@ def _packages(doc, opts, allowed, aliases, files):
         yield row
 
 
-def _rows(config, db, grant, opts):
+def _rows(config, documents, grant, opts):
     aliases = {k.casefold(): {v.casefold() for v in values}
                for k, values in config.get('aliases', {}).items()}
     visible_docs = []
     project_langs = defaultdict(set)
-    for doc, published, stale in visible(config, db, grant):
+    for doc, published, stale in documents:
         sid = doc['service']
         settings = config['services'][sid]
         if not _matches(opts, project=doc['project'], profile=doc['profile']):
+            continue
+        if ('origin' in doc and opts['scope'] != 'all' and doc['nodes']
+                and not any(_scope(node, opts['scope']) for node in doc['nodes'])):
             continue
         files = {idx for idx, n in enumerate(doc['nodes'])
                  if n['kind'] == 'file' and _scope(n, opts['scope'])}
@@ -130,9 +133,15 @@ def _rows(config, db, grant, opts):
         entry = {k: doc[k] for k in ('service', 'project', 'profile', 'revision', 'build', 'partial')}
         entry.update(owner=settings['owner'], contact=settings.get('contact'), published=published,
                      stale=stale, languages=sorted(languages), packages=packages, adjacent=neighbor)
+        if 'origin' in doc:
+            entry.update({key: doc[key] for key in ('origin', 'title', 'layer', 'projectRevision')})
         if allowed:
             entry.update(repo=doc['repo'], branch=doc['branch'], layers=doc['layers'])
-            examples = [_address(n) for n in doc['nodes'] if n['kind'] == 'test']
+            if doc.get('origin') == 'live':
+                entry.update(files=[_address(doc['nodes'][i]) for i in sorted(selected)[:5]],
+                             moreFiles=len(selected) > 5)
+            examples = [_address(n) for n in doc['nodes'] if n['kind'] == 'test'
+                        and ('origin' not in doc or _scope(n, opts['scope']))]
             entry['tests'] = examples[:5]
             entry['moreTests'] = len(examples) > 5
         yield entry
@@ -152,7 +161,9 @@ def _versions(rows):
         for pkg in row['packages']:
             key = tuple(pkg.get(k) for k in ('ecosystem', 'name', 'version', 'group', 'classifier', 'scalaBinary'))
             groups[key].setdefault(row['service'], {
-                k: row[k] for k in ('service', 'owner', 'project', 'profile', 'revision', 'published', 'stale')})
+                k: row[k] for k in ('service', 'owner', 'project', 'profile', 'revision', 'published', 'stale',
+                                    'origin', 'title', 'branch', 'layer', 'projectRevision', 'partial')
+                if k in row and (k not in ('branch', 'partial') or 'origin' in row)})
     return [{'ecosystem': k[0], 'name': k[1], 'version': k[2], 'count': len(group),
              'group': k[3], 'classifier': k[4], 'scalaBinary': k[5],
              'services': list(group.values())[:50], 'moreServices': len(group) > 50}
@@ -162,6 +173,11 @@ def _versions(rows):
 def search(config, db, token, kind, options):
     """Filter after authorization, before counts, pagination, aggregation and export."""
     grant = authorize(config, token)
+    opts = validate_options(kind, options)
+    return query_page(config, visible(config, db, grant), grant, kind, opts)
+
+
+def validate_options(kind, options):
     require(kind in ('services', 'packages', 'map', 'contracts') and set(options) <= set(FILTERS))
     opts = {'scope': 'runtime', 'mode': 'service', 'limit': '25', 'offset': '0', **options}
     require(all(label(str(v)) for v in opts.values()))
@@ -172,10 +188,17 @@ def search(config, db, token, kind, options):
     require(0 < limit <= 100 and 0 <= offset <= 10**9)
     if kind == 'contracts':
         require(set(options) <= {'owner', 'version', 'limit', 'offset'})
+    return opts
+
+
+def query_page(config, documents, grant, kind, opts, *, partial=None):
+    """Page only pre-authorized services. A session can also report unavailable sources."""
+    limit, offset = int(opts['limit']), int(opts['offset'])
+    if kind == 'contracts':
         rows = [c for c in config.get('publicContracts', [])
                 if _matches(opts, owner=c['owner'], version=c['version'])]
     else:
-        rows = list(_rows(config, db, grant, opts))
+        rows = list(_rows(config, documents, grant, opts))
     if kind == 'packages':
         rows = _versions(rows)
     items = rows[offset:offset + limit]
@@ -189,7 +212,9 @@ def search(config, db, token, kind, options):
     next_offset = offset + limit if offset + limit < len(rows) else None
     result = dict(items=items, total=len(rows), offset=offset, next_offset=next_offset,
                   truncated=bool(next_offset or offset or any(
-                      r.get('morePackages') or r.get('moreTests') or r.get('moreServices') for r in items)))
+                      r.get('morePackages') or r.get('moreTests') or r.get('moreFiles') or r.get('moreServices') for r in items)))
+    if partial is not None:
+        result['partial'] = partial
     if kind in ('services', 'map'):
         result['contracts'] = contracts
     if kind == 'map':
@@ -210,10 +235,15 @@ def catalog_map(result):
 
     for row in result['items']:
         project, service = 'project:' + row['project'], 'service:' + row['service']
-        add(project, 'project', row['project'])
+        add(project, 'project', row.get('title') or row['project'])
         add(service, 'service', row['service'], **{k: row[k] for k in
-            ('owner', 'contact', 'revision', 'profile', 'published', 'stale', 'partial', 'build')})
+            ('owner', 'contact', 'revision', 'profile', 'published', 'stale', 'partial', 'build',
+             'origin', 'layer', 'projectRevision') if k in row})
         connect(project, service, 'contains')
+        for f in row.get('files', []):
+            key = f"{service}/file:{f['path']}"
+            add(key, 'file', PurePosixPath(f['path']).name, f['path'], f['line'], language=f['language'])
+            connect(service, key, 'contains')
         for i, p in enumerate(row['packages']):
             node = f"{service}/package:{i}"
             info = p.get('declaration', {})
@@ -239,7 +269,7 @@ def catalog_map(result):
     for c in result['contracts']:
         connect('service:' + c['consumer'], 'service:' + c['provider'], 'consumes',
                 name=c['name'], version=c['version'])
-    partial = result['truncated'] or any(row['partial'] or row['stale'] for row in result['items'])
+    partial = result.get('partial', False) or result['truncated'] or any(row['partial'] or row['stale'] for row in result['items'])
     return dict(schema='atlas-scan/1', repo='catalog', revision=fingerprint(result), profile='catalog',
                 roots=['.'], mode='catalog', analyzer='catalog-1', nodes=list(nodes.values()), edges=edges,
                 partial=partial, issues=[{'code': 'partial', 'path': '',

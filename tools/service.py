@@ -405,6 +405,13 @@ class Project:
                     "Снимок изменился. Сверьте снова.", 409,
                 )
         self.select(branches, branch, revision)
+        if action in ("lens", "lens-index"):
+            from .lens import project
+
+            require(any(access[key] != "none" for key in ("code", "tests")))
+            if action == "lens-index":
+                return project.summaries(self, access, branches, branch, revision)
+            return project.view(self, access, branches, branch, revision, query)
         if action == "head":
             return {
                 "revision": head,

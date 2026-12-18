@@ -12,7 +12,7 @@
   font-weight: 100 900;
   font-display: swap;
 }
-:root {
+:root, :host {
   --ink: #282928;
   --secondary: #53544f;
   --muted: #6d6e68;
@@ -41,7 +41,7 @@
 }
 * { box-sizing: border-box }
 body, h1, h2, h3, p, pre, dl, dd { margin: 0 }
-body {
+body, .embedded {
   display: grid;
   height: 100dvh;
   grid-template-areas: 'nav top top' 'nav map info';
@@ -212,7 +212,7 @@ dd { font-weight: 520 }
   .closed #inspect { display: none }
 }
 @media (max-width: 1100px) {
-  body { --inspector: 0px }
+  body, .embedded { --inspector: 0px }
   #inspect { display: none }
   .show-info #inspect, .show-rail #rail {
     display: block;
@@ -257,7 +257,7 @@ dd { font-weight: 520 }
 }
 
 /* The map keeps its heading, zoom and inspector in place while scrolling. */
-main {
+main, .map {
   grid-area: map;
   display: flex;
   flex-direction: column;
@@ -503,7 +503,7 @@ select { background: var(--rail); padding: 8px; border-radius: 7px; width: 100% 
   header:has(.partial) .repo svg { display: none }
 }
 @media (max-width: 360px) {
-  header:has(.partial) #history > button:nth-child(3) { display: none }
+  body > header:has(.partial) #history > button:nth-child(3) { display: none }
   #tools .partial { font-size: 11px }
 }
 
@@ -518,3 +518,121 @@ select { background: var(--rail); padding: 8px; border-radius: 7px; width: 100% 
   #inspect .clear-selection { font-size: 12px; width: auto; padding-inline: 8px; color: var(--secondary) }
   #inspect .clear-selection svg { display: none }
 }
+
+/* The studio supplies its own navigation and header. The layer list becomes
+   a single popover and the optional controls stay in the host's document. */
+:host { display: block; min-width: 0; min-height: 0; height: 100%; background: var(--paper) }
+.embedded {
+  --panel: 0px;
+  --bar: 57px;
+  height: 100%;
+  position: relative;
+  background: var(--paper);
+}
+.embedded header { gap: 12px; border-block: 1px solid var(--rule); padding: 8px 17px }
+.embedded #history { flex: 0 1 auto; gap: 0 }
+.embedded #find { flex: 1; width: auto; max-width: 500px; min-width: 120px; margin-right: auto }
+.embedded #tools { gap: 3px }
+.embedded #tools .label { white-space: nowrap }
+.embedded[hidden] { display: none }
+.embedded #layer-picker { margin-left: 6px; height: 34px; min-width: 0; font-weight: 580 }
+#layer-picker svg:last-child { width: 14px; color: var(--muted) }
+.embedded #rail { display: none }
+.embedded.show-rail #rail {
+  display: flex;
+  position: absolute;
+  z-index: 4;
+  inset: 5px auto auto 12px;
+  background: var(--paper);
+  width: min(250px, 94vw);
+  max-height: calc(100% - 12px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 36px #3428181f, 0 1px 5px #3428180d;
+}
+.embedded #rail button:not(.tool) { padding-block: 7px }
+.embedded #rail h3 { margin-top: 11px }
+.embedded #foot { margin-block: 4px 8px; padding-top: 5px }
+.embedded.show-rail #veil {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  z-index: 3;
+}
+.embedded.show-info #inspect, .embedded.show-info #veil { position: absolute }
+.embedded .action:is(a) {
+  display: inline-flex;
+  color: var(--red);
+  text-decoration: none;
+  padding: 6px 9px;
+  border-radius: 7px;
+  white-space: nowrap;
+  align-items: center;
+}
+.embedded .action:is(a):hover { background: var(--hover) }
+@media (max-width: 1180px) {
+  .embedded header { gap: 7px; padding-inline: 10px }
+  .embedded #history .tool { width: 28px }
+}
+@media (max-width: 720px) {
+  .embedded { --bar: 94px }
+  .embedded header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'picker tools' 'query choices';
+    gap: 4px 7px;
+    padding: 5px 10px 7px;
+  }
+  .embedded header slot { display: block; grid-area: choices; justify-self: end; min-width: 0 }
+  .embedded header #history { grid-area: picker }
+  .embedded.no-controls header #find { grid-column: 1 / -1 }
+  .embedded header #tools { grid-area: tools; justify-self: end }
+  .embedded header #find { grid-area: query; margin: 0; min-width: 0 }
+  .embedded #history { flex: 1 }
+  .embedded #history .tool { width: 25px }
+  .embedded #layer-picker { padding: 6px; margin-left: 2px; gap: 4px }
+  .embedded #find { order: 2; flex: 1 1 125px; max-width: none }
+  .embedded #tools { order: 1 }
+  .embedded #tools .label:not(.partial) .wide { display: inline }
+  .embedded #tools .label { padding-inline: 4px; font-size: 11.5px }
+  .embedded #tools .label svg { width: 14px }
+  .embedded #rail button:not(.tool) { min-height: 38px }
+}
+@media (max-width: 410px) {
+  .embedded header { padding-inline: 6px }
+  .embedded #history .tool:nth-child(2) { display: none }
+  .embedded #history #layer-picker { flex: 1; justify-content: flex-start }
+  .embedded #layer-picker svg:last-child { margin-left: auto }
+  .embedded #heading { gap: 6px }
+  .embedded #heading .row { flex-wrap: wrap; max-width: 44%; justify-content: flex-end }
+}
+
+.service-row {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) 22px minmax(0, 1.65fr);
+  align-items: center;
+  gap: 12px;
+  padding: 18px 0;
+  border-block-start: 1px solid var(--rule);
+}
+.service-row > svg { color: var(--muted) }
+.service-title { display: grid; justify-items: start; gap: 4px }
+.service-title button { justify-content: flex-start }
+.service-title .link { font-size: 15px; font-weight: 610; color: var(--ink) }
+.service-title .gold { font-size: 12px }
+.service-id { font-size: 13px; font-weight: 520; color: var(--red); margin-inline: -5px; padding: 3px 5px }
+.service-id svg:last-child, .service-package > svg { width: 14px; color: var(--muted) }
+.service-packages { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr)); gap: 9px }
+.service-package { padding: 9px 10px; border: 1px solid var(--line); gap: 9px; font-size: 13px }
+.service-package .muted { font-size: 11.5px }
+.service-row > details { grid-column: 1 / -1; padding-block: 0 }
+.service-row > details summary { color: var(--secondary); font-size: 12px }
+@container (max-width: 495px) {
+  .service-row { grid-template-columns: 1fr; gap: 8px; padding-block: 13px }
+  .service-row > svg, .service-row > span { display: none }
+  .service-title { display: flex; flex-wrap: wrap; gap: 3px 15px; align-items: center }
+  .service-title > .muted { width: 100% }
+}
+#source .scroll-hint { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px }
+#source .scroll-hint svg { width: 14px; height: 14px }

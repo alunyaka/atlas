@@ -310,3 +310,68 @@ dialog::backdrop,
     transition: none;
   }
 }
+
+/* Project technical map and company directory share the workspace chrome. */
+main.technical-page, main.company-page {
+  padding: 0;
+  overflow: hidden;
+  height: 100%;
+  background: var(--paper);
+}
+.technical-page { display: flex; flex-direction: column }
+[data-lens-map] { flex: 1; min-height: 0; min-width: 0; height: 100%; background: var(--paper) }
+#technical-message:empty { display: none }
+#technical-message { padding: 14px 22px; overflow-wrap: anywhere; color: var(--secondary) }
+#technical-message.technical-note {
+  background: #fff7ea;
+  color: #825416;
+  font-size: 13px;
+  padding: 7px 20px;
+}
+#technical-message.technical-empty { padding: clamp(24px, 4vw, 58px); width: min(610px, 100%) }
+#technical-message h1 { font-size: 28px; color: var(--ink); margin-bottom: 12px }
+#technical-message a { color: var(--blue); display: inline-block; margin-top: 12px }
+.technical-controls { display: flex; align-items: center; gap: 7px; font-size: 13px }
+.technical-page > .technical-controls {
+  min-height: 57px;
+  padding: 8px 20px;
+  border-block: 1px solid var(--faint);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.technical-controls select, .technical-file, .back-to-project {
+  background: var(--paper);
+  color: var(--secondary);
+  border: 1px solid #dcdcd7;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 530;
+  letter-spacing: inherit;
+  cursor: pointer;
+  height: 34px;
+  max-width: 116px;
+  padding-inline: 8px;
+}
+.technical-controls select { text-overflow: ellipsis }
+.technical-file, .back-to-project { display: inline-flex; gap: 7px; align-items: center; max-width: none }
+.technical-file { position: relative; overflow: hidden }
+.technical-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer }
+.technical-file:hover, .back-to-project:hover, .technical-controls select:hover { background: var(--hover) }
+.technical-file:focus-within { outline: 2px solid var(--red) }
+.directory-only { grid-template-columns: 0 minmax(0, 1fr) }
+.directory-only #sidebar { display: none }
+.directory-only .brand { padding-inline: 24px }
+@media (max-width: 1280px) {
+  [data-lens-map] .technical-file span { display: none }
+  .technical-controls { gap: 5px }
+  .technical-controls select { max-width: 104px }
+}
+@media (max-width: 720px) {
+  [data-lens-map] .technical-controls { order: 3 }
+  .technical-controls select { font-size: 12px; padding-inline: 3px; max-width: 88px }
+  #repo-layer { max-width: 62px }
+  .technical-file, .back-to-project { padding-inline: 6px }
+  #technical-message.technical-note { font-size: 12px; padding-inline: 12px }
+}
+#sidebar .coverage > div:first-child strong { text-wrap: balance }
+#sidebar .coverage > div:first-child span { white-space: nowrap }

@@ -955,3 +955,251 @@ scenario lens_view_comparison "Проверить изменение и прос
   expect result "В браузере показан изменённый метод и вызывающая его функция в слое влияния. В карточке метода открываются исходники обеих версий."
   group "Анализ репозитория / Исследование снимка"
 }
+
+connection analyzeProject "Анализ доступных источников" { from Api to Lens }
+
+module LensWorkspace "Техническая карта проекта" {
+  initial Ready "Проект открыт"
+  final Reviewed "Ответ получен"
+  transition check_scoped_cache Ready -> Reviewed on ReadSnapshot when "Переиспользовать разрешённую опись Git" path callProject, analyzeProject
+  transition check_module_names Ready -> Reviewed on ReadSnapshot when "Найти обработчик с полным именем модуля" path callProject, analyzeProject
+  transition check_compare_scope Ready -> Reviewed on ReadSnapshot when "Сравнить общие доступные исходники" path callProject, analyzeProject
+  transition check_separate_repositories Ready -> Reviewed on ReadSnapshot when "Различить одинаковые пути двух репозиториев" path callProject, analyzeProject
+  transition check_published_layers Ready -> Reviewed on ReadSnapshot when "Ограничить смешанный проект источниками Git" path callProject, analyzeProject
+  transition check_empty_scope Ready -> Reviewed on ReadSnapshot when "Открыть карту без разрешённых файлов Git" path callProject, analyzeProject
+  transition check_session Ready -> Reviewed on ReadSnapshot when "Открыть карту и каталог в одном сеансе" path callProject, analyzeProject
+  transition check_project Ready -> Reviewed on ReadSnapshot when "Открыть две версии из разрешённой ветки" path callProject, analyzeProject
+  transition check_roles Ready -> Reviewed on ReadSnapshot when "Применить права слоёв к карте и исходникам" path callProject, analyzeProject
+  transition check_project_map Ready -> Reviewed on ReadSnapshot when "Открыть карту из проекта" path callProject, analyzeProject
+  transition check_comparison Ready -> Reviewed on ReadSnapshot when "Выбрать версию для сравнения" path callProject, analyzeProject
+  transition check_local_snapshot Ready -> Reviewed on ReadSnapshot when "Открыть локальную карту без доступа к исходникам" path callProject, analyzeProject
+}
+
+requirement lens_workspace "Техническая карта проекта" {
+  priority high
+  text "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  transitions LensWorkspace.check_scoped_cache, LensWorkspace.check_module_names, LensWorkspace.check_compare_scope, LensWorkspace.check_separate_repositories, LensWorkspace.check_published_layers, LensWorkspace.check_empty_scope, LensWorkspace.check_session, LensWorkspace.check_project, LensWorkspace.check_roles, LensWorkspace.check_project_map, LensWorkspace.check_comparison, LensWorkspace.check_local_snapshot
+  scenarios lens_workspace_check_scoped_cache, lens_workspace_check_module_names, lens_workspace_check_compare_scope, lens_workspace_check_separate_repositories, lens_workspace_check_published_layers, lens_workspace_check_empty_scope, lens_workspace_check_session, lens_workspace_check_project, lens_workspace_check_roles, lens_workspace_check_project_map, lens_workspace_check_comparison, lens_workspace_check_local_snapshot
+  group "Анализ репозитория"
+}
+
+scenario lens_workspace_check_scoped_cache "Переиспользовать разрешённую опись Git" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_scoped_cache
+  expect result "Повторное открытие карты использует снимок той же области. При смене прав или ревизии состав файлов вычисляется заново. Каталог получает узлы тестов с признаком testOnly."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_module_names "Найти обработчик с полным именем модуля" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_module_names
+  expect result "В обеих версиях helpdesk.intake.submit сопоставлен с функцией submit в helpdesk/intake.py. При совпадении имени класса с модулем приоритет остаётся за явно названным методом."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_compare_scope "Сравнить общие доступные исходники" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_compare_scope
+  expect result "Карта находит изменение обработчика и вызывающую функцию, указывает на ограничение области, исключает исчезнувший путь на обеих сторонах и отклоняет базу из чужой ветки."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_separate_repositories "Различить одинаковые пути двух репозиториев" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_separate_repositories
+  expect result "Одной составной версии соответствуют отдельные Git-коммиты кода и тестов. Обе карты открывают свой файл по одному и тому же пути, привязки не смешиваются."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_published_layers "Ограничить смешанный проект источниками Git" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_published_layers
+  expect result "При публикации тестов через API их файлы отсутствуют на технической карте и в описи, даже если коммит доступен в Git-репозитории кода."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_empty_scope "Открыть карту без разрешённых файлов Git" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_empty_scope
+  expect result "При публикации кода и тестов через API карта показывает пояснение и пустую область, а сборщик не читает репозиторий."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_session "Открыть карту и каталог в одном сеансе" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_session
+  expect result "Один вход даёт доступ к карте и списку проектов. После выхода оба адреса требуют новый вход. Внутренний индекс не опубликован."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_project "Открыть две версии из разрешённой ветки" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_project
+  expect result "Снимок и исходники соответствуют выбранным версиям. Незарегистрированный файл и ревизия из другой ветки недоступны."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_roles "Применить права слоёв к карте и исходникам" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_roles
+  expect result "Доступ только к реализации или только к тестам скрывает адреса другого слоя и запрещает чтение прежней ссылки. Гость не видит техническую карту."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_project_map "Открыть карту из проекта" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_project_map
+  expect result "После одного входа карта показывает выбранную ревизию. Поиск приводит к Repo.commit и его исходнику. После перезагрузки выбор сохранён, доступен возврат к карте продукта."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_comparison "Выбрать версию для сравнения" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_comparison
+  expect result "Карта передаёт серверу SHA из истории. Основа и слой изменений остаются в адресе."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+scenario lens_workspace_check_local_snapshot "Открыть локальную карту без доступа к исходникам" {
+  priority high
+  given "В сеансе Atlas пользователь исследует выбранную ветку и версию проекта. Доступны только объявленные файлы его открытых слоёв. Исходник проверяется при каждом чтении."
+  use project: LensWorkspace
+  step inspect: project.check_local_snapshot
+  expect result "Гость просматривает файл локально. Путь не появляется в адресе, нет действия чтения или запроса на получение исходника."
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+module LensDirectory "Каталог компании" {
+  initial Ready "Проект открыт"
+  final Reviewed "Ответ получен"
+  transition check_access Ready -> Reviewed on ReadSnapshot when "Выбрать каталожные данные по текущей роли" path callProject, analyzeProject
+  transition check_mixed Ready -> Reviewed on ReadSnapshot when "Сопоставить каталог с опубликованными снимками" path callProject, analyzeProject
+  transition check_contracts Ready -> Reviewed on ReadSnapshot when "Проверить видимость общих и межсервисных контрактов" path callProject, analyzeProject
+  transition check_partial Ready -> Reviewed on ReadSnapshot when "Продолжить поиск при недоступном источнике" path callProject, analyzeProject
+  transition check_boundaries Ready -> Reviewed on ReadSnapshot when "Ограничить работу каталога областью запроса" path callProject, analyzeProject
+  transition check_catalog Ready -> Reviewed on ReadSnapshot when "Искать по доступным проектам и публикациям" path callProject, analyzeProject
+  transition check_groups Ready -> Reviewed on ReadSnapshot when "Применить права группы при повторном входе" path callProject, analyzeProject
+  transition check_publish Ready -> Reviewed on ReadSnapshot when "Разделить сессию, ключ чтения и публикацию CI" path callProject, analyzeProject
+  transition check_invalid Ready -> Reviewed on ReadSnapshot when "Отклонить неоднозначные запросы общей точки входа" path callProject, analyzeProject
+  transition check_company_catalog Ready -> Reviewed on ReadSnapshot when "Найти потребителей библиотеки" path callProject, analyzeProject
+}
+
+requirement lens_directory "Каталог компании" {
+  priority high
+  text "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  transitions LensDirectory.check_access, LensDirectory.check_mixed, LensDirectory.check_contracts, LensDirectory.check_partial, LensDirectory.check_boundaries, LensDirectory.check_catalog, LensDirectory.check_groups, LensDirectory.check_publish, LensDirectory.check_invalid, LensDirectory.check_company_catalog
+  scenarios lens_directory_check_access, lens_directory_check_mixed, lens_directory_check_contracts, lens_directory_check_partial, lens_directory_check_boundaries, lens_directory_check_catalog, lens_directory_check_groups, lens_directory_check_publish, lens_directory_check_invalid, lens_directory_check_company_catalog
+  group "Анализ репозитория"
+}
+
+scenario lens_directory_check_access "Выбрать каталожные данные по текущей роли" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_access
+  expect result "Гость не вызывает чтение снимков. При раздельных правах выдача и карта не включают пути, версии и связи закрытого слоя."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_mixed "Сопоставить каталог с опубликованными снимками" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_mixed
+  expect result "Живая карта и опубликованный снимок разделены. Переход на выбранный проект хранит составной SHA. Публикация видна только при чтении двух технических слоёв нужного проекта."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_contracts "Проверить видимость общих и межсервисных контрактов" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_contracts
+  expect result "Подтверждённая связь появляется только для двух доступных сервисов. Общие контракты требуют явной настройки и прав на указанный проект."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_partial "Продолжить поиск при недоступном источнике" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_partial
+  expect result "Ошибки доступного проекта, чтения реестра и исчерпание времени помечают ответ как неполный, оставляя исправные строки без закрытых подробностей."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_boundaries "Ограничить работу каталога областью запроса" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_boundaries
+  expect result "Фильтр проекта или сервиса отбирает источники до чтения. Неверный фильтр отклоняется без обращения к репозиториям, отозванные права исключают прежний результат."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_catalog "Искать по доступным проектам и публикациям" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_catalog
+  expect result "Пользователь различает данные из Git и публикации CI. Закрытый сервис исключён из списка, фильтра проектов, счётчика, карты и связей. Отзыв прав возвращает те же ограничения."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_groups "Применить права группы при повторном входе" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_groups
+  expect result "Права группы действуют только в соответствующем сеансе. При отзыве во время чтения каталог возвращает 403 без данных. Следующий запрос со старым сеансом получает 401, новый сеанс сохраняет гостевые права."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_publish "Разделить сессию, ключ чтения и публикацию CI" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_publish
+  expect result "Публикует только ключ нужного сервиса. Повтор безопасен, конфликт не меняет сохранённую версию. Ошибочный ключ нельзя заменить правами сеанса."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_invalid "Отклонить неоднозначные запросы общей точки входа" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_invalid
+  expect result "Неверный метод, повтор параметра, неизвестные поля, дубликат ключа JSON и заявленный размер публикации свыше 8 МиБ отклоняются. Ошибка не раскрывает данные сервиса."
+  group "Анализ репозитория / Каталог компании"
+}
+
+scenario lens_directory_check_company_catalog "Найти потребителей библиотеки" {
+  priority high
+  given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
+  use project: LensDirectory
+  step inspect: project.check_company_catalog
+  expect result "Один вход позволяет найти gunicorn, повторно запросить выгрузку, открыть карту выборки без исходников и перейти к точной версии проекта. После возврата доступны фильтры и переход к другому проекту."
+  group "Анализ репозитория / Каталог компании"
+}

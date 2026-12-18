@@ -32,6 +32,10 @@ SAMPLE_LINKS = {
         "tests/test_lens_scan.py": "e1380afc2b25f2d67308f6e44b9d3dcf20bac953",
         "tests/test_lens_schemas.py": "241a493a4950d9124ab0afb0e42a1ac8133d6733",
         "tests/test_lens_view.py": "e85ad82b51d1952f1df209a7821ca2812dc8f877",
+        "tests/browser_unified.py": "3780020acd147ede68dc6ea17685cd17f300c1a9",
+        "tests/test_lens_organization.py": "2898c6bc563f504098b42927281619fcff068f8d",
+        "tests/test_lens_project.py": "b59ea04e7d5145a7bd9d18f911ca947f96722948",
+        "tests/test_lens_session.py": "701b145508dad28194b32f312412ebe8ab74afef",
         "tests/browser_architecture.py": "8c04a751fc9e3d28067c91ec8e4845683409c3e1",
         "tests/browser_audit.py": "2624fbf6c3b6449cc99cb3de1dce03b747d85f25",
         "tests/browser_audit_demo.py": "47a0f96c825d8a413098a53c363220684b8c6c0d",
@@ -235,6 +239,11 @@ def sample(state, name, title, *, audit_demo=True):
                 "tools/lens/view.html",
                 "tools/lens/view.js",
                 "tools/lens/viewer.py",
+                "tools/lens/organization.py",
+                "tools/lens/project.py",
+                "web/company-catalog.css",
+                "web/company-catalog.js",
+                "web/technical.js",
                 "tools/links.py",
                 "tools/local_demo.py",
                 "tools/map.py",
@@ -336,6 +345,15 @@ def sample(state, name, title, *, audit_demo=True):
             ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", ".pytest_cache", "artifacts"),
         )
         if name == "atlas":
+            # The demo grants code access only under tools/ and web/. Use the
+            # installed dependency pins there without widening existing grants.
+            runtime = Path(work) / "tools/runtime"
+            runtime.mkdir()
+            shutil.copyfile(repo / "requirements.txt", runtime / "requirements.txt")
+            build = destination / "engineering/code.atlas"
+            build.write_text(build.read_text(encoding="utf-8").replace(
+                'file "requirements.txt"', 'file "tools/runtime/requirements.txt"'
+            ), encoding="utf-8")
             release = [destination / "release" / f"{layer}.atlas" for layer in ("analysis", "code", "tests")]
             binding = destination / "audit-demo/binding.atlas"
             binding.write_text('atlas "1.0"\n', encoding="utf-8")

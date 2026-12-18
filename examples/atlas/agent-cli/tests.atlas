@@ -563,3 +563,179 @@ test lens_view_comparison_test for lens_view_comparison {
   covers result
   group "Анализ репозитория / Исследование снимка"
 }
+
+test lens_workspace_check_scoped_cache_test for lens_workspace_check_scoped_cache {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_project.py::LensProjectTests::test_scoped_cache - 68:93"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_module_names_test for lens_workspace_check_module_names {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_project.py::LensProjectTests::test_module_names - 95:106"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_compare_scope_test for lens_workspace_check_compare_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_project.py::LensProjectTests::test_compare_scope - 108:131"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_separate_repositories_test for lens_workspace_check_separate_repositories {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_project.py::LensProjectTests::test_separate_repositories - 133:149"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_published_layers_test for lens_workspace_check_published_layers {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_project.py::LensProjectTests::test_published_layers - 151:158"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_empty_scope_test for lens_workspace_check_empty_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_project.py::LensProjectTests::test_empty_scope - 160:168"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_session_test for lens_workspace_check_session {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_session - 73:87"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_project_test for lens_workspace_check_project {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_project - 89:110"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_roles_test for lens_workspace_check_roles {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_roles - 112:135"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_project_map_test for lens_workspace_check_project_map {
+  runner "playwright"
+  level e2e
+  target "tests/browser_unified.py::verify_project_map - 23:49"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_comparison_test for lens_workspace_check_comparison {
+  runner "playwright"
+  level e2e
+  target "tests/browser_unified.py::verify_comparison - 52:64"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_workspace_check_local_snapshot_test for lens_workspace_check_local_snapshot {
+  runner "playwright"
+  level e2e
+  target "tests/browser_unified.py::verify_local_snapshot - 119:139"
+  covers result
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+test lens_directory_check_access_test for lens_directory_check_access {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_organization.py::OrganizationTests::test_access - 86:112"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_mixed_test for lens_directory_check_mixed {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_organization.py::OrganizationTests::test_mixed - 114:131"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_contracts_test for lens_directory_check_contracts {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_organization.py::OrganizationTests::test_contracts - 133:148"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_partial_test for lens_directory_check_partial {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_organization.py::OrganizationTests::test_partial - 150:182"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_boundaries_test for lens_directory_check_boundaries {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_organization.py::OrganizationTests::test_boundaries - 184:200"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_catalog_test for lens_directory_check_catalog {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_catalog - 137:174"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_groups_test for lens_directory_check_groups {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_groups - 176:209"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_publish_test for lens_directory_check_publish {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_publish - 211:231"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_invalid_test for lens_directory_check_invalid {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_session.py::LensSessionTests::test_invalid - 233:252"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_directory_check_company_catalog_test for lens_directory_check_company_catalog {
+  runner "playwright"
+  level e2e
+  target "tests/browser_unified.py::verify_company_catalog - 67:116"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}

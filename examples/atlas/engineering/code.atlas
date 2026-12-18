@@ -1021,6 +1021,7 @@ artifact BuildConfig {
   technology "Python / Docker Compose"
   file "tools/check_build.py"
   file "compose.internal.yaml"
+  file "requirements.txt"
 }
 
 artifact DemoUpdater {

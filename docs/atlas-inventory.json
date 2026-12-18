@@ -563,8 +563,20 @@
     {
       "id": "lens_view",
       "title": "Исследование снимка",
-      "sources": ["tools/lens/view.css", "tools/lens/view.html", "tools/lens/view.js::comparison", "tools/lens/view.js::focusNode", "tools/lens/view.js::openSource", "tools/lens/view.js::zoomTo", "tools/lens/viewer.py::server"],
+      "sources": ["tools/lens/view.css", "tools/lens/view.html", "tools/lens/view.js::mountLens", "tools/lens/viewer.py::server"],
       "requirements": ["lens_view"]
+    },
+    {
+      "id": "lens_workspace",
+      "title": "Техническая карта проекта",
+      "sources": ["tools/company.py::App.api", "tools/company.py::App.service", "tools/lens/delivery.py::_Symbols.exact", "tools/lens/project.py::summaries", "tools/lens/project.py::view", "tools/lens/view.js::mountLens", "tools/seed.py::sample", "tools/service.py::Project._action", "web/app.js::navigation", "web/app.js::render", "web/studio-shell.css", "web/technical.js::mountTechnical", "web/technical.js::readSnapshot", "web/workspace.js::start"],
+      "requirements": ["lens_workspace"]
+    },
+    {
+      "id": "lens_directory",
+      "title": "Каталог компании",
+      "sources": ["compose.yaml", "tools/company.py::App.__call__", "tools/company.py::App.api", "tools/company.py::App.catalog_api", "tools/lens/catalog_query.py::query_page", "tools/lens/catalog_query.py::validate_options", "tools/lens/organization.py::search", "web/company-catalog.css", "web/company-catalog.js::mountCompanyCatalog", "web/company-catalog.js::renderContracts", "web/company-catalog.js::renderPackages", "web/company-catalog.js::renderServices", "web/technical.js::mountDirectory", "web/technical.js::openCatalogMap", "web/workspace.js::directoryAccess"],
+      "requirements": ["lens_directory"]
     }
   ]
 }

@@ -132,6 +132,11 @@ artifact Lens {
   file "tools/lens/view.html"
   file "tools/lens/view.js"
   file "tools/lens/viewer.py"
+  file "tools/lens/organization.py"
+  file "tools/lens/project.py"
+  file "web/company-catalog.css"
+  file "web/company-catalog.js"
+  file "web/technical.js"
 }
 
 implement LensScan.check_inventory {
@@ -649,7 +654,7 @@ implement LensView.check_drift {
 
 implement LensView.check_navigation {
   status done
-  handler "focusNode"
+  handler "mountLens"
   source "tools/lens/view.js"
   at Lens
   call lensQuery "Найти символ и перейти к его вызовам"
@@ -658,9 +663,229 @@ implement LensView.check_navigation {
 
 implement LensView.check_comparison {
   status done
-  handler "comparison"
+  handler "mountLens"
   source "tools/lens/view.js"
   at Lens
   call lensQuery "Проверить изменение и проследить потребителя"
   group "Анализ репозитория / Исследование снимка"
+}
+
+implement LensWorkspace.check_scoped_cache {
+  status done
+  handler "summaries"
+  source "tools/lens/project.py"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Переиспользовать разрешённую опись Git"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_module_names {
+  status done
+  handler "_Symbols.exact"
+  source "tools/lens/delivery.py"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Найти обработчик с полным именем модуля"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_compare_scope {
+  status done
+  handler "view"
+  source "tools/lens/project.py"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Сравнить общие доступные исходники"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_separate_repositories {
+  status done
+  handler "view"
+  source "tools/lens/project.py"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Различить одинаковые пути двух репозиториев"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_published_layers {
+  status done
+  handler "view"
+  source "tools/lens/project.py"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Ограничить смешанный проект источниками Git"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_empty_scope {
+  status done
+  handler "view"
+  source "tools/lens/project.py"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Открыть карту без разрешённых файлов Git"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_session {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/lens"
+  call analyzeProject "Открыть карту и каталог в одном сеансе"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_project {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call callProject "GET /api/lens"
+  call analyzeProject "Открыть две версии из разрешённой ветки"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_roles {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/lens"
+  call analyzeProject "Применить права слоёв к карте и исходникам"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_project_map {
+  status done
+  handler "mountTechnical"
+  source "web/technical.js"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Открыть карту из проекта"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_comparison {
+  status done
+  handler "mountTechnical"
+  source "web/technical.js"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Выбрать версию для сравнения"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensWorkspace.check_local_snapshot {
+  status done
+  handler "mountTechnical"
+  source "web/technical.js"
+  at Lens
+  call callProject "GET /api/lens"
+  call analyzeProject "Открыть локальную карту без доступа к исходникам"
+  group "Анализ репозитория / Техническая карта проекта"
+}
+
+implement LensDirectory.check_access {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Выбрать каталожные данные по текущей роли"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_mixed {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Сопоставить каталог с опубликованными снимками"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_contracts {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Проверить видимость общих и межсервисных контрактов"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_partial {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Продолжить поиск при недоступном источнике"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_boundaries {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Ограничить работу каталога областью запроса"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_catalog {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Искать по доступным проектам и публикациям"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_groups {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Применить права группы при повторном входе"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_publish {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "POST /api/catalog/v1/publish"
+  call analyzeProject "Разделить сессию, ключ чтения и публикацию CI"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_invalid {
+  status done
+  handler "App.__call__"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Отклонить неоднозначные запросы общей точки входа"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensDirectory.check_company_catalog {
+  status done
+  handler "mountCompanyCatalog"
+  source "web/company-catalog.js"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Найти потребителей библиотеки"
+  group "Анализ репозитория / Каталог компании"
 }

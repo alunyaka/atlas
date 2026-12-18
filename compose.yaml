@@ -9,6 +9,7 @@ services:
     environment:
       ATLAS_RUN_RETENTION_DAYS: "${ATLAS_RUN_RETENTION_DAYS:-30}"
       ATLAS_GIT_HOSTS: "${ATLAS_GIT_HOSTS:-}"
+      ATLAS_CATALOG_PUBLIC_PROJECT: "${ATLAS_CATALOG_PUBLIC_PROJECT:-}"
       ATLAS_HTTP_LOCAL: "${ATLAS_HTTP_LOCAL:-0}"
     volumes:
       - data:/data

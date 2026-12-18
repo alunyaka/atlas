@@ -17,6 +17,27 @@ function link(params = {}, hash = location.hash) {
   return '?' + parts + hash
 }
 export async function request(action, payload, params = {}) {
+  return fetchJSON('/api/' + action + '?' + new URLSearchParams({ ...current, ...params }), payload)
+}
+
+// Directory filters are a company-wide query. Never implicitly narrow them
+// to the project, branch or version selected in the project toolbar.
+export function directoryAccess() {
+  return {
+    projects: session.projects,
+    request: (path) => fetchJSON('/api/' + path),
+    openProject({ project, branch, revision, layer }) {
+      if (!session.projects.some((item) => item.id === project)) return
+      const params = new URLSearchParams({ project })
+      if (branch) params.set('branch', branch)
+      if (revision) params.set('revision', revision)
+      const route = layer ? '#/technical?' + new URLSearchParams({ repo: layer }) : '#/'
+      location.assign('?' + params + route)
+    },
+  }
+}
+
+async function fetchJSON(url, payload) {
   const options = { headers: {} }
   if (payload !== undefined) {
     options.method = 'POST'
@@ -26,9 +47,9 @@ export async function request(action, payload, params = {}) {
       'X-Atlas': '1',
       'X-Atlas-CSRF': session?.csrf || '',
     }
-    options.keepalive = action === 'draft' && new Blob([options.body]).size < 60000
+    options.keepalive = url.startsWith('/api/draft?') && new Blob([options.body]).size < 60000
   }
-  const resp = await fetch('/api/' + action + '?' + new URLSearchParams({ ...current, ...params }), options)
+  const resp = await fetch(url, options)
   const data = await resp.json().catch(() => ({ error: uiText('Сервер не вернул данные проекта') }))
   if (!resp.ok || data.error) {
     const err = new Error(apiError(data.error || uiText('Ошибка соединения')))
@@ -168,12 +189,19 @@ export async function start() {
   const route = await resolveTags()
   const result = await request('workspace')
   if (result.pending) {
+    const company = () => location.hash.split('?')[0] === '#/company'
+    const directory = company()
+    window.addEventListener('hashchange', () => {
+      if (directory !== company()) location.reload()
+    })
+    if (directory) return { pending: true, project, logout }
     const waiting = result.missing.map(layerName).join(' · ')
     gate(`<h1>${esc(project.title)}</h1>
       <p class="waiting-label">${icon('clock-3', 17)}${uiText('Ожидается публикация через API')}</p>
       ${waiting ? `<b>${esc(waiting)}</b>` : ''}
       <p>${uiText('Карта откроется автоматически, когда пайплайн передаст все файлы.')}</p>
       ${session.administrator ? `<a class="primary" href="${publishUrl(project.id)}">${uiText('Настроить публикации')}</a>` : ''}
+      <p><a class="config-back" href="#/company">${icon('server', 15)}${uiText('Каталог компании')}</a></p>
       ${session.projects
         .filter((p) => p.id !== project.id)
         .map(
@@ -251,6 +279,9 @@ export function workspaceActions(model, dialog, copy, toast) {
   const { source } = model
   const { project, branch, revision, base, user, access } = source
   const rights = { none: uiText('Скрыто'), read: uiText('Просмотр'), edit: uiText('Редактирование') }
+  const section = location.hash.split('?')[0]
+  const nextProject = (id) => section === '#/technical' ? section :
+    section === '#/company' ? section + '?' + new URLSearchParams({ project: id }) : '#/'
   const version = (sha) => link({ revision: sha }, location.hash === '#/edit' ? '#/' : location.hash)
   const wide = () => $('#modal').classList.add('wide')
   const management = session.administrator
@@ -275,7 +306,7 @@ export function workspaceActions(model, dialog, copy, toast) {
         session.projects
           .map((p) =>
             row(
-              link({ project: p.id, branch: p.base, revision: '' }, '#/'),
+              link({ project: p.id, branch: p.base, revision: '' }, nextProject(p.id)),
               p.title,
               p.id,
               project === p.id,
@@ -294,7 +325,8 @@ export function workspaceActions(model, dialog, copy, toast) {
           source.branches
             .map((b) =>
               row(
-                link({ branch: b, revision: '' }, location.hash === '#/edit' ? '#/' : location.hash),
+                link({ branch: b, revision: '' }, section === '#/technical' ? section :
+                  section === '#/edit' ? '#/' : location.hash),
                 b,
                 b === base ? uiText('Основная ветка') : uiText('Рабочая ветка'),
                 b === branch && !pinned,

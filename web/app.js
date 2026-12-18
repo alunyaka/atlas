@@ -7,7 +7,8 @@ import { mountCoverageTable } from './coverage-table.js'
 import { renderTestCatalog } from './test-catalog.js'
 import { metadataSearch, mountMetadataSearch, metadataMatch, metadataHint } from './metadata.js'
 import { quickScenarios } from './studio-route.js'
-import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
+import { mountTechnical, mountDirectory } from './technical.js'
+import { start, problem, workspaceActions, teamHeader, request, pinned, directoryAccess } from './workspace.js'
 import { mountGraph } from './graph.js'
 import { mountEditor } from './editor.js'
 import { requirementView } from './views.js'
@@ -252,17 +253,22 @@ function navigation() {
   const query = $('#query').value.toLowerCase().trim()
   const q = !!(query || catalog.filter.key)
   if (!q) catalog.scope = 'all'
+  const coverage = side.querySelector('.coverage strong')
+  if (coverage) coverage.textContent = ['#/technical', '#/company'].includes(hash()) ?
+    uiText('Проверки проекта с тестами') : uiText('Проверки с тестами')
   const active = hash() === '#/architecture' ? '' : hash().slice(2).split('/').slice(0, 2).join('/')
   const link = (to, body, cls = '', attrs = '') =>
     `<a href="#/${to}" class="nav-link ${cls}" ${attrs} ${(active === 'list' ? (hasArchitecture() ? 'modules' : '') : active) === to ? 'aria-current="page"' : ''}>${body}</a>`
   const matches = catalogMatches(query, active, link)
   let html = q ? searchScopes(matches) : link('', icon('workflow', 18) + uiText('Карта продукта'), 'home')
   if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + uiText('Связи модулей'))
+  if (!q && source.user) html += link('technical', icon('map', 18) + uiText('Техническая карта'))
   if (!q && source.user) html += link('compare', icon('split', 18) + uiText('Сравнить версии'))
   if (!q && source.user && (source.access.code !== 'none' || source.access.tests !== 'none'))
     html += link('reconcile', icon('scan-line', 18) + uiText('Сверка с репозиторием'))
+  if (!q && source.user) html += link('company', icon('server', 18) + uiText('Каталог компании'))
   const visible = matches.filter(({ key }) => catalog.scope === 'all' || key === catalog.scope)
-  if (!q && visible.length) html += `<h2>${uiText('Каталог')}</h2>`
+  if (!q && visible.length) html += `<h2>${source.user ? uiText('Модель проекта') : uiText('Каталог')}</h2>`
   if (q && !visible.length) html += `<p class="empty">${uiText('Ничего не найдено')}</p>`
   for (const row of visible) {
     const { key, title, symbol, entries, catalogView } = row
@@ -381,6 +387,12 @@ function render() {
         cleanMap?.()
       }
     }
+  } else if (type === 'technical' && source.user) {
+    title = uiText('Техническая карта')
+    release = mountTechnical(main, model, request)
+  } else if (type === 'company' && source.user) {
+    title = uiText('Каталог компании')
+    release = mountDirectory(main, directoryAccess())
   } else if (type === 'reconcile' && source.user) {
     title = uiText('Сверка с репозиторием')
     release = mountReconcile(main, model, request)
@@ -498,7 +510,12 @@ const actions = {
     ${source.revision ? `<p>${uiText('Коммит модели')} <code>${esc(source.revision)}</code></p>` : ''}
     <p>${uiText('Открыт локальный снимок файлов Atlas DSL. Это режим просмотра без синхронизации с GitHub.')}</p>`,
     ),
-  share: () => copy(location.href, uiText('Ссылка на текущий экран скопирована')),
+  share: () => {
+    if (main.hasAttribute('data-local-snapshot')) return alertUser(uiText('Локальный снимок доступен только на этом устройстве.'))
+    const url = new URL(location.href)
+    if (hash() === '#/technical' && source.user) url.searchParams.set('revision', source.revision)
+    return copy(url.href, uiText('Ссылка на текущий экран скопирована'))
+  },
   'copy-target': () => copy($('#target').textContent, uiText('Маркер теста скопирован')),
   preferences: () => dialog(uiText('Настройки Atlas'), languageControl()),
   help: () =>
@@ -582,6 +599,8 @@ function events() {
   document.addEventListener('keydown', (e) => {
     if (modal.open || document.body.classList.contains('editing') || e.altKey || e.ctrlKey || e.metaKey)
       return
+    if (main.querySelector('[data-lens-map]') && !main.inert && !side.contains(e.target)) return
+    if (main.classList.contains('company-page') && main.contains(e.target)) return
     if (e.key === 'Escape') {
       if ($('#query').value) {
         $('#query').value = ''
@@ -607,7 +626,22 @@ function events() {
 
 try {
   const result = await start()
-  if (result) {
+  // A restored tab must re-authorize the current context and the company query.
+  if (result?.source?.user || result?.pending) {
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload() })
+    window.addEventListener('pagehide', () => {
+      if (main.matches('.technical-page, .company-page')) release?.()
+    })
+  }
+  if (result?.pending) {
+    document.title = uiText('Каталог компании') + ' · Atlas'
+    document.body.classList.add('directory-only')
+    $('#top').innerHTML = `<div class="brand"><a href="#/"><img src="assets/atlas.svg" alt="" width="31"><b>Atlas</b></a></div>
+      <a class="project" href="#/">${icon('chevron-left', 16)}${esc(result.project.title)}</a>
+      <div class="header-end"><button class="branch" id="leave">${uiText('Выйти')}</button></div>`
+    $('#leave').onclick = result.logout
+    release = mountDirectory(main, directoryAccess())
+  } else if (result) {
     model = indexModel(result.model)
     model.source = source = result.source
     if (source.user) {

@@ -1,0 +1,274 @@
+/* The directory can be opened before a project's first publication. */
+.company-page .cc-catalog {
+  height: 100%;
+  container-type: inline-size;
+  background: #fbfbfa;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.company-page .cc-content {
+  height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 26px 30px 42px;
+}
+.company-page :is(.cc-top, .cc-tools, .cc-tabs, .cc-meter, .cc-pager, .cc-contract, .cc-examples),
+.company-page .cc-catalog button,
+.company-page .cc-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.company-page .cc-top { margin-bottom: 20px; flex-wrap: wrap; }
+.company-page .cc-top h1 { margin-right: auto; font-size: 30px; }
+.company-page .cc-catalog button {
+  padding: 7px 10px;
+  min-height: 34px;
+  justify-content: center;
+  border-radius: 7px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 550;
+}
+.company-page .cc-top button {
+  background: var(--paper);
+  border: 1px solid #dfded9;
+}
+.company-page .cc-catalog button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--hover);
+}
+.company-page .cc-catalog button:disabled { opacity: .48; }
+.company-page .cc-tabs {
+  gap: 22px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.company-page .cc-tabs button {
+  padding: 7px 1px 9px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+}
+.company-page .cc-tabs button[aria-pressed=true] {
+  color: var(--ink);
+  border-color: var(--red);
+  font-weight: 650;
+}
+.company-page .cc-tabs button:hover:not(:disabled) { background: transparent; color: var(--blue); }
+.company-page .cc-filters {
+  padding: 14px 16px 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.company-page .cc-direct,
+.company-page #cc-more {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(165px, 1.65fr) minmax(90px, 1.2fr) minmax(70px, .7fr) repeat(2, minmax(85px, 1fr)) auto;
+  gap: 10px;
+}
+.company-page .cc-direct:has([name="owner"]) {
+  grid-template-columns: repeat(2, minmax(95px, 270px)) auto;
+  justify-content: start;
+}
+.company-page #cc-more {
+  padding: 12px 0 8px;
+  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
+}
+.company-page .cc-filters label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 550;
+}
+.company-page .cc-filters :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcdbd5;
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 460 13px/1.45 Inter, Arial, sans-serif;
+  letter-spacing: -.015em;
+  text-overflow: ellipsis;
+}
+.company-page .cc-filters :is(input, select):focus {
+  outline: 2px solid var(--redbg);
+  border-color: var(--red);
+}
+.company-page .cc-filters button.primary {
+  height: 36px;
+  background: var(--blue);
+  color: white;
+  padding-inline: 16px;
+}
+.company-page .cc-filters button.primary:hover:not(:disabled) { background: #963123; color: white; }
+.company-page .cc-tools { gap: 10px; padding-top: 5px; font-size: 12px; color: var(--muted); }
+.company-page .cc-tools button { padding: 5px; min-height: 30px; font-size: 12px; gap: 5px; }
+.company-page [data-cc-more][aria-expanded=true] { color: var(--blue); background: var(--soft); }
+.company-page [data-cc-more][aria-expanded=true] .icon:last-child { transform: rotate(180deg); }
+.company-page [data-cc-reset] { margin-left: auto; }
+.company-page .cc-scope { color: var(--secondary); border-right: 1px solid var(--line); padding-right: 10px; }
+.company-page .cc-meter { min-height: 52px; flex-wrap: wrap; font-size: 14px; }
+.company-page .cc-pager { margin-left: auto; font-size: 12px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.company-page .cc-pager button { padding-inline: 6px; min-height: 28px; }
+.company-page .cc-empty {
+  padding: 44px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.company-page .cc-empty h2 { margin: 8px auto 4px; color: var(--ink); }
+.company-page .cc-empty p { max-width: 470px; margin: auto; font-size: 13px; }
+.company-page .cc-table {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  font-size: 13px;
+  --action: 160px;
+  --cols: minmax(0, 1.85fr) minmax(0, 1fr) .5fr minmax(0, .9fr) minmax(0, 1fr);
+}
+.company-page .cc-table[data-kind=packages] {
+  --cols: minmax(0, 1.6fr) minmax(0, 1fr) .6fr minmax(0, 1fr);
+  --action: 118px;
+}
+.company-page .cc-table[data-kind=contracts] {
+  --cols: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  --action: 0px;
+}
+.company-page .cc-columns {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: 14px;
+  align-items: center;
+  padding: 12px calc(14px + var(--action)) 12px 14px;
+}
+.company-page .cc-labels {
+  border-radius: 10px 10px 0 0;
+  background: var(--studio-rail);
+  color: var(--secondary);
+  font-size: 12px;
+  padding-block: 9px;
+}
+.company-page .cc-row { position: relative; border-top: 1px solid var(--line); }
+.company-page .cc-row:last-child { border-radius: 0 0 10px 10px; }
+.company-page .cc-row:last-child details:not([open]) summary { border-radius: inherit; }
+.company-page .cc-row summary { min-height: 64px; }
+.company-page .cc-key .icon { color: var(--muted); }
+.company-page .cc-row details[open] .cc-key .icon { transform: rotate(90deg); color: var(--blue); }
+.company-page .cc-key strong { font-size: 14px; }
+.company-page .cc-row small {
+  color: var(--muted);
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.company-page .cc-origin .icon { color: var(--muted); }
+.company-page .cc-count { font-variant-numeric: tabular-nums; }
+.company-page :is(.cc-count, .cc-owner, .cc-selection) small { display: none; }
+.company-page .cc-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  color: #88510c;
+  background: #fff3df;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+}
+.company-page .cc-key .cc-warning { margin-top: 4px; }
+.company-page .cc-row button {
+  color: var(--blue);
+  font-size: 12px;
+  gap: 4px;
+  padding: 5px 7px;
+}
+.company-page .cc-row > button {
+  position: absolute;
+  right: 9px;
+  top: 15px;
+  max-width: var(--action);
+}
+.company-page .cc-row button:hover:not(:disabled) { background: var(--soft); color: var(--blue); }
+.company-page .cc-detail { padding: 6px 18px 14px 37px; font-size: 12.5px; }
+.company-page .cc-detail dl {
+  display: flex;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  margin: 7px 0;
+}
+.company-page .cc-detail dt { color: var(--muted); }
+.company-page .cc-detail dd { margin: 2px 0 0; }
+.company-page .cc-detail p { margin-top: 8px; color: var(--secondary); }
+.company-page .cc-detail code { font-size: 12px; }
+.company-page .cc-proofs { margin-top: 12px; }
+.company-page .cc-proof, .company-page .cc-consumer {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.company-page .cc-proof b { display: block; color: var(--gold); }
+.company-page [data-cc-proof=path] b { color: var(--code); }
+.company-page [data-cc-proof=observed] b { color: var(--green); }
+.company-page .cc-proof > span > span { display: block; color: var(--secondary); }
+.company-page .cc-row button[data-cc-examples] { margin-left: -7px; color: var(--secondary); }
+.company-page [data-cc-examples][aria-expanded=true] .icon { transform: rotate(90deg); }
+.company-page .cc-contract, .company-page .cc-examples { flex-wrap: wrap; }
+.company-page .cc-consumer {
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: 6px;
+}
+.company-page .cc-consumer:first-child { border: none; }
+.company-page .cc-map { height: 100%; display: flex; flex-direction: column; }
+.company-page .cc-map .cc-top { margin: 0; padding: 10px 18px; border-bottom: 1px solid var(--line); gap: 18px; }
+.company-page .cc-surface { flex: 1; min-height: 0; }
+
+@container (max-width: 940px) {
+  .company-page .cc-content { padding: 20px 16px; }
+  .company-page .cc-top h1 { font-size: 24px; }
+  .company-page .cc-direct { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); }
+  .company-page .cc-table { --cols: minmax(0, 1.5fr) minmax(0, 1fr) .55fr minmax(0, .9fr) minmax(0, 1fr); }
+  .company-page .cc-columns { gap: 9px; }
+}
+@container (max-width: 750px) {
+  .company-page .cc-table { --action: 0px; }
+  .company-page .cc-table[data-kind=packages] { --action: 0px; }
+  .company-page .cc-row > button { position: static; max-width: none; margin: 0 7px 5px auto; }
+}
+@container (max-width: 610px) {
+  .company-page .cc-content { padding: 16px 10px; }
+  .company-page .cc-top { margin-bottom: 12px; }
+  .company-page .cc-top h1 { width: 100%; margin-bottom: 3px; }
+  .company-page .cc-top button { font-size: 12px; padding: 6px; gap: 4px; }
+  .company-page .cc-tabs { gap: 16px; margin-bottom: 12px; }
+  .company-page .cc-tabs button { font-size: 13px; }
+  .company-page .cc-direct, .company-page .cc-direct:has([name="owner"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .company-page .cc-filters { padding: 10px 10px 4px; }
+  .company-page .cc-direct label:first-child { grid-column: 1 / -1; }
+  .company-page .cc-direct:not(:has([name="owner"])) button { grid-column: 1 / -1; }
+  .company-page .cc-tools { gap: 5px; flex-wrap: wrap; }
+  .company-page .cc-scope { border: 0; padding: 0; }
+  .company-page .cc-labels, .company-page .cc-hint { display: none; }
+  .company-page .cc-row .cc-columns, .company-page .cc-table .cc-columns.cc-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px 12px 6px;
+  }
+  .company-page .cc-columns .cc-key { grid-column: 1 / -1; }
+  .company-page :is(.cc-count, .cc-owner, .cc-selection) small { display: inline; }
+  .company-page .cc-detail { padding: 4px 10px 9px; }
+  .company-page .cc-proof, .company-page .cc-consumer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .company-page .cc-proof > :last-child, .company-page .cc-consumer > :last-child { grid-column: 1 / -1; }
+  .company-page .cc-map .cc-top { padding: 8px; gap: 10px; }
+}
