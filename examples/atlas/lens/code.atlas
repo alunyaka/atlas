@@ -1,0 +1,565 @@
+atlas "1.0"
+
+artifact Lens {
+  technology "Python, JavaScript"
+  file "tools/lens/__init__.py"
+  file "tools/lens/__main__.py"
+  file "tools/lens/catalog.py"
+  file "tools/lens/catalog_query.py"
+  file "tools/lens/catalog_store.py"
+  file "tools/lens/changes.py"
+  file "tools/lens/changes_policy.py"
+  file "tools/lens/core.py"
+  file "tools/lens/delivery.py"
+  file "tools/lens/delivery_plan.py"
+  file "tools/lens/delivery_release.py"
+  file "tools/lens/javascript.py"
+  file "tools/lens/packages.py"
+  file "tools/lens/pkg_data.py"
+  file "tools/lens/pkg_docker.py"
+  file "tools/lens/pkg_exports.py"
+  file "tools/lens/pkg_locks.py"
+  file "tools/lens/pkg_manifests.py"
+  file "tools/lens/pkg_workspace.py"
+  file "tools/lens/python_index.py"
+  file "tools/lens/schema_contracts.py"
+  file "tools/lens/schema_python.py"
+  file "tools/lens/schema_sources.py"
+  file "tools/lens/schema_sql.py"
+  file "tools/lens/schemas.py"
+  file "tools/lens/view.css"
+  file "tools/lens/view.html"
+  file "tools/lens/view.js"
+  file "tools/lens/viewer.py"
+}
+
+implement LensScan.check_inventory {
+  status done
+  handler "scan"
+  source "tools/lens/core.py"
+  at Lens
+  call lensQuery "Исследовать проект без разметки"
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+implement LensScan.check_limits {
+  status done
+  handler "collect"
+  source "tools/lens/python_index.py"
+  at Lens
+  call lensQuery "Обозначить неполный анализ"
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+implement LensScan.check_inputs {
+  status done
+  handler "scan"
+  source "tools/lens/core.py"
+  at Lens
+  call lensQuery "Сравнить три состояния файла"
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+implement LensScan.check_cache {
+  status done
+  handler "scan"
+  source "tools/lens/core.py"
+  at Lens
+  call lensQuery "Восстановить повреждённый кеш"
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+implement LensScan.check_javascript {
+  status done
+  handler "collect"
+  source "tools/lens/javascript.py"
+  at Lens
+  call lensQuery "Найти функцию JavaScript"
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+implement LensScan.check_inclusions {
+  status done
+  handler "scan"
+  source "tools/lens/core.py"
+  at Lens
+  call lensQuery "Проверить границы вложенных списков Python"
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+implement LensSchemas.check_history {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Проследить переименование в миграциях SQLite"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_incomplete {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Не выдавать неполную цепочку за схему базы"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_queries {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Найти кандидатов на чтение и запись из Python"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_mapping {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Сопоставить модель ORM с таблицей"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_contracts {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Сопоставить HTTP-маршрут и объявление OpenAPI"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_messages {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Различить сообщения и операции Protobuf"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_technologies {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Привязать язык, импорт и статический JDBC-вызов к исходнику"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensSchemas.check_invalid_input {
+  status done
+  handler "collect"
+  source "tools/lens/schemas.py"
+  at Lens
+  call lensQuery "Продолжить разбор при неподдержанной конструкции"
+  group "Анализ репозитория / Данные и контракты"
+}
+
+implement LensPackages.check_atlas_targets {
+  status done
+  handler "collect"
+  source "tools/lens/packages.py"
+  at Lens
+  call lensQuery "Отделить корпоративный вход от обычной сборки"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_requirements {
+  status done
+  handler "requirements"
+  source "tools/lens/pkg_manifests.py"
+  at Lens
+  call lensQuery "Различить включения и ограничения Python"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_python_locks {
+  status done
+  handler "python_lock"
+  source "tools/lens/pkg_locks.py"
+  at Lens
+  call lensQuery "Сопоставить объявление Python с версиями"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_workspace {
+  status done
+  handler "npm_lock"
+  source "tools/lens/pkg_locks.py"
+  at Lens
+  call lensQuery "Найти вложенные версии в npm"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_maven_export {
+  status done
+  handler "dependencies"
+  source "tools/lens/pkg_exports.py"
+  at Lens
+  call lensQuery "Сопоставить граф сборки с координатами JVM"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_bills {
+  status done
+  handler "sbom"
+  source "tools/lens/pkg_exports.py"
+  at Lens
+  call lensQuery "Прочитать ведомость компонентов сборки"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_docker_copy {
+  status done
+  handler "docker"
+  source "tools/lens/pkg_docker.py"
+  at Lens
+  call lensQuery "Ограничить вывод о составе образа"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_untrusted {
+  status done
+  handler "collect"
+  source "tools/lens/packages.py"
+  at Lens
+  call lensQuery "Изолировать ошибочные метаданные"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_query {
+  status done
+  handler "package_query"
+  source "tools/lens/packages.py"
+  at Lens
+  call lensQuery "Перелистать версии библиотек из снимка"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensPackages.check_other_locks {
+  status done
+  handler "yarn_lock"
+  source "tools/lens/pkg_workspace.py"
+  at Lens
+  call lensQuery "Различить графы Yarn и pnpm"
+  group "Анализ репозитория / Состав сборки"
+}
+
+implement LensDiff.check_semantic_diff {
+  status done
+  handler "diff"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Сравнить две версии обработчика и проверок"
+  group "Анализ репозитория / Изменения структуры"
+}
+
+implement LensDiff.check_moves {
+  status done
+  handler "diff"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Открыть переезд и неоднозначное разделение"
+  group "Анализ репозитория / Изменения структуры"
+}
+
+implement LensDiff.check_partial {
+  status done
+  handler "diff"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Сравнить границы двух описей"
+  group "Анализ репозитория / Изменения структуры"
+}
+
+implement LensImpact.check_consumers {
+  status done
+  handler "impact"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Найти потребителей изменённого помощника"
+  group "Анализ репозитория / Последствия изменения"
+}
+
+implement LensImpact.check_removed {
+  status done
+  handler "impact"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Найти потребителя удалённого API"
+  group "Анализ репозитория / Последствия изменения"
+}
+
+implement LensImpact.check_bindings {
+  status done
+  handler "impact"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Сравнить два исхода одного обработчика"
+  group "Анализ репозитория / Последствия изменения"
+}
+
+implement LensBind.check_exact_routes {
+  status done
+  handler "impact_bindings"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Проверить связи шагов и тестов"
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+implement LensBind.check_legacy_catalog {
+  status done
+  handler "bind"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Сверить маркеры действующего каталога"
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+implement LensBind.check_git_lines {
+  status done
+  handler "read_model"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Проследить адрес теста между коммитами"
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+implement LensBind.check_review {
+  status done
+  handler "bind"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Рассмотреть изменения отдельных привязок"
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+implement LensBind.check_candidates {
+  status done
+  handler "bind"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Различить перенос, неоднозначность и отсутствие данных"
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+implement LensBind.check_selection {
+  status done
+  handler "read_model"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Открыть согласованные версии кода и модели"
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+implement LensPolicy.check_policy {
+  status done
+  handler "check"
+  source "tools/lens/changes_policy.py"
+  at Lens
+  call lensQuery "Проверить границы задачи и внутренний вызов"
+  group "Анализ репозитория / Правила до слияния"
+}
+
+implement LensPolicy.check_expiry {
+  status done
+  handler "check"
+  source "tools/lens/changes_policy.py"
+  at Lens
+  call lensQuery "Повторить проверку после срока исключения"
+  group "Анализ репозитория / Правила до слияния"
+}
+
+implement LensPolicy.check_dependency {
+  status done
+  handler "check"
+  source "tools/lens/changes_policy.py"
+  at Lens
+  call lensQuery "Проверить версию пакета в профиле сборки"
+  group "Анализ репозитория / Правила до слияния"
+}
+
+implement LensPolicy.check_event {
+  status done
+  handler "check"
+  source "tools/lens/changes_policy.py"
+  at Lens
+  call lensQuery "Запросить проверку контракта события"
+  group "Анализ репозитория / Правила до слияния"
+}
+
+implement LensPolicy.check_staged_ci {
+  status done
+  handler "run_check"
+  source "tools/lens/changes.py"
+  at Lens
+  call lensQuery "Проверить индекс до коммита и повторить в CI"
+  group "Анализ репозитория / Правила до слияния"
+}
+
+implement LensCatalog.check_preview {
+  status done
+  handler "preview"
+  source "tools/lens/catalog_store.py"
+  at Lens
+  call lensQuery "Проверить состав отправки в каталог"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_publish {
+  status done
+  handler "publish"
+  source "tools/lens/catalog_store.py"
+  at Lens
+  call lensQuery "Безопасно повторить публикацию сервиса"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_scope {
+  status done
+  handler "validate_snapshot"
+  source "tools/lens/catalog_store.py"
+  at Lens
+  call lensQuery "Защитить границы публикации CI"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_search {
+  status done
+  handler "search"
+  source "tools/lens/catalog_query.py"
+  at Lens
+  call lensQuery "Найти подтверждённое применение технологии"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_versions {
+  status done
+  handler "catalog_map"
+  source "tools/lens/catalog_query.py"
+  at Lens
+  call lensQuery "Сравнить версии библиотек через сводку"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_permissions {
+  status done
+  handler "search"
+  source "tools/lens/catalog_query.py"
+  at Lens
+  call lensQuery "Повторить запрос после отзыва доступа"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_observation {
+  status done
+  handler "preview"
+  source "tools/lens/catalog_store.py"
+  at Lens
+  call lensQuery "Проверить источник наблюдаемого применения"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensCatalog.check_api {
+  status done
+  handler "dispatch"
+  source "tools/lens/catalog.py"
+  at Lens
+  call lensQuery "Опубликовать и найти сервис по HTTP"
+  group "Анализ репозитория / Каталог компании"
+}
+
+implement LensRelease.check_deployments {
+  status done
+  handler "release"
+  source "tools/lens/delivery_release.py"
+  at Lens
+  call lensQuery "Сверить поставку по среде и аудитории"
+  group "Анализ репозитория / Состояние поставки"
+}
+
+implement LensRelease.check_evidence {
+  status done
+  handler "release"
+  source "tools/lens/delivery_release.py"
+  at Lens
+  call lensQuery "Подтвердить отчёт и миграцию для одной поставки"
+  group "Анализ репозитория / Состояние поставки"
+}
+
+implement LensRelease.check_evidence_limits {
+  status done
+  handler "release"
+  source "tools/lens/delivery_release.py"
+  at Lens
+  call lensQuery "Сохранить границы наблюдений"
+  group "Анализ репозитория / Состояние поставки"
+}
+
+implement LensPlan.check_plan {
+  status done
+  handler "plan"
+  source "tools/lens/delivery_plan.py"
+  at Lens
+  call lensQuery "Сравнить основу, цель и поставку"
+  group "Анализ репозитория / Проверка цели"
+}
+
+implement LensPlan.check_versions {
+  status done
+  handler "plan"
+  source "tools/lens/delivery_plan.py"
+  at Lens
+  call lensQuery "Пересмотреть цель с сохранением истории"
+  group "Анализ репозитория / Проверка цели"
+}
+
+implement LensPlan.check_cli {
+  status done
+  handler "register"
+  source "tools/lens/delivery.py"
+  at Lens
+  call lensQuery "Пройти от модели к отчёту выпуска в CLI"
+  group "Анализ репозитория / Проверка цели"
+}
+
+implement LensView.check_source {
+  status done
+  handler "server"
+  source "tools/lens/viewer.py"
+  at Lens
+  call lensQuery "Открыть файл только из разрешённой версии"
+  group "Анализ репозитория / Исследование снимка"
+}
+
+implement LensView.check_drift {
+  status done
+  handler "server"
+  source "tools/lens/viewer.py"
+  at Lens
+  call lensQuery "Защитить ссылки от смены рабочей копии"
+  group "Анализ репозитория / Исследование снимка"
+}
+
+implement LensView.check_navigation {
+  status done
+  handler "focusNode"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Найти символ и перейти к его вызовам"
+  group "Анализ репозитория / Исследование снимка"
+}
+
+implement LensView.check_comparison {
+  status done
+  handler "comparison"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Проверить изменение и проследить потребителя"
+  group "Анализ репозитория / Исследование снимка"
+}

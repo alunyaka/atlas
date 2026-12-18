@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="/assets/atlas.svg">
+    <link rel="stylesheet" href="/view.css">
+    <title>Техническая карта · Atlas</title>
+    <script defer src="/view.js"></script>
+  </head>
+  <body>
+    <nav id="rail" aria-label="Слои карты">
+      <div class="brand">
+        <img src="/assets/atlas.svg" alt="" width="31" height="31">
+        <b>Atlas</b>
+      </div>
+      <div id="layers"></div>
+      <div id="foot"></div>
+    </nav>
+    <header>
+      <div id="history"></div>
+      <label id="find">
+        <input id="search" type="search" aria-label="Поиск по снимку" placeholder="Поиск по снимку"
+               autocomplete="off" spellcheck="false">
+        <kbd>/</kbd>
+      </label>
+      <div id="tools"></div>
+    </header>
+    <main>
+      <div id="heading"></div>
+      <div id="canvas" tabindex="0" aria-label="Содержимое карты"><p role="status">Читаем снимок…</p></div>
+      <div id="zoom" role="group" aria-label="Масштаб карты"></div>
+    </main>
+    <aside id="inspect" aria-label="Сведения об объекте"></aside>
+    <button id="veil" aria-label="Закрыть панель"></button>
+    <dialog id="source" aria-label="Исходник"></dialog>
+    <dialog id="settings" aria-label="Настройки карты"></dialog>
+  </body>
+</html>

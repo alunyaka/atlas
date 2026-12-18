@@ -71,6 +71,8 @@ jobs:
           python3 -B atlas/AtlasKit/tools/agent.py validate \
             --model atlas/AtlasKit/examples/quantity/atlas-v1 \
             --check-links atlas/AtlasKit/examples/quantity
+
+          python3 -B atlas/atlas scan --repo atlas/examples/storefront --worktree --no-cache
           test -n "$ARTIFACT_URL"
           {
             printf '### [Скачать %s](%s)\n\n' "$BUNDLE" "$ARTIFACT_URL"

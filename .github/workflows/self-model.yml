@@ -35,6 +35,9 @@ jobs:
           python3 -m unittest discover -s tests -p test_demo_update.py
           python3 -m unittest discover -s tests -p test_plugins.py
 
+      - name: Check revision analysis, package inventory, catalog and delivery
+        run: python3 -B -m unittest discover -s tests -p 'test_lens_*.py'
+
   demo-compose:
     runs-on: ubuntu-latest
     timeout-minutes: 20

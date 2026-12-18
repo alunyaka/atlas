@@ -161,6 +161,11 @@ def inspect_python(raw, code):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tree = ast.parse(raw.decode("utf-8-sig"))
+    return inspect_tree(tree, code)
+
+
+def inspect_tree(tree, code):
+    """Common symbol and route semantics for the reconciliation API and offline scans."""
     symbols, routes = {}, {}
     functions = (ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -214,13 +219,15 @@ def inspect_python(raw, code):
     return "ok", list(symbols.values()), list(routes.values())
 
 
-def _git(repo, *args, data=b"", limit=4 * MAX_FILE):
+def _git(repo, *args, data=b"", limit=4 * MAX_FILE, index=None):
     """Read local Git objects only. Neither inherited Git overrides nor lazy fetches apply."""
     command = ["git", "--no-replace-objects", "--literal-pathspecs", "-c", "core.hooksPath=/dev/null",
                "-c", "core.fsmonitor=false", *args]
     env = dict(PATH=os.environ.get("PATH", os.defpath), LC_ALL="C", GIT_ALLOW_PROTOCOL="",
                GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1")
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
     try:
         with TemporaryFile() as output:
             subprocess.run(command, cwd=repo, env=env, input=data, stdout=output,

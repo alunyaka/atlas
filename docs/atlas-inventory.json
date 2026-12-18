@@ -499,6 +499,72 @@
       "title": "Найти проверки, которые стоит пересмотреть при изменении модели",
       "sources": ["web/recheck-model.js::recheckChanges", "web/recheck.js::recheckPanel", "web/comparison.js::mountComparison"],
       "requirements": ["recheck_changes"]
+    },
+    {
+      "id": "lens_scan",
+      "title": "Снимок репозитория",
+      "sources": ["tools/lens/__main__.py::run_scan", "tools/lens/core.py::scan", "tools/lens/javascript.py::collect", "tools/lens/python_index.py::collect"],
+      "requirements": ["lens_scan"]
+    },
+    {
+      "id": "lens_schemas",
+      "title": "Данные и контракты",
+      "sources": ["tools/lens/schema_contracts.py", "tools/lens/schema_sources.py", "tools/lens/schema_sql.py", "tools/lens/schemas.py::collect"],
+      "requirements": ["lens_schemas"]
+    },
+    {
+      "id": "lens_packages",
+      "title": "Состав сборки",
+      "sources": ["tools/lens/packages.py::collect", "tools/lens/packages.py::package_query", "tools/lens/pkg_docker.py::docker", "tools/lens/pkg_exports.py::dependencies", "tools/lens/pkg_exports.py::sbom", "tools/lens/pkg_locks.py::npm_lock", "tools/lens/pkg_locks.py::python_lock", "tools/lens/pkg_manifests.py::requirements", "tools/lens/pkg_workspace.py::yarn_lock"],
+      "requirements": ["lens_packages"]
+    },
+    {
+      "id": "lens_diff",
+      "title": "Изменения структуры",
+      "sources": ["tools/lens/changes.py::diff"],
+      "requirements": ["lens_diff"]
+    },
+    {
+      "id": "lens_impact",
+      "title": "Последствия изменения",
+      "sources": ["tools/lens/changes.py::impact"],
+      "requirements": ["lens_impact"]
+    },
+    {
+      "id": "lens_bind",
+      "title": "Проверка соответствий",
+      "sources": ["tools/lens/delivery.py::bind", "tools/lens/delivery.py::impact_bindings", "tools/lens/delivery.py::read_model"],
+      "requirements": ["lens_bind"]
+    },
+    {
+      "id": "lens_policy",
+      "title": "Правила до слияния",
+      "sources": ["tools/lens/changes.py::run_check", "tools/lens/changes_policy.py::check"],
+      "requirements": ["lens_policy"]
+    },
+    {
+      "id": "lens_catalog",
+      "title": "Каталог компании",
+      "sources": ["tools/lens/catalog.py::dispatch", "tools/lens/catalog.py::server", "tools/lens/catalog_query.py::catalog_map", "tools/lens/catalog_query.py::search", "tools/lens/catalog_store.py::preview", "tools/lens/catalog_store.py::publish", "tools/lens/catalog_store.py::validate_snapshot"],
+      "requirements": ["lens_catalog"]
+    },
+    {
+      "id": "lens_release",
+      "title": "Состояние поставки",
+      "sources": ["tools/lens/delivery_release.py::release"],
+      "requirements": ["lens_release"]
+    },
+    {
+      "id": "lens_plan",
+      "title": "Проверка цели",
+      "sources": ["tools/lens/delivery.py::register", "tools/lens/delivery_plan.py::plan"],
+      "requirements": ["lens_plan"]
+    },
+    {
+      "id": "lens_view",
+      "title": "Исследование снимка",
+      "sources": ["tools/lens/view.css", "tools/lens/view.html", "tools/lens/view.js::comparison", "tools/lens/view.js::focusNode", "tools/lens/view.js::openSource", "tools/lens/view.js::zoomTo", "tools/lens/viewer.py::server"],
+      "requirements": ["lens_view"]
     }
   ]
 }

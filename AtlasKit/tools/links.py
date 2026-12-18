@@ -127,10 +127,16 @@ def _js_symbols(path):
     Узкая лексическая проверка. Стрелки, выражения, методы и вложенные функции
     не считаем объявлениями. Синтаксис модуля целиком здесь не проверяется.
     """
-    text = path.read_text(encoding="utf-8-sig")
-    invalid = f"не удалось разобрать JavaScript в {path.name!r}"
+    return {name for name, *_ in javascript_spans(path.read_text(encoding="utf-8-sig"), path.name)}
+
+
+def javascript_spans(text, name):
+    """Return top-level function names and [declaration, body, end) character offsets."""
+    invalid = f"не удалось разобрать JavaScript в {name!r}"
     closers = {"(": ")", "[": "]", "{": "}", "`": "`"}
-    stack, header, names = [], [], set()
+    stack, header, spans = [], [], []
+    active = None
+    declaration = 0
     i = last_end = 0
     last = ""
     while i < len(text):
@@ -177,12 +183,17 @@ def _js_symbols(path):
             if (header and header[-1] in (";", "}")) or (new_statement and "\n" in text[last_end:start]):
                 header.clear()
             if value == "{" and (match := _JS_DECLARATION.fullmatch(" ".join(header))):
-                names.add(match[1])
+                active = (match[1], declaration, start)
+            if value == "}" and active:
+                spans.append((*active, i))
+                active = None
+            if not header:
+                declaration = start
             header.append(value)
         last, last_end = value, i
     if stack:
         raise ValueError(invalid)
-    return names
+    return spans
 
 
 def _locations(handler, source):

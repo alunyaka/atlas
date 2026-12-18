@@ -1,0 +1,473 @@
+atlas "1.0"
+
+test lens_scan_inventory_test for lens_scan_inventory {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_scan.py::ScanTests::test_inventory - 40:53"
+  covers result
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+test lens_scan_limits_test for lens_scan_limits {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_scan.py::ScanTests::test_limits - 55:65"
+  covers result
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+test lens_scan_inputs_test for lens_scan_inputs {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_scan.py::ScanTests::test_inputs - 67:77"
+  covers result
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+test lens_scan_cache_test for lens_scan_cache {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_scan.py::ScanTests::test_cache - 79:91"
+  covers result
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+test lens_scan_javascript_test for lens_scan_javascript {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_scan.py::ScanTests::test_javascript - 93:99"
+  covers result
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+test lens_scan_inclusions_test for lens_scan_inclusions {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_scan.py::ScanTests::test_inclusions - 101:112"
+  covers result
+  group "Анализ репозитория / Снимок репозитория"
+}
+
+test lens_schemas_history_test for lens_schemas_history {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_history - 20:53"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_incomplete_test for lens_schemas_incomplete {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_incomplete - 55:67"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_queries_test for lens_schemas_queries {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_queries - 69:87"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_mapping_test for lens_schemas_mapping {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_mapping - 89:118"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_contracts_test for lens_schemas_contracts {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_contracts - 120:163"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_messages_test for lens_schemas_messages {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_messages - 165:192"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_technologies_test for lens_schemas_technologies {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_technologies - 194:232"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_schemas_invalid_input_test for lens_schemas_invalid_input {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_schemas.py::SchemaTests::test_invalid_input - 234:251"
+  covers result
+  group "Анализ репозитория / Данные и контракты"
+}
+
+test lens_packages_atlas_targets_test for lens_packages_atlas_targets {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_packages.py::PackageTests::test_atlas_targets - 29:52"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_requirements_test for lens_packages_requirements {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_requirements - 54:73"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_python_locks_test for lens_packages_python_locks {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_python_locks - 75:92"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_workspace_test for lens_packages_workspace {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_workspace - 94:117"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_maven_export_test for lens_packages_maven_export {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_maven_export - 119:137"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_bills_test for lens_packages_bills {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_bills - 139:161"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_docker_copy_test for lens_packages_docker_copy {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_docker_copy - 163:179"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_untrusted_test for lens_packages_untrusted {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_untrusted - 181:197"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_query_test for lens_packages_query {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_packages.py::PackageTests::test_query - 199:227"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_packages_other_locks_test for lens_packages_other_locks {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_packages.py::PackageTests::test_other_locks - 229:283"
+  covers result
+  group "Анализ репозитория / Состав сборки"
+}
+
+test lens_diff_semantic_diff_test for lens_diff_semantic_diff {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_changes.py::ChangesTests::test_semantic_diff - 73:91"
+  covers result
+  group "Анализ репозитория / Изменения структуры"
+}
+
+test lens_diff_moves_test for lens_diff_moves {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_moves - 93:104"
+  covers result
+  group "Анализ репозитория / Изменения структуры"
+}
+
+test lens_diff_partial_test for lens_diff_partial {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_partial - 106:122"
+  covers result
+  group "Анализ репозитория / Изменения структуры"
+}
+
+test lens_impact_consumers_test for lens_impact_consumers {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_changes.py::ChangesTests::test_consumers - 124:148"
+  covers result
+  group "Анализ репозитория / Последствия изменения"
+}
+
+test lens_impact_removed_test for lens_impact_removed {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_removed - 150:161"
+  covers result
+  group "Анализ репозитория / Последствия изменения"
+}
+
+test lens_impact_bindings_test for lens_impact_bindings {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_changes.py::ChangesTests::test_bindings - 163:183"
+  covers result
+  group "Анализ репозитория / Последствия изменения"
+}
+
+test lens_bind_exact_routes_test for lens_bind_exact_routes {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_exact_routes - 81:96"
+  covers result
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+test lens_bind_legacy_catalog_test for lens_bind_legacy_catalog {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_legacy_catalog - 98:116"
+  covers result
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+test lens_bind_git_lines_test for lens_bind_git_lines {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_git_lines - 118:132"
+  covers result
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+test lens_bind_review_test for lens_bind_review {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_review - 134:154"
+  covers result
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+test lens_bind_candidates_test for lens_bind_candidates {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_candidates - 156:171"
+  covers result
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+test lens_bind_selection_test for lens_bind_selection {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_selection - 293:312"
+  covers result
+  group "Анализ репозитория / Проверка соответствий"
+}
+
+test lens_policy_policy_test for lens_policy_policy {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_policy - 185:205"
+  covers result
+  group "Анализ репозитория / Правила до слияния"
+}
+
+test lens_policy_expiry_test for lens_policy_expiry {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_expiry - 207:224"
+  covers result
+  group "Анализ репозитория / Правила до слияния"
+}
+
+test lens_policy_dependency_test for lens_policy_dependency {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_dependency - 226:245"
+  covers result
+  group "Анализ репозитория / Правила до слияния"
+}
+
+test lens_policy_event_test for lens_policy_event {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_changes.py::ChangesTests::test_event - 247:259"
+  covers result
+  group "Анализ репозитория / Правила до слияния"
+}
+
+test lens_policy_staged_ci_test for lens_policy_staged_ci {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_changes.py::ChangesTests::test_staged_ci - 261:311"
+  covers result
+  group "Анализ репозитория / Правила до слияния"
+}
+
+test lens_catalog_preview_test for lens_catalog_preview {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_catalog.py::CatalogTests::test_preview - 92:102"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_publish_test for lens_catalog_publish {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_publish - 104:122"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_scope_test for lens_catalog_scope {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_scope - 124:143"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_search_test for lens_catalog_search {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_search - 145:184"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_versions_test for lens_catalog_versions {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_versions - 186:200"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_permissions_test for lens_catalog_permissions {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_permissions - 202:223"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_observation_test for lens_catalog_observation {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_observation - 225:244"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_catalog_api_test for lens_catalog_api {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_catalog.py::CatalogTests::test_api - 246:284"
+  covers result
+  group "Анализ репозитория / Каталог компании"
+}
+
+test lens_release_deployments_test for lens_release_deployments {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_delivery.py::DeliveryTests::test_deployments - 173:186"
+  covers result
+  group "Анализ репозитория / Состояние поставки"
+}
+
+test lens_release_evidence_test for lens_release_evidence {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_evidence - 188:206"
+  covers result
+  group "Анализ репозитория / Состояние поставки"
+}
+
+test lens_release_evidence_limits_test for lens_release_evidence_limits {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_evidence_limits - 208:222"
+  covers result
+  group "Анализ репозитория / Состояние поставки"
+}
+
+test lens_plan_plan_test for lens_plan_plan {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_delivery.py::DeliveryTests::test_plan - 224:249"
+  covers result
+  group "Анализ репозитория / Проверка цели"
+}
+
+test lens_plan_versions_test for lens_plan_versions {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_delivery.py::DeliveryTests::test_versions - 251:266"
+  covers result
+  group "Анализ репозитория / Проверка цели"
+}
+
+test lens_plan_cli_test for lens_plan_cli {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_delivery.py::DeliveryTests::test_cli - 268:291"
+  covers result
+  group "Анализ репозитория / Проверка цели"
+}
+
+test lens_view_source_test for lens_view_source {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_view.py::ViewerTests::test_source - 42:52"
+  covers result
+  group "Анализ репозитория / Исследование снимка"
+}
+
+test lens_view_drift_test for lens_view_drift {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_view.py::ViewerTests::test_drift - 54:57"
+  covers result
+  group "Анализ репозитория / Исследование снимка"
+}
+
+test lens_view_navigation_test for lens_view_navigation {
+  runner "playwright"
+  level e2e
+  target "tests/browser_lens.py::verify_lens_navigation - 18:33"
+  covers result
+  group "Анализ репозитория / Исследование снимка"
+}
+
+test lens_view_comparison_test for lens_view_comparison {
+  runner "playwright"
+  level e2e
+  target "tests/browser_lens.py::verify_lens_comparison - 36:46"
+  covers result
+  group "Анализ репозитория / Исследование снимка"
+}
