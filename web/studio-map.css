@@ -249,3 +249,26 @@
 .studio-hit, .studio-gap, .studio-result { white-space: nowrap; }
 .am-board .am-extra:not([data-code-match=yes]) { display: none; }
 .am-board .am-extra[data-code-match=yes] { display: flex; }
+
+/* Keep long service lists readable without further shrinking labels. */
+@media (min-width: 761px) {
+  .am-page.am-tracing .am-board .am-children:has(> :nth-child(6 of .am-component)),
+  .am-page .am-board[data-level="1"] .am-children:has(> :nth-child(10 of .am-component)) {
+    gap: 4px;
+  }
+  .am-page.am-tracing .am-board .am-children:has(> :nth-child(6 of .am-component)) > .am-component,
+  .am-page .am-board[data-level="1"] .am-children:has(> :nth-child(10 of .am-component)) > .am-component {
+    min-height: 32px;
+    padding-block: 3px;
+  }
+  .am-page .am-board[data-level="1"] .am-children:has(> :nth-child(10 of .am-component)) .am-component-title,
+  .am-page.am-tracing .am-board .am-children:has(> :nth-child(6 of .am-component)) .am-component-title {
+    row-gap: 1px;
+  }
+  .am-page.am-tracing .am-board .am-children:has(> :nth-child(6 of .am-component)) .am-tables .am-table {
+    padding-block: 4px;
+  }
+  .am-page.am-tracing .am-board .am-children:has(> :nth-child(6 of .am-component)) > .am-component:has(.am-tables) {
+    margin-top: 37px;
+  }
+}
