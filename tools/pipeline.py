@@ -6,7 +6,8 @@ import re
 import secrets
 import time
 
-from .admin import LAYERS, digest
+from .admin import digest
+from .atlas import valid_layer
 from .repo import MANIFEST, MAX_FILE, MAX_PROJECT, RepoError
 from .service import Problem, parse_files, require
 
@@ -28,14 +29,15 @@ def status(db, part):
 def issue(state, body, actor):
     """Only administrators can change keys. Never return an existing key."""
     project, layer = body.get("project"), body.get("layer")
-    require(isinstance(project, str) and layer in LAYERS, "Проверьте проект и слой", 422)
+    require(isinstance(project, str) and valid_layer(layer), "Проверьте проект и слой", 422)
     action = body.get("action")
     require(action in ("issue", "rotate", "revoke"), "Выберите действие с ключом", 422)
     with state.db() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT spec,version FROM layouts WHERE project=?", (project,)).fetchone()
         require(row and row["version"] == body.get("version"), "Обновите настройки проекта", 409)
-        part = json.loads(row["spec"])["layers"][layer]
+        part = json.loads(row["spec"])["layers"].get(layer)
+        require(part, "Слой не найден", 422)
         require(is_api(part), "Слой подключён через Git", 422)
         exists = status(db, part)["hasKey"]
         require(exists == (action != "issue"), "Статус ключа изменился. Обновите страницу.", 409)

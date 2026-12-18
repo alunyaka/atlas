@@ -29,3 +29,4 @@ jobs:
           python3 -m unittest discover -s tests -p test_inventory.py
           python3 -m unittest discover -s tests -p test_javascript_links.py
           python3 -m unittest discover -s tests -p test_agent_cli.py
+          python3 -m unittest discover -s tests -p test_dsl_v1.py

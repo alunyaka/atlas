@@ -7,6 +7,8 @@ import { markerLink } from './trace.js'
 import { changesForMap, projectChanges } from './comparison-model.js'
 import { recheckChanges } from './recheck-model.js'
 import { recheckEntry, recheckPanel } from './recheck.js'
+import { metadataComparison } from './metadata.js'
+import { layerName } from './pipeline.js'
 
 const labels = {
   components: uiText('Компоненты'),
@@ -24,7 +26,6 @@ const labels = {
   triggers: uiText('События'),
   product: uiText('Продукт'),
 }
-const layerNames = { analysis: uiText('Аналитика'), code: uiText('Код'), tests: uiText('Тесты') }
 const operations = { added: uiText('Добавлено'), changed: uiText('Изменено'), removed: uiText('Удалено') }
 const symbols = { added: '+', changed: '~', removed: '−' }
 const sideLabels = { left: uiText('Было'), right: uiText('Стало') }
@@ -74,7 +75,7 @@ function summary(data, graph) {
     for (const [layer, state] of Object.entries(data[side].source.availability)) {
       if (state === 'missing' || state === 'invalid')
         warnings.push(
-          `<p class="cm-warning">${icon('circle-alert', 15)}${label} · ${layerNames[layer]} · ${state === 'missing' ? uiText('Нет данных') : uiText('Ошибка модели')}</p>`,
+          `<p class="cm-warning">${icon('circle-alert', 15)}${label} · ${esc(layerName(layer))} · ${state === 'missing' ? uiText('Нет данных') : uiText('Ошибка модели')}</p>`,
         )
     }
   }
@@ -177,8 +178,9 @@ function detail(data, row, fromRecheck = false) {
     if (!value) return ''
     return `<section class="cm-values"><h3>${label} · <code>${short(data[side].source.revision)}</code></h3>
       ${sourceLinks(data[side], side, row.kind, row.id, value)}
+      ${metadataComparison(value, other)}
       ${Object.entries(value)
-        .filter(([k, v]) => v != null && !['id', 'marker', 'refs'].includes(k))
+        .filter(([k, v]) => v != null && !['id', 'marker', 'refs', 'subtype', 'meta', 'extensions'].includes(k))
         .map(([key, v]) => {
           const changed = other && JSON.stringify(v) !== JSON.stringify(other[key])
           const plain = typeof v === 'string' || typeof v === 'number'

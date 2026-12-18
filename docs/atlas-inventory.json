@@ -1,6 +1,6 @@
 {
   "revision": "1b2d74cdec4ea3a80e365c2332a8d383c1d485c9",
-  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии. В P2.07 отдельно учтены проигрывание сценария по модели и просмотр шагов и проверок из отчёта выбранной версии. В P2.08 добавлены сверка с описью из коммита и принятие решений по замечаниям. В P3.09 учтены просмотр индивидуальных результатов проверок и сопоставление маршрута с наблюдениями одного запуска. В D3 описаны прежние возможности. Для карты магазина проверяют четыре уровня детализации и восемь сочетаний слоёв на уровне вызовов. Для исходников проверяют открытие обработчика и теста, подсветку строк и отказ гостю. Для связей модулей прослеживают шаг и получателя события в маркетплейсе. Состав каталога проверок не меняет размер перечня целей. В R1 описаны десять операций администрирования и четыре задачи навигации. Пять новых целей охватывают расхождение маршрута, таблицу покрытия, фокус шага, пример с журналом и перепроверку после изменений. Для локальной работы агента добавлены пять целей — обзор модулей, поиск, разбор связей объекта, анализ изменённых файлов и поиск пробелов. Команда validate дополняет существующую цель validate_model.",
+  "scope": "Исходный срез по revision включает действия веб-интерфейса, операции GET и POST из tools/company.py, проверку готовности сервера, локальный просмотр, команды tools и семь требований из examples/atlas, включая учебную версию release. Единица учёта — цель пользователя или оператора. Связанные кнопки и запросы объединены. Статические ресурсы, отдельные параметры команд и внутренние функции в подсчёт не входят. В P0.01 к четырём существовавшим возможностям добавлены требования compare_versions, annotations, interface_language и code_filter. Чтение пути теста уточнено в test_route. Сама проверка model_integrity и tools/check_self.py добавлены в P0.01 после исходного среза. В P0.02 и P0.03 появились две новые цели — раскрыть одну систему до исходника (local_zoom) и проследить шаг в пяти проекциях (projections). В P1.04 появились три задачи для холста — visual_architecture, visual_scenarios и visual_bindings. Прежнюю задачу edit_model описывает editor_history. Привязка означает наличие правила в модели в указанных границах. Полноту сценариев и результаты тестов проверяют отдельно. В каталоге тестов добавлены операции разработчиков, технические контракты DSL, сервера и публикации. Для части существующих целей появились правила. Состав тестов сверяется независимо от числа требований. Привязка нескольких правил к одной цели не увеличивает её вес. В P1.05 уточнены правила сводки и добавлены две цели — оценить риски на карте и передать измерения по снимку. В P1.06 добавлены анализ влияния и выбор регрессии. В P2.07 отдельно учтены проигрывание сценария по модели и просмотр шагов и проверок из отчёта выбранной версии. В P2.08 добавлены сверка с описью из коммита и принятие решений по замечаниям. В P3.09 учтены просмотр индивидуальных результатов проверок и сопоставление маршрута с наблюдениями одного запуска. В D3 описаны прежние возможности. Для карты магазина проверяют четыре уровня детализации и восемь сочетаний слоёв на уровне вызовов. Для исходников проверяют открытие обработчика и теста, подсветку строк и отказ гостю. Для связей модулей прослеживают шаг и получателя события в маркетплейсе. Состав каталога проверок не меняет размер перечня целей. В R1 описаны десять операций администрирования и четыре задачи навигации. Пять новых целей охватывают расхождение маршрута, таблицу покрытия, фокус шага, пример с журналом и перепроверку после изменений. Для локальной работы агента добавлены пять целей — обзор модулей, поиск, разбор связей объекта, анализ изменённых файлов и поиск пробелов. Команда validate дополняет существующую цель validate_model. В DSL 1.0 добавлены четыре цели — описывать типизированные свойства, расширять объекты, подключать дополнительные слои и обновлять версию файлов. Совместимость, видимость свойств и фильтры CLI проверяются в рамках действующих целей.",
   "features": [
     {
       "id": "session",
@@ -11,8 +11,8 @@
     {
       "id": "project_access",
       "title": "Сменить проект, открыть только доступные слои и потерять доступ после отзыва роли (GET /api/workspace)",
-      "sources": ["web/workspace.js::start", "tools/admin.py::Store.grant", "tools/company.py::App.api", "tools/service.py::redact"],
-      "requirements": ["guest_view", "desk_review", "route_reading"]
+      "sources": ["web/workspace.js::start", "tools/admin.py::Store.grant", "tools/company.py::App.api", "tools/service.py::redact", "tools/service.py::layer_access"],
+      "requirements": ["guest_view", "desk_review", "route_reading", "dsl_v1_access"]
     },
     {
       "id": "accounts",
@@ -40,9 +40,9 @@
     },
     {
       "id": "project_layout",
-      "title": "Загрузить, проверить и сохранить источники и пути трёх слоёв проекта (GET /api/paths, POST /api/check-project, POST /api/save-project)",
+      "title": "Загрузить, проверить и сохранить источники и пути основных и дополнительных слоёв проекта (GET /api/paths, POST /api/check-project, POST /api/save-project)",
       "sources": ["web/settings.js::settings", "web/pipeline.js::sourceForm", "tools/company.py::App.api", "tools/catalog.py::prepare"],
-      "requirements": ["project_connections", "source_setup"]
+      "requirements": ["project_connections", "source_setup", "dsl_v1_layers"]
     },
     {
       "id": "register_project",
@@ -84,7 +84,7 @@
       "id": "edit_model",
       "title": "Сверить одну правку на холсте, в форме и DSL, отменить или повторить её и проверить изменения перед коммитом",
       "sources": ["web/editor.js::mountEditor", "web/canvas-source.js::patchFields", "web/editor.js::compare", "web/canvas-source.js::canvasChanges"],
-      "requirements": ["editor_history"]
+      "requirements": ["editor_history", "dsl_v1_workspace"]
     },
     {
       "id": "visual_architecture",
@@ -149,14 +149,14 @@
     {
       "id": "compare_versions",
       "title": "Сравнить две выбранные версии проекта с учётом доступных слоёв (GET /api/compare)",
-      "sources": ["web/comparison.js::mountComparison", "web/comparison-model.js::projectChanges", "tools/comparison.py::comparison", "tools/comparison.py::read_side"],
-      "requirements": ["compare_versions", "snapshot_sources", "route_reading"]
+      "sources": ["web/comparison.js::mountComparison", "web/comparison-model.js::projectChanges", "tools/comparison.py::comparison", "tools/comparison.py::read_side", "web/metadata.js::metadataComparison"],
+      "requirements": ["compare_versions", "snapshot_sources", "route_reading", "dsl_v1_access", "dsl_v1_workspace"]
     },
     {
       "id": "search",
       "title": "Найти объект по имени, ID или тексту во всём проекте или выбранном разделе дерева",
-      "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/app.js::catalogMatches", "web/app.js::catalogTree", "web/app.js::searchScopes", "web/app.js::quickAccess", "web/studio-route.js::quickScenarios", "web/model.js::indexModel"],
-      "requirements": ["nav_search", "studio_map"]
+      "sources": ["web/app.js::navigation", "web/app.js::sidebar", "web/app.js::catalogMatches", "web/app.js::catalogTree", "web/app.js::searchScopes", "web/app.js::quickAccess", "web/studio-route.js::quickScenarios", "web/model.js::indexModel", "web/metadata.js::metadataMatch"],
+      "requirements": ["nav_search", "studio_map", "dsl_v1_workspace"]
     },
     {
       "id": "sharing",
@@ -239,8 +239,32 @@
     {
       "id": "validate_model",
       "title": "Загрузить проект и проверить DSL, связи и последовательность шагов из командной строки (tools.atlas, tools.agent validate)",
-      "sources": ["tools/atlas.py::main", "tools/atlas.py::load", "tools/atlas.py::validate", "tools/atlas.py::check_scenario", "tools/agent.py::validate", "tools/links.py::check_links"],
-      "requirements": ["dsl_project", "dsl_manifest", "dsl_event_flow", "dsl_architecture", "dsl_layout", "dsl_notes", "dsl_test_level", "requirement_references", "repository_code_links", "cli_validate"]
+      "sources": ["tools/atlas.py::main", "tools/atlas.py::load", "tools/atlas.py::validate", "tools/atlas.py::check_scenario", "tools/agent.py::validate", "tools/links.py::check_links", "tools/atlas.py::Parser.parse"],
+      "requirements": ["dsl_project", "dsl_manifest", "dsl_event_flow", "dsl_architecture", "dsl_layout", "dsl_notes", "dsl_test_level", "requirement_references", "repository_code_links", "cli_validate", "dsl_v1_compat"]
+    },
+    {
+      "id": "dsl_properties",
+      "title": "Описать типизированные свойства и подтипы объектов, просмотреть их на карте",
+      "sources": ["tools/atlas.py::Parser.properties", "tools/atlas.py::Parser.architecture", "web/metadata.js::metadataCard", "web/canvas-source.js::patchFields"],
+      "requirements": ["dsl_v1_metadata", "dsl_v1_workspace"]
+    },
+    {
+      "id": "dsl_extensions",
+      "title": "Добавить свойства к существующему объекту из другого файла с помощью extend",
+      "sources": ["tools/atlas.py::Parser.extension", "tools/atlas.py::merge_extensions", "tools/agent.py::search"],
+      "requirements": ["dsl_v1_extensions", "dsl_v1_queries"]
+    },
+    {
+      "id": "extension_layers",
+      "title": "Подключить отдельный слой расширений через Git или API с правами основной группы",
+      "sources": ["tools/atlas.py::valid_layer", "tools/atlas.py::read_manifest", "tools/catalog.py::prepare", "tools/pipeline.py::publish", "tools/service.py::layer_access", "tools/service.py::redact", "web/settings.js::extraLayers", "web/metadata.js::extraLayerMenu"],
+      "requirements": ["dsl_v1_layers", "dsl_v1_access"]
+    },
+    {
+      "id": "migrate_dsl",
+      "title": "Проверить миграцию, просмотреть изменения и обновить заголовки файлов до DSL 1.0",
+      "sources": ["tools/agent.py::query", "tools/migrate.py::migrate"],
+      "requirements": ["dsl_v1_migration"]
     },
     {
       "id": "agent_overview",
@@ -252,13 +276,13 @@
       "id": "agent_search",
       "title": "Найти объекты по строке, файлу или обработчику с ограничением размера выдачи (tools.agent search)",
       "sources": ["tools/agent.py::search"],
-      "requirements": ["cli_search"]
+      "requirements": ["cli_search", "dsl_v1_queries"]
     },
     {
       "id": "agent_context",
       "title": "Получить связанные требования, шаги, исходники и проверки по ID объекта (tools.agent context)",
       "sources": ["tools/agent.py::context"],
-      "requirements": ["cli_context"]
+      "requirements": ["cli_context", "dsl_v1_queries"]
     },
     {
       "id": "agent_impact",

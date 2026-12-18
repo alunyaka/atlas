@@ -1,0 +1,381 @@
+atlas "1.0"
+
+artifact DslReader {
+  technology "Python"
+  file "tools/atlas.py"
+}
+
+extend component DslReader namespace runtime {
+  meta { dependencies ["stdlib"] }
+}
+
+implement DslRead.accept {
+  status done
+  handler "Parser.parse"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Чтение заголовка файла и объявлений"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.rejectVersion {
+  status done
+  handler "Parser.parse"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Проверка допустимых версий и конструкций"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.properties {
+  status done
+  handler "Parser.properties"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Разбор типизированных полей meta"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.badProperties {
+  status done
+  handler "Parser.properties"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Проверка ключей и типов значений"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.combine {
+  status done
+  handler "merge_extensions"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Разрешение целей и объединение полей"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.conflict {
+  status done
+  handler "merge_extensions"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Проверка ссылок и уникальности ключей"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.layers {
+  status done
+  handler "read_manifest"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Разбор имён слоёв и путей"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslRead.badLayer {
+  status done
+  handler "Parser.extension"
+  source "tools/atlas.py"
+  at DslReader
+  call readDsl "Проверка границ слоя и пространства имён"
+  group "Язык Atlas / Проверка объявлений"
+}
+
+implement DslMigration.check {
+  status done
+  handler "migrate"
+  source "tools/migrate.py"
+  at AgentCli
+  call askAgentCli "migrate --check"
+  group "Язык Atlas / Совместимость"
+}
+
+implement DslMigration.preview {
+  status done
+  handler "migrate"
+  source "tools/migrate.py"
+  at AgentCli
+  call askAgentCli "migrate --dry-run"
+  group "Язык Atlas / Совместимость"
+}
+
+implement DslMigration.apply {
+  status done
+  handler "migrate"
+  source "tools/migrate.py"
+  at AgentCli
+  call askAgentCli "migrate --to 1.0"
+  group "Язык Atlas / Совместимость"
+}
+
+implement DslMigration.repeat {
+  status done
+  handler "migrate"
+  source "tools/migrate.py"
+  at AgentCli
+  call askAgentCli "migrate --to 1.0"
+  group "Язык Atlas / Совместимость"
+}
+
+implement DslMigration.reject {
+  status done
+  handler "migrate"
+  source "tools/migrate.py"
+  at AgentCli
+  call askAgentCli "migrate --to 1.0"
+  group "Язык Atlas / Совместимость"
+}
+
+implement DslMigration.rollback {
+  status done
+  handler "_apply"
+  source "tools/migrate.py"
+  at AgentCli
+  call askAgentCli "Восстановление после сбоя записи"
+  group "Язык Atlas / Совместимость"
+}
+
+implement DslQueries.check {
+  status done
+  handler "validate"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "validate"
+  group "Инструменты / Агент / Язык Atlas"
+}
+
+implement DslQueries.find {
+  status done
+  handler "search"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "search --meta, search --subtype"
+  group "Инструменты / Агент / Язык Atlas"
+}
+
+implement DslQueries.details {
+  status done
+  handler "context"
+  source "tools/agent.py"
+  at AgentCli
+  call askAgentCli "context ТИП:ID"
+  group "Инструменты / Агент / Язык Atlas"
+}
+
+implement ExtensionAccess.setup {
+  status done
+  handler "prepare"
+  source "tools/catalog.py"
+  at Api
+  call v1LayerRequest "POST /api/save-project"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.issue {
+  status done
+  handler "issue"
+  source "tools/pipeline.py"
+  at Api
+  call v1LayerRequest "POST /api/layer-key"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.publish {
+  status done
+  handler "publish"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.wrongKey {
+  status done
+  handler "authorize"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish · 401"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.badUpload {
+  status done
+  handler "inspect"
+  source "tools/pipeline.py"
+  at Api
+  call sourceSetupUpload "POST /api/publish · 422"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.branch {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "POST /api/create"
+  call push "git push"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.files {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "GET /api/files"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.locked {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "GET /api/files · 403"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.view {
+  status done
+  handler "Project.workspace"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "GET /api/workspace"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.hide {
+  status done
+  handler "redact"
+  source "tools/service.py"
+  at Api
+  call v1LayerPolicy "Исключение закрытых свойств"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.compare {
+  status done
+  handler "compare"
+  source "tools/service.py"
+  at Api
+  call v1LayerPolicy "Сравнение доступных объектов"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.preview {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "POST /api/validate"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.save {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "POST /api/commit"
+  call push "git push"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.deny {
+  status done
+  handler "Project._action"
+  source "tools/service.py"
+  at Api
+  call v1LayerRequest "POST /api/commit"
+  group "Проект / Слои расширений"
+}
+
+implement ExtensionAccess.compareBranch {
+  status done
+  handler "comparison"
+  source "tools/comparison.py"
+  at Api
+  call v1LayerRequest "GET /api/compare"
+  group "Проект / Слои расширений"
+}
+
+implement DslWorkspace.show {
+  status done
+  handler "metadataCard"
+  source "web/metadata.js"
+  at Workspace
+  call visit "Карточка свойств"
+  group "Проект / Свойства объектов"
+}
+
+implement DslWorkspace.filter {
+  status done
+  handler "metadataMatch"
+  source "web/metadata.js"
+  at Workspace
+  call visit "Фильтр по свойствам"
+  group "Проект / Свойства объектов"
+}
+
+implement DslWorkspace.toggle {
+  status done
+  handler "extraLayerMenu"
+  source "web/metadata.js"
+  at Workspace
+  call visit "Видимость дополнительных слоёв"
+  group "Проект / Свойства объектов"
+}
+
+implement DslWorkspace.compare {
+  status done
+  handler "metadataComparison"
+  source "web/metadata.js"
+  at Workspace
+  call compareQuery "GET /api/compare"
+  group "Проект / Свойства объектов"
+}
+
+implement DslWorkspace.edit {
+  status done
+  handler "buildFields"
+  source "web/editor.js"
+  at Editor
+  call edit "Поля объекта"
+  group "Проект / Свойства объектов"
+}
+
+implement DslWorkspace.preserve {
+  status done
+  handler "patchFields"
+  source "web/canvas-source.js"
+  at Editor
+  call edit "Изменение выбранного поля"
+  group "Проект / Свойства объектов"
+}
+
+implement DslWorkspace.configure {
+  status done
+  handler "extraLayers"
+  source "web/settings.js"
+  at Workspace
+  call visit "Дополнительные слои проекта"
+  group "Проект / Слои расширений"
+}
+
+implement DslWorkspace.select {
+  status done
+  handler "sourceForm"
+  source "web/pipeline.js"
+  at Workspace
+  call visit "Выбор источника и путей"
+  group "Проект / Слои расширений"
+}
+
+implement DslWorkspace.publisher {
+  status done
+  handler "publications"
+  source "web/pipeline.js"
+  at Workspace
+  call sourceSetupConfig "GET /api/layer-status"
+  group "Проект / Слои расширений"
+}

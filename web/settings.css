@@ -655,3 +655,74 @@
     padding: 5px 0;
   }
 }
+
+/* Named sources use exactly the same connection controls as their base layer. */
+.extra-layers {
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.extra-layers button, .extra-caption button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--red);
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 580;
+}
+.extra-layers button:hover, .extra-caption button:hover {
+  text-decoration: underline;
+}
+.extra-layers p, .extra-caption {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.extra-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 12px;
+}
+.extra-layers [data-layer-add] {
+  border-radius: 7px;
+  padding: 0 16px;
+  background: var(--ink);
+  color: white;
+  min-height: 42px;
+  justify-content: center;
+}
+.extra-layers output, .extra-layers small:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.extra-layers output {
+  font-family: monospace;
+  color: var(--secondary);
+}
+.extra-layers [role=alert] {
+  color: #a23526;
+}
+.extra-caption {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+[data-mode=git] .extra-caption span span {
+  display: none;
+}
+.layer-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .extra-fields {
+    grid-template-columns: 1fr;
+  }
+}

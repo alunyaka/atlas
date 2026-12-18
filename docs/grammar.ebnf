@@ -1,53 +1,75 @@
-(* Atlas DSL 0.1. Терминалы заключены в кавычки. [] означает 0..1, {} означает 0..n.
-   Лексические правила, включая ID, STRING, UINT и разделители, заданы в spec.md, раздел 2. *)
+(* Atlas DSL 0.1 и 1.0. В кавычках даны терминалы, [] означает 0..1,
+   {} означает 0..n. Лексика ID, STRING, UINT и EOF определена в spec.md §2.
+   VERSION01 и VERSION10 — STRING со значениями 0.1 и 1.0 соответственно.
+   Версия выбирает грамматику одного файла. Проверки ссылок, слоёв, диапазонов
+   и типов значений описаны в spec.md. *)
 
-file           = "atlas", STRING, { declaration }, EOF ;
-declaration    = product | trigger | module | requirement | scenario | implementation | test
-                 | component | placement | connection | artifact ;
-product        = "product", ID, STRING ;
-trigger        = ("input" | "event"), ID, STRING ;
-component      = "component", ID, STRING, "{",
-                 "kind", ("actor" | "system" | "service" | "database" | "table"),
-                 [ "parent", ID ], [ annotation ], "}" ;
-placement      = "placement", ID, "{", "x", UINT, "y", UINT, "width", UINT, "height", UINT, "}" ;
-connection     = "connection", ID, STRING, "{", "from", ID, "to", ID,
-                 [ "protocol", STRING ], [ annotation ], "}" ;
-artifact       = "artifact", ID, "{", ( "technology", STRING, { file_path }
-                 | file_path, { file_path } ), "}" ;
-file_path      = "file", STRING ;
-group          = "group", STRING ;
-annotation     = "annotation", STRING, [ "link", STRING ] | "link", STRING ;
+file             = "atlas", ( VERSION01, { declaration_01 }
+                              | VERSION10, { declaration_10 } ), EOF ;
+declaration_01   = common
+                 | (component_head | connection_head | module_head), [ annotation ], "}"
+                 | artifact_head, "}"
+                 | grouped_head, [ group ], [ annotation ], "}" ;
+declaration_10   = common | extension
+                 | (component_head | connection_head), [ subtype ], [ annotation ], [ meta ], "}"
+                 | module_head, [ annotation ], [ meta ], "}"
+                 | artifact_head, [ meta ], "}"
+                 | grouped_head, [ group ], [ annotation ], [ meta ], "}" ;
+common           = product | trigger | placement ;
+product          = "product", ID, STRING ;
+trigger          = ("input" | "event"), ID, STRING ;
+placement        = "placement", ID, "{", "x", UINT, "y", UINT, "width", UINT, "height", UINT, "}" ;
+component_head   = "component", ID, STRING, "{",
+                   "kind", ("actor" | "system" | "service" | "database" | "table"),
+                   [ "parent", ID ] ;
+connection_head  = "connection", ID, STRING, "{", "from", ID, "to", ID, [ "protocol", STRING ] ;
+artifact_head    = "artifact", ID, "{", ( "technology", STRING, { file_path }
+                   | file_path, { file_path } ) ;
+file_path        = "file", STRING ;
+group            = "group", STRING ;
+annotation       = "annotation", STRING, [ "link", STRING ] | "link", STRING ;
 
-module         = "module", ID, STRING, "{", { state | transition }, [ annotation ], "}" ;
-state          = ("initial" | "state" | "final"), ID, STRING ;
-transition     = "transition", ID, ID, "->", ID, "on", ID,
-                 [ "when", STRING ], [ "emit", ids ], [ "path", ids ] ;
+module_head      = "module", ID, STRING, "{", { state | transition } ;
+state            = ("initial" | "state" | "final"), ID, STRING ;
+transition       = "transition", ID, ID, "->", ID, "on", ID,
+                   [ "when", STRING ], [ "emit", ids ], [ "path", ids ] ;
 
-requirement    = "requirement", ID, STRING, "{",
-                 priority, "text", STRING,
-                 [ "transitions", reference, { ",", reference } ],
-                 [ "scenarios", ids ], [ group ], [ annotation ],
-                 "}" ;
-priority       = "priority", ("critical" | "high" | "normal") ;
+grouped_head     = requirement_head | scenario_head | implementation_head | test_head ;
+requirement_head = "requirement", ID, STRING, "{", priority, "text", STRING,
+                   [ "transitions", reference, { ",", reference } ], [ "scenarios", ids ] ;
+priority         = "priority", ("critical" | "high" | "normal") ;
+scenario_head    = "scenario", ID, STRING, "{", priority, "given", STRING,
+                   use, { use }, step, { step }, expectation, { expectation } ;
+use              = "use", ID, ":", ID ;
+step             = "step", ID, ":", reference, [ "via", ID ] ;
+expectation      = "expect", ID, STRING ;
+implementation_head = "implement", reference, "{",
+                   "status", ("planned" | "doing" | "done"),
+                   [ "handler", STRING ], [ "source", STRING ], [ "ticket", STRING ],
+                   [ "at", ID ], { "call", ID, STRING } ;
+test_head        = "test", ID, "for", ID, "{",
+                   [ "runner", STRING ], [ "level", ("unit" | "integration" | "e2e") ],
+                   "target", STRING, "covers", ids ;
+ids              = ID, { ",", ID } ;
+reference        = ID, ".", ID ;
 
-scenario       = "scenario", ID, STRING, "{",
-                 priority,
-                 "given", STRING,
-                 use, { use }, step, { step }, expectation, { expectation }, [ group ], [ annotation ],
-                 "}" ;
-use            = "use", ID, ":", ID ;
-step           = "step", ID, ":", reference, [ "via", ID ] ;
-expectation    = "expect", ID, STRING ;
+(* В 1.0 META_NAME и NAMESPACE имеют форму ID и допускают ключевые слова.
+   META_STRING допускает пустую строку. Список однороден по типу. *)
+subtype          = "subtype", STRING ;
+extension        = "extend", subject, [ "namespace", NAMESPACE ], "{", meta, "}" ;
+subject          = ("component" | "connection" | "module" | "requirement"
+                   | "scenario" | "test" | "artifact"), ID
+                 | "implement", reference ;
+meta             = "meta", "{", property, { property }, "}" ;
+property         = META_NAME, ( scalar | list ) ;
+scalar           = META_STRING | NUMBER | boolean ;
+boolean          = "true" | "false" ;
+list             = "[", [ META_STRING, { ",", META_STRING }
+                         | NUMBER, { ",", NUMBER }
+                         | boolean, { ",", boolean } ], "]" ;
 
-implementation = "implement", reference, "{",
-                 "status", ("planned" | "doing" | "done"),
-                 [ "handler", STRING ], [ "source", STRING ], [ "ticket", STRING ],
-                 [ "at", ID ], { "call", ID, STRING }, [ group ], [ annotation ],
-                 "}" ;
-test           = "test", ID, "for", ID, "{",
-                 [ "runner", STRING ], [ "level", ("unit" | "integration" | "e2e") ],
-                 "target", STRING, "covers", ids, [ group ], [ annotation ],
-                 "}" ;
-
-ids            = ID, { ",", ID } ;
-reference      = ID, ".", ID ;
+(* NUMBER — один токен. Пробелы и комментарии внутри числа запрещены. *)
+NUMBER           = [ "-" ], ( "0" | positive, { digit } ),
+                   [ ".", digit, { digit } ], [ ("e" | "E"), [ "+" | "-" ], digit, { digit } ] ;
+digit            = "0" | positive ;
+positive         = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;

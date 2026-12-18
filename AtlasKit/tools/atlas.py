@@ -1,7 +1,8 @@
-"""Проверка модели Atlas 0.1. Использование — python tools/atlas.py examples/marketplace"""
+"""Проверка модели Atlas DSL 0.1 и 1.0. Использование — python tools/atlas.py examples/marketplace"""
 
 import argparse
 import json
+from decimal import Decimal, InvalidOperation
 import re
 import sys
 from ipaddress import IPv4Address, IPv6Address
@@ -41,14 +42,38 @@ KEYWORDS = set("""
     implement status planned doing done handler ticket test for runner target covers
 """.split())
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
-PUNCT = {"{", "}", ":", ".", ",", "->"}
-LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|->|[{}:.,]')
+PUNCT = {"{", "}", "[", "]", ":", ".", ",", "->"}
+LEXEME = re.compile(r'\s+|#.*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z_0-9]*|-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|->|[{}:.,\[\]]')
 LAYERS = {
     "analysis": {"product", "input", "event", "module", "scenario", "requirement",
                  "component", "connection", "placement"},
     "code": {"implement", "artifact"},
     "tests": {"test"},
 }
+
+
+DSL_VERSIONS = ("0.1", "1.0")
+TARGETS = ("component", "connection", "module", "scenario", "requirement", "implement", "test", "artifact")
+UNSAFE_NAMES = {"__proto__", "constructor", "prototype"}
+
+
+def equal_value(left, right):
+    """Compare parsed JSON values, treating 1 and 1.0 as the same number."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(equal_value(v, right[k]) for k, v in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(equal_value(a, b) for a, b in zip(left, right))
+    # Python considers False and 0 equal. Atlas distinguishes them.
+    return isinstance(left, bool) == isinstance(right, bool) and left == right
+
+
+def valid_layer(name):
+    if not isinstance(name, str) or len(name) > 63:
+        return False
+    base, dot, suffix = name.partition(".")
+    return base in LAYERS and (not dot or (
+        suffix != "default" and suffix not in UNSAFE_NAMES and bool(IDENTIFIER.fullmatch(suffix))
+    ))
 
 
 def lex(path):
@@ -165,7 +190,7 @@ class Parser:
             if not self.accept(","):
                 return ids
 
-    def string(self):
+    def string(self, *, allow_empty=False):
         token = self.take()
         if not token.startswith('"'):
             raise token.error("ожидалась строка в двойных кавычках")
@@ -174,19 +199,93 @@ class Parser:
             value.encode("utf-8")  # JSON также допускает непарные суррогаты.
         except (json.JSONDecodeError, UnicodeEncodeError) as exc:
             raise token.error("некорректная строка JSON") from exc
-        if not value.strip():
+        if not allow_empty and not value.strip():
             raise token.error("строка не может быть пустой")
         return value
 
+    def property_name(self):
+        token = self.take()
+        if not IDENTIFIER.fullmatch(token) or token in UNSAFE_NAMES:
+            raise token.error(f"недопустимое имя свойства или пространства {token!r}")
+        return token
+
+    def scalar(self):
+        token = self.current
+        if token.startswith('"'):
+            return self.string(allow_empty=True)
+        if token in ("true", "false"):
+            return self.take() == "true"
+        try:
+            # Round-tripping through browser JSON must not silently change a number.
+            value = json.loads(self.take())
+            if type(value) not in (int, float) or not abs(value) <= 2**53 - 1 or Decimal(token) != Decimal(str(value)):
+                raise ValueError
+            return value
+        except (ValueError, InvalidOperation, OverflowError):
+            raise token.error("meta ожидает строку, безопасное число JSON или true/false") from None
+
+    def properties(self):
+        self.take("meta")
+        self.take("{")
+        fields = {}
+        while self.current != "}":
+            key = self.property_name()
+            if self.accept("["):
+                value = []
+                if self.current != "]":
+                    while True:
+                        value.append(self.scalar())
+                        if not self.accept(","):
+                            break
+                self.take("]")
+                if len({type(v) if type(v) is not float else int for v in value}) > 1:
+                    raise key.error(f"элементы списка {key} должны быть одного типа")
+            else:
+                value = self.scalar()
+            insert(fields, key, value, "meta")
+        if not fields:
+            raise self.current.error("пустой блок meta")
+        self.take("}")
+        return fields
+
+    def extension(self, layer):
+        kind = self.take(*TARGETS)
+        name = self.identifier()
+        if kind == "implement":
+            self.take(".")
+            name = Token(f"{name}.{self.identifier()}", name.location)
+        owner = next(k for k, kinds in LAYERS.items() if kind in kinds)
+        layer = layer or owner
+        base, _, suffix = layer.partition(".")
+        if owner not in ("analysis", base):
+            raise kind.error(f"extend {kind} недопустимо в слое {layer}")
+        namespace = self.property_name() if self.accept("namespace") else suffix or "default"
+        if suffix and namespace != suffix:
+            raise name.error(f"namespace должен совпадать с именем слоя {suffix}")
+        self.take("{")
+        props = self.properties()
+        self.take("}")
+        return kind, name, layer, namespace, props
+
     def parse(self, model, layer=None):
+        extensions = []
         self.take("atlas")
         version = self.current
-        if self.string() != "0.1":
-            raise version.error('поддерживается только версия atlas "0.1"')
+        self.version = self.string()
+        if self.version not in DSL_VERSIONS:
+            raise version.error('поддерживаются версии atlas "0.1" и "1.0"')
+        self.v1 = self.version == "1.0"
+        if layer is not None and not valid_layer(layer):
+            raise version.error(f"недопустимый слой {layer}")
+        if layer and "." in layer and not self.v1:
+            raise version.error("дополнительный слой требует atlas 1.0")
         while self.current:
+            if self.v1 and self.accept("extend"):
+                extensions.append(self.extension(layer))
+                continue
             kind = self.take("product", "input", "event", "module", "scenario", "requirement",
                              "implement", "test", "component", "connection", "placement", "artifact")
-            if layer is not None and kind not in LAYERS[layer]:
+            if layer is not None and kind not in LAYERS.get(layer, ()):
                 raise kind.error(f"объявление {kind} недопустимо в слое {layer}")
             key = self.identifier()
             if kind == "product":
@@ -213,6 +312,8 @@ class Parser:
             else:
                 insert(model["tests"], key, self.test(key), kind)
 
+        return extensions
+
     def metadata(self, *, grouped=False):
         fields = {}
         if grouped and self.accept("group"):
@@ -228,6 +329,8 @@ class Parser:
             fields["link"] = self.string()
             if not annotation_url(fields["link"]):
                 raise token.error("link требует абсолютный HTTP(S) URL с хостом без логина и пароля")
+        if self.v1 and self.current == "meta":
+            fields["meta"] = self.properties()
         return fields
 
     def placement(self, key):
@@ -276,7 +379,11 @@ class Parser:
             if not data["files"] and "technology" not in data:
                 raise key.error("artifact требует technology или file")
         if kind != "artifact":
+            if self.v1 and self.accept("subtype"):
+                data["subtype"] = self.string()
             data.update(self.metadata())
+        elif self.v1 and self.current == "meta":
+            data["meta"] = self.properties()
         self.take("}")
         return data
 
@@ -285,7 +392,7 @@ class Parser:
         self.take("{")
         states, transitions = {}, {}
         initial = None
-        while self.current not in ("}", "annotation", "link"):
+        while self.current not in ("}", "annotation", "link", "meta"):
             kind = self.take("initial", "state", "final", "transition")
             name = self.identifier()
             if kind == "transition":
@@ -538,8 +645,8 @@ def read_manifest(path, files):
     if not isinstance(product, str) or not IDENTIFIER.fullmatch(product) or product in KEYWORDS:
         raise error("поле product должно содержать идентификатор продукта")
     layers = data["layers"]
-    if not isinstance(layers, dict) or set(layers) != set(LAYERS):
-        raise error("в layers ожидаются только ключи analysis, code, tests")
+    if not isinstance(layers, dict) or not LAYERS.keys() <= layers.keys() or not all(map(valid_layer, layers)):
+        raise error("нужны слои analysis, code, tests и допустимые имена дополнительных слоёв")
 
     available = {file.relative_to(path.parent).as_posix(): file for file in files}
     assigned = {}
@@ -557,6 +664,27 @@ def read_manifest(path, files):
         if file not in assigned:
             raise error(f"файл {name!r} не указан в layers")
     return product, assigned
+
+
+def merge_extensions(model, extensions, missing=()):
+    """Resolve after all files, retaining layer ownership for ACLs, diffs and CLI."""
+    groups, seen = {}, set()
+    for kind, name, layer, namespace, props in extensions:
+        for key in props:
+            ref = kind, name, namespace, key
+            if ref in seen:
+                raise key.error(f"конфликт extend {kind} {name} — {namespace}.{key}")
+            seen.add(ref)
+        group = groups.setdefault((kind, name, namespace, layer), {})
+        group.update(props)
+    for (kind, name, namespace, layer), props in sorted(groups.items()):
+        table = model[kind + "s"]
+        if name not in table and any(kind in LAYERS[base] for base in missing):
+            continue  # pipeline snapshot still waiting for the target layer
+        target = resolve(table, name, kind)
+        target.setdefault("extensions", []).append(
+            {"namespace": namespace, "layer": layer, "meta": props}
+        )
 
 
 def load(path: str | Path, *, assignments=None) -> dict:
@@ -583,8 +711,11 @@ def load(path: str | Path, *, assignments=None) -> dict:
     model = {"product": None, "triggers": {}, "modules": {}, "requirements": {},
              "components": {}, "connections": {}, "placements": {}, "artifacts": {},
              "scenarios": {}, "implements": {}, "tests": {}}
+    extensions = []
     for file in paths:
-        Parser(file).parse(model, layers.get(file))
+        extensions.extend(Parser(file).parse(model, layers.get(file)))
+    missing = LAYERS.keys() - set(assignments.values()) if assignments is not None else set()
+    merge_extensions(model, extensions, missing)
     if assignments is not None and "analysis" not in assignments.values():
         # A pipeline may send tests or code before the analysis has arrived.
         # Parsing still enforces declaration types, syntax and uniqueness.
@@ -598,7 +729,7 @@ def load(path: str | Path, *, assignments=None) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Проверка модели Atlas 0.1")
+    parser = argparse.ArgumentParser(description="Проверка модели Atlas DSL 0.1 и 1.0")
     parser.add_argument("path", help="файл или каталог проекта")
     parser.add_argument("--check-links", metavar="ROOT", type=Path,
                         help="проверить диапазоны маркеров и ссылки на Python и JavaScript от корня репозитория")

@@ -1,0 +1,158 @@
+atlas "1.0"
+
+extend requirement dsl_v1_compat namespace fixtures {
+  meta { projects ["storefront","quantity","helpdesk"] }
+}
+
+test dsl_v1_test_legacy for v1_legacy {
+  runner "unittest"
+  level integration
+  target "tests/test_dsl_v1.py::DslV1Tests::test_legacy - 87:105"
+  covers fixtures, equal
+  group "Язык Atlas / Объявления"
+  annotation "Storefront, Helpdesk и Quantity. Проверяются исходные ID, первый переход сценария, маркер теста и равенство модели после замены заголовков."
+}
+
+test dsl_v1_test_versions for v1_versions {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_versions - 107:129"
+  covers mixed, names, unknown, mismatch
+  group "Язык Atlas / Объявления"
+  annotation "Прежние идентификаторы extend, namespace, meta и subtype остаются допустимыми. Синтаксис новых полей требует версии 1.0."
+}
+
+test dsl_v1_test_metadata for v1_metadata {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_metadata - 131:149"
+  covers targets, values, subtype
+  group "Язык Atlas / Объявления"
+  annotation "У объекта без meta и subtype не появляется пустых полей. У объекта со свойствами сохранены строки, числа, флаги и списки."
+}
+
+test dsl_v1_test_invalid_metadata for v1_invalid_metadata {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_invalid_metadata - 151:166"
+  covers keys, values, fields, location
+  group "Язык Atlas / Объявления"
+  annotation "Среди отказов проверяются пустой блок, ключи прототипа, смешение типов, граница точных целых и выход за диапазон."
+}
+
+test dsl_v1_test_extensions for v1_extensions {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_extensions - 168:188"
+  covers targets, order, namespace, separate
+  group "Язык Atlas / Объявления"
+  annotation "Объявление переносится из файла перед основной моделью в файл после неё. Сравниваются результат объединения и исходные поля."
+}
+
+test dsl_v1_test_invalid_extensions for v1_invalid_extensions {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_invalid_extensions - 190:205"
+  covers targetMissing, duplicate, behavior
+  group "Язык Atlas / Объявления"
+  annotation "Проверяются неизвестные цели, повтор свойств, запрещённые поля и небезопасные имена."
+}
+
+test dsl_v1_test_layers for v1_layers {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_layers - 207:244"
+  covers inherited, scope, mismatch, duplicate
+  group "Язык Atlas / Слои расширений"
+  annotation "Для code.security проверяются явное и унаследованное пространство имён, а также конфликт с analysis.security."
+}
+
+test dsl_v1_test_redaction for v1_redaction {
+  runner "unittest"
+  level unit
+  target "tests/test_dsl_v1.py::DslV1Tests::test_redaction - 246:282"
+  covers visible, hidden, comparison, types, original
+  group "Язык Atlas / Слои расширений"
+  annotation "Проверены четыре сочетания прав на код и тесты. В том числе сравниваются true и 1, [false] и [0]."
+}
+
+test dsl_v1_test_cli for v1_cli {
+  runner "unittest"
+  level integration
+  target "tests/test_dsl_v1.py::DslV1Tests::test_cli - 297:322"
+  covers validation, properties, subtype, details, location, types, kit
+  group "Язык Atlas / Объявления"
+  annotation "Сопоставлены основной CLI и копия AtlasKit. Поиск по security.review дополнен проверкой строгого различия типов."
+}
+
+test dsl_v1_test_migration for v1_migration {
+  runner "unittest"
+  level integration
+  target "tests/test_dsl_v1.py::DslV1Tests::test_migration - 324:353"
+  covers check, preview, headers, model, repeat
+  group "Язык Atlas / Миграция"
+  annotation "Снимки файлов до и после --check и --dry-run сравниваются побайтно. Повторный запуск с --to 1.0 возвращает пустой список."
+}
+
+test dsl_v1_test_migration_failure for v1_migration_failure {
+  runner "unittest"
+  level integration
+  target "tests/test_dsl_v1.py::DslV1Tests::test_migration_failure - 355:386"
+  covers error, unchanged, modes, symlink, rollback
+  group "Язык Atlas / Миграция"
+  annotation "Проверены неверная ссылка в covers, недопустимые параметры, символьная ссылка и искусственно вызванная ошибка при второй замене файла."
+}
+
+test dsl_v1_test_publish for v1_publish {
+  runner "unittest"
+  level integration
+  target "tests/test_dsl_v1.py::DslV1ApiTests::test_publish - 429:450"
+  covers key, waiting, publish, readonly, atomic, hidden
+  group "Язык Atlas / Слои расширений"
+  annotation "Дополнительный слой code.security публикуется через API. Проверяются ключ, доступ разработчика и скрытие данных от гостя."
+}
+
+test dsl_v1_test_edit for v1_edit {
+  runner "unittest"
+  level integration
+  target "tests/test_dsl_v1.py::DslV1ApiTests::test_edit - 452:496"
+  covers editable, preview, saved, compare, readonly, guest
+  group "Язык Atlas / Слои расширений"
+  annotation "При основном code из API разработчик меняет code.security в ветке Git. Сравнение видит изменённый модуль Work, гость не видит значения расширения."
+}
+
+test dsl_v1_test_metadata_ui for v1_metadata_ui {
+  runner "playwright"
+  level e2e
+  target "tests/browser_dsl_v1.py::verify_metadata - 45:77"
+  covers card, search, filter, toggle
+  group "Язык Atlas / Веб-интерфейс"
+  annotation "Поиск по required, три точных фильтра и двукратное переключение code.security. Базовое свойство owner остаётся видимым."
+}
+
+test dsl_v1_test_preservation for v1_preservation {
+  runner "playwright"
+  level e2e
+  target "tests/browser_dsl_v1.py::verify_preservation - 88:117"
+  covers change, kept, reload
+  group "Язык Atlas / Веб-интерфейс"
+  annotation "После правки owner и коммита у Validator сверяются tags, subtype, расширение security и результат повторного открытия."
+}
+
+test dsl_v1_test_layer_settings for v1_layer_settings {
+  runner "playwright"
+  level e2e
+  target "tests/browser_dsl_v1.py::verify_layer_settings - 120:166"
+  covers add, source, remove, publish, received
+  group "Язык Atlas / Веб-интерфейс"
+  annotation "Из формы удаляется и повторно добавляется code.security. После публикации через API проверяется значение в карточке Validator."
+}
+
+test dsl_v1_test_compare for v1_compare {
+  runner "playwright"
+  level e2e
+  target "tests/browser_dsl_v1.py::verify_compare - 169:190"
+  covers values, stable, hidden
+  group "Язык Atlas / Веб-интерфейс"
+  annotation "Сравниваются pending и required для security.review. У неизменённого owner нет подсветки."
+}

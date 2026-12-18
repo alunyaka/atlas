@@ -29,7 +29,8 @@
       "audit-demo/analysis.atlas",
       "recheck/analysis.atlas",
       "studio/analysis.atlas",
-      "agent-cli/analysis.atlas"
+      "agent-cli/analysis.atlas",
+      "dsl-v1/analysis.atlas"
     ],
     "code": [
       "implementation.atlas",
@@ -55,7 +56,8 @@
       "audit-demo/code.atlas",
       "recheck/code.atlas",
       "studio/code.atlas",
-      "agent-cli/code.atlas"
+      "agent-cli/code.atlas",
+      "dsl-v1/code.atlas"
     ],
     "tests": [
       "tests.atlas",
@@ -82,7 +84,8 @@
       "audit-demo/binding.atlas",
       "recheck/tests.atlas",
       "studio/tests.atlas",
-      "agent-cli/tests.atlas"
+      "agent-cli/tests.atlas",
+      "dsl-v1/tests.atlas"
     ]
   }
 }

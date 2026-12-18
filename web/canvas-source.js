@@ -1,61 +1,94 @@
 import { uiText } from './i18n.js'
 
+export const metadataTargets = ['component', 'connection', 'module', 'requirement', 'scenario',
+  'implement', 'test', 'artifact']
+
 // Locate the original source ranges. Only the server decides whether the model is valid.
-export function declarations(text) {
-  const tokens = []
-  for (const match of text.matchAll(/#[^\n\r]*|"(?:[^"\\\n\r]|\\.)*"|[A-Za-z_]\w*|[0-9]+|->|\S/g)) {
+function* sourceTokens(text) {
+  for (const match of text.matchAll(/#[^\n\r]*|"(?:[^"\\\n\r]|\\.)*"|[A-Za-z_]\w*|-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|->|\S/g)) {
     const raw = match[0]
     if (raw.startsWith('#')) continue
     const quoted = raw.startsWith('"')
     const value = quoted ? JSON.parse(raw) : raw
-    tokens.push({ raw, value, quoted, start: match.index, end: match.index + raw.length })
+    yield { raw, value, quoted, start: match.index, end: match.index + raw.length }
   }
+}
+
+export function isV1(text) {
+  const tokens = sourceTokens(text)
+  return tokens.next().value?.raw === 'atlas' && tokens.next().value?.value === '1.0'
+}
+
+// Keep one replaceable range per value. A property called 'transition' or
+// 'expect' can never be mistaken for a clause in the enclosing declaration.
+function metadataBlock(t, start) {
+  const fields = []
+  let i = start + 2
+  while (t[i]?.raw !== '}') {
+    const keyword = t[i++]
+    const first = i
+    if (!keyword || !t[i]) throw Error()
+    if (t[i].raw === '[') {
+      while (t[i]?.raw !== ']') if (!t[i++]) throw Error()
+    }
+    i++
+    fields.push({ keyword, start: t[first].start, end: t[i - 1].end, quoted: false,
+      value: t.slice(first, i).map(token => token.raw).join('') })
+  }
+  return { fields, keyword: t[start], close: t[i], tokens: t.slice(start, i + 1) }
+}
+
+export function declarations(text) {
+  const tokens = [...sourceTokens(text)]
+  const v1 = tokens[1]?.value === '1.0'
   const items = []
+  const counts = new Map()
   for (let i = 2; i < tokens.length;) {
     const start = i
     const type = tokens[i++].raw
-    if (
-      ![
-        'module',
-        'product',
-        'input',
-        'event',
-        'scenario',
-        'requirement',
-        'test',
-        'implement',
-        'component',
-        'connection',
-        'artifact',
-        'placement',
-      ].includes(type)
-    )
-      throw Error()
+    const extension = type === 'extend'
+    const target = extension ? tokens[i++].raw : type
+    if (!metadataTargets.includes(target) &&
+        (extension || !['product', 'input', 'event', 'placement'].includes(target))) throw Error()
     let id = tokens[i++].raw
-    if (type === 'implement') {
+    if (target === 'implement') {
       i++
       id += '.' + tokens[i++].raw
     }
     const title = tokens[i]?.quoted ? tokens[i++] : null
     if (type === 'test') i += 2
+    let namespace, meta
+    if (extension && tokens[i]?.raw === 'namespace') {
+      namespace = tokens[i + 1].raw
+      i += 2
+    }
     if (!['product', 'input', 'event'].includes(type)) {
       if (tokens[i++]?.raw !== '{') throw Error()
       while (tokens[i]?.raw !== '}') {
         if (!tokens[i] || tokens[i].raw === '{') throw Error()
+        if (v1 && tokens[i].raw === 'meta' && tokens[i + 1]?.raw === '{') {
+          meta = metadataBlock(tokens, i)
+          i += meta.tokens.length
+          break
+        }
         i++
       }
-      i++
+      if (tokens[i++]?.raw !== '}') throw Error()
     }
-    const group = tokens.slice(start, i)
-    items.push({
-      key: type + ' ' + id,
-      type,
-      id,
-      title,
-      tokens: group,
-      start: group[0].start,
-      end: group.at(-1).end,
-    })
+    // Existing form and canvas code sees only the outer clauses. Insert new
+    // clauses before meta, while keeping the complete block's end for deletion.
+    const group = tokens.slice(start, i - (meta?.tokens.length || 0) - 1)
+    const close = tokens[i - 1]
+    group.push(meta ? { ...close, start: meta.keyword.start } : close)
+    let key = type + ' ' + id
+    if (extension) {
+      key = 'extend ' + target + ' ' + id + (namespace ? ' namespace ' + namespace : '')
+      const n = (counts.get(key) || 0) + 1
+      counts.set(key, n)
+      if (n > 1) key += ' #' + n
+    }
+    items.push({ key, type, target, namespace, id, title, v1, meta, tokens: group,
+      start: group[0].start, end: close.end })
   }
   return items
 }
@@ -153,6 +186,7 @@ export function canvasChanges(before, changes) {
           i++
         }
       }
+      if (item.meta) base.push(...item.meta.tokens.map(token => token.raw))
       entries.set(item.key, base.join(' '))
     }
     return [entries, conditions]

@@ -10,7 +10,7 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path, PurePosixPath
 
 ROLES = {
@@ -345,7 +345,8 @@ def main():
         elif a.command == "backup":
             path = Path(a.destination)
             path.touch(mode=0o600, exist_ok=False)
-            with state.db() as db, sqlite3.connect(path) as dest:
+            # Close the WAL before reporting a complete, standalone backup.
+            with state.db() as db, closing(sqlite3.connect(path)) as dest, dest:
                 db.backup(dest)
                 dest.execute("DELETE FROM sessions")
         else:

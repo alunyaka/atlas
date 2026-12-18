@@ -4,6 +4,7 @@ import { esc, icon } from './model.js'
 import { annotationButton, withAnnotation } from './annotations.js'
 import { markerLink, runSummary, statusPill } from './trace.js'
 import { testIdentity } from './test-catalog.js'
+import { metadataCard } from './metadata.js'
 
 export const layers = {
   scenarios: [uiText('Сценарии'), 'route'],
@@ -41,10 +42,10 @@ function checks(scenario, test) {
   return `<div class="am-checks"><strong>${test ? uiText('Проверки теста') : uiText('Проверки с тестами')} · ${count} ${uiText('из')} ${scenario.checks.length}</strong>${items}</div>`
 }
 
-function tests(model, scenario, test) {
+function tests(model, scenario, test, state) {
   const buttons = scenario.tests.map((t) => testButton(t, test)).join('')
   const source = test
-    ? testIdentity(test) + markerLink(test, model.source.references?.[test.id]) + runSummary(model, test)
+    ? testIdentity(test) + metadataCard(test, { state }) + markerLink(test, model.source.references?.[test.id]) + runSummary(model, test)
     : scenario.tests.length === 1
       ? runSummary(model, scenario.tests[0])
       : ''
@@ -103,13 +104,13 @@ export function details(model, index, state, level) {
       .join('')
     parts.push(`<section class="am-scenarios">${heading('scenarios', uiText('Сценарий') + annotationButton(scenario), link('scenario/' + scenario.id, uiText('Все шаги')))}
       <select aria-label="${uiText('Сценарий')}" data-scenario>${scenarios}</select>
-      <p>${esc(scenario.given)}</p>
+      <p>${esc(scenario.given)}</p>${metadataCard(scenario, { state })}
       ${model.requirements
         .filter((r) => r.scenarios.includes(scenario.id))
         .map((r) => link('requirement/' + r.id, r.title))
         .join('')}</section>`)
   }
-  if (show.tests && test) parts.push(tests(model, scenario, test))
+  if (show.tests && test) parts.push(tests(model, scenario, test, state))
   if (show.scenarios || test) {
     const steps = route
       .map(({ step: item, path }) => {
@@ -134,6 +135,8 @@ export function details(model, index, state, level) {
         if (!path.length) content += `<span class="am-warning">${uiText('Путь не задан')}</span>`
         if (show.code && level >= 2 && (!selected || item === selected))
           content += calls(model, item, path, level, state)
+        if (show.code && item === selected)
+          content += metadataCard(model.data.implements[item.ref], { state, id: item.ref })
         if (show.code && item === selected && !model.data.implements[item.ref]?.source)
           content += `<span class="am-warning">${uiText('Исходник не привязан')}</span>`
         if (show.scenarios && (!selected || item === selected)) {
@@ -160,14 +163,14 @@ export function details(model, index, state, level) {
         )}<ol>${steps}</ol></section>`,
       )
   }
-  if (show.tests && !test) parts.push(tests(model, scenario, null))
+  if (show.tests && !test) parts.push(tests(model, scenario, null, state))
   if (show.scenarios) {
     const related = model.requirements.filter((rule) => rule.scenarios.includes(scenario.id) ||
       rule.transitions.some((ref) => state.active.has(ref)))
     for (const rule of related) {
       if (selected && !rule.transitions.includes(selected.ref)) continue
       parts.push(`<section>${heading('scenarios', uiText('Требование') + annotationButton(rule), link('requirement/' + rule.id, rule.title))}
-        <p>${esc(rule.text)}</p></section>`)
+        <p>${esc(rule.text)}</p>${metadataCard(rule, { state })}</section>`)
     }
     if (selected) {
       const remaining = related.filter((rule) => !rule.transitions.includes(selected.ref))
@@ -189,7 +192,12 @@ export function properties(model, state, node, links) {
     `<div><strong>${title}</strong>
     <button type="button" data-close aria-label="${uiText('Закрыть сведения')}">${icon('x')}</button></div>`,
   ]
+  if (node) parts.push(metadataCard(node, { state }))
+  else for (const edge of links)
+    parts.push(metadataCard(edge, { state, label: links.length > 1 ? edge.title : '' }))
   if (state.show.code) {
+    if (node) parts.push(metadataCard(model.data.artifacts?.[node.id],
+      { state, id: 'artifact:' + node.id, label: uiText('Технологии и файлы') }))
     if (node?.technology) parts.push(esc(node.technology))
     if (node) {
       const available = new Map(

@@ -1,13 +1,15 @@
 import { levelLabels, levelSelect } from './test-levels.js'
-import { declarations, metadataStart, patchFields, applyCanvasCommands, canvasChanges, findDeclaration } from './canvas-source.js'
+import { declarations, isV1, metadataTargets, metadataStart, patchFields, applyCanvasCommands, canvasChanges, findDeclaration } from './canvas-source.js'
 import { mountEditorCanvas } from './editor-canvas.js'
+import { metadataCard } from './metadata.js'
+import { layerName } from './pipeline.js'
 import { uiText } from './i18n.js'
 import { markerLink } from './trace.js'
 import { icon, esc, count, tile, statesLabel, edgesLabel, stepsLabel } from './model.js'
 import { annotationButton } from './annotations.js'
 
-const layerNames = { analysis: uiText('Аналитика'), code: uiText('Код'), tests: uiText('Тесты') }
 const kinds = {
+  extend: uiText('Расширение'),
   component: uiText('Компонент'),
   placement: uiText('Расположение'),
   connection: uiText('Связь'),
@@ -81,13 +83,60 @@ function asMarker(f) {
   )
 }
 
-function buildFields(item, data, fields) {
+const propertyHelp = () => `<p class="muted">${uiText('Значение в формате JSON')} · <code>"team", 0, false, ["a", "b"]</code></p>`
+const propertyInputs = () => `<label>${uiText('Ключ свойства')}<input name="property" required pattern="[A-Za-z_][A-Za-z_0-9]*" placeholder="owner"></label>
+  <label>${uiText('Значение')}<textarea name="value" rows="2" required placeholder='&quot;team&quot;'></textarea></label>${propertyHelp()}`
+
+function propertyFields(item, fields, layer) {
+  if (!item.v1 || !metadataTargets.includes(item.target)) return ''
+  const rows = (item.meta?.fields || []).map(token => {
+    const key = esc(token.keyword.raw)
+    const index = fields.push({ token, value: token.value }) - 1
+    return `<label><span>${key}<button type="button" data-ed-meta-remove="${key}"
+      title="${uiText('Удалить свойство')}" aria-label="${uiText('Удалить свойство')} · ${key}">${icon('x', 15)}</button></span>
+      <textarea data-ed-meta-key="${key}" data-field="${index}" rows="1" spellcheck="false">${esc(token.value)}</textarea></label>`
+  })
+  const owner = item.type === 'extend' ? `<p class="ed-meta-origin">${esc(item.target)} · ${esc(item.id)}
+    <br>${uiText('Пространство имён')} · <code>${esc(item.namespace || layer.split('.')[1] || 'default')}</code>
+    <br>${uiText('Слой')} · ${esc(layerName(layer))}</p>` : ''
+  return `${owner}<details data-ed-meta class="ed-annotation" ${rows.length ? 'open' : ''}>
+    <summary>${uiText('Свойства')}${icon('chevron-down', 16)}</summary>
+    <div class="ed-fields">${rows.join('')}${propertyHelp()}
+      <button type="button" class="ed-link" data-ed-meta-add>${icon('plus', 16)}${uiText('Добавить свойство')}</button>
+    </div></details>`
+}
+
+function propertyLiteral(value) {
+  // Validate the field as one JSON literal. Preserve number spellings and let
+  // the server enforce type, precision and homogeneity of lists.
+  try {
+    JSON.parse(value)
+    return value.trim()
+  } catch {
+    throw Error(uiText('Введите значение JSON. Строки заключайте в двойные кавычки.'))
+  }
+}
+
+function extensionForm(data, layer) {
+  const [role, namespace] = layer.split('.')
+  const targets = metadataTargets.flatMap(kind => {
+    if ((kind === 'artifact' || kind === 'implement') && role !== 'code') return []
+    if (kind === 'test' && role !== 'tests') return []
+    return Object.keys(data[kind + 's'] || {}).map(id => [kind + ' ' + id, kinds[kind] + ' · ' + id])
+  })
+  return choice('target', uiText('Объект'), Object.fromEntries(targets)) +
+    (namespace ? `<p>${uiText('Пространство имён')} · <code>${esc(namespace)}</code></p>`
+      : `<label>${uiText('Пространство имён')}<input name="namespace" pattern="[A-Za-z_][A-Za-z_0-9]*" placeholder="default"></label>`) +
+    propertyInputs()
+}
+
+function buildFields(item, data, fields, layer) {
   const { tokens: t, id, type, title } = item
   const end = metadataStart(t)
   function field(label, token, { select, multi, after, key, list, hint = '' } = {}) {
     const value = token?.value ?? ''
     const index = fields.push({ token, after, key, list, value }) - 1
-    const attrs = `data-field="${index}" placeholder="${esc(hint)}"`
+    const attrs = `data-field="${index}" ${key === 'subtype' ? 'data-ed-subtype' : ''} placeholder="${esc(hint)}"`
     let input = `<input ${attrs} value="${esc(value)}">`
     if (multi || String(value).includes('\n'))
       input = `<textarea ${attrs} aria-label="${label}" rows="3">\n${esc(value)}</textarea>`
@@ -123,16 +172,20 @@ function buildFields(item, data, fields) {
     const parents = components(data)
     delete parents[id]
     out += field(uiText('Тип компонента'), t[5], { select: componentKinds })
-    out += clauses(6)('parent', uiText('Родитель'), {
+    const next = clauses(6)
+    out += next('parent', uiText('Родитель'), {
       list: true,
       select: { '': uiText('Корневой компонент'), ...parents },
     })
+    if (item.v1) out += next('subtype', uiText('Подтип'), { hint: 'kafka.topic' })
   }
   if (type === 'connection') {
+    const next = clauses(8)
     out +=
       field(uiText('Откуда'), t[5], { select: components(data) }) +
       field(uiText('Куда'), t[7], { select: components(data) }) +
-      clauses(8)('protocol', uiText('Протокол'))
+      next('protocol', uiText('Протокол'))
+    if (item.v1) out += next('subtype', uiText('Подтип'), { hint: 'local.call' })
   }
   if (type === 'placement') {
     out += field('X', t[4]) + field('Y', t[6]) +
@@ -144,7 +197,7 @@ function buildFields(item, data, fields) {
     for (let i = 3; i < t.length; i += 2) if (t[i].raw === 'file') out += next('file', uiText('Файл'))
     out += next('file', uiText('Добавить файл'), { hint: 'frontend/goods.ts' })
   }
-  const priority = t.findIndex((a) => a.raw === 'priority')
+  const priority = ['scenario', 'requirement'].includes(type) ? 4 : -1
   if (priority >= 0) out += field(uiText('Приоритет'), t[priority + 1], { select: priorities })
   if (type === 'scenario') {
     out += field(uiText('Предусловия'), t[priority + 3], { multi: true })
@@ -265,15 +318,17 @@ function buildFields(item, data, fields) {
       ${metadata('link', uiText('Ссылка (HTTP или HTTPS)'), { hint: 'https://…' })}
       </div></details>`
   }
-  return out
+  return out + propertyFields(item, fields, layer)
 }
 
 function preview(data, item, references) {
   if (!item || !data)
     return `<p class="muted">${uiText('Выберите объект модели в форме или поставьте курсор на его объявление.')}</p>`
-  const { id, type } = item
+  const { id, type, target } = item
+  const object = data[target + 's']?.[id]
   const heading = (label, symbol) =>
-    `<div class="ed-object">${symbol || '<span class="tile blue">' + icon('layers', 18) + '</span>'}<div><h3>${esc(label)}</h3><code>${esc(id)}</code></div>${annotationButton(data[type + 's']?.[id])}</div>`
+    `<div class="ed-object">${symbol || '<span class="tile blue">' + icon('layers', 18) + '</span>'}<div><h3>${esc(label)}</h3><code>${esc(id)}</code></div>${annotationButton(object)}</div>${metadataCard(object, { id })}`
+  if (type === 'extend') return heading(object?.title || kinds[target])
   const list = (rows) => '<ol>' + rows.map((r) => '<li>' + r + '</li>').join('') + '</ol>'
   const paragraph = (value) => (value ? '<p>' + esc(value) + '</p>' : '')
   if (type === 'component') {
@@ -650,8 +705,10 @@ export function mountEditor(main, { model, source, request, close, committed }) 
   function fileList() {
     $('.ed-files').innerHTML =
       `<h2>${icon('files', 17)}${uiText('Файлы проекта')}</h2>` +
-      Object.entries(layerNames)
-        .map(([layer, label]) => {
+      [...new Set(['analysis', 'code', 'tests', ...Object.values(layers), ...Object.keys(source.layers || {})])]
+        .map((layer) => {
+          if (source.access[layer] === 'none') return ''
+          const label = esc(layerName(layer))
           const paths = Object.keys(files).filter((p) => layers[p] === layer)
           if (source.layers?.[layer]?.source === 'api')
             return `<h3>${label}</h3><div class="ed-api">${icon('eye', 15)}<span>${uiText('Обновляется через API')}</span></div>`
@@ -714,11 +771,12 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           const values = Object.fromEntries(
             items.map((it) => [
               it.key,
-              kinds[it.type] + ' · ' + (it.title?.value || it.id) + (it.title ? ' (' + it.id + ')' : ''),
+              it.type === 'extend' ? kinds.extend + ' · ' + it.key.slice(7) :
+                kinds[it.type] + ' · ' + (it.title?.value || it.id) + (it.title ? ' (' + it.id + ')' : ''),
             ]),
           )
           html = `<div class="ed-fields"><label>${uiText('Объект')}<select data-picker>${options(values, active.key)}</select></label>
-            ${buildFields(active, data, fields)}</div>`
+            ${buildFields(active, data, fields, layers[path])}</div>`
         }
       } catch {
         html = ''
@@ -784,6 +842,38 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     }
     if (!d.open) d.showModal()
   }
+  function editProperty(remove) {
+    // Earlier form edits may have shifted the offsets, so use the current draft.
+    const text = files[path]
+    const item = declarations(text).find(i => i.key === active?.key)
+    if (!item) return
+    const meta = item.meta
+    const nl = newline(text)
+    const replace = (from, to, patch) => {
+      files[path] = text.slice(0, from) + patch + text.slice(to)
+      changed()
+      openFile(path, { key: item.key })
+    }
+    if (remove) {
+      const field = meta.fields.find(t => t.keyword.raw === remove)
+      if (meta.fields.length > 1) replace(field.keyword.start, field.end, '')
+      else if (item.type === 'extend') {
+        if (confirm(uiText('Удалить последнее свойство вместе с этим расширением?'))) replace(item.start, item.end, '')
+      } else replace(meta.keyword.start, meta.close.end, '')
+      return
+    }
+    modal(uiText('Добавить свойство'), `<div class="ed-fields">${propertyInputs()}</div>`, uiText('Добавить'),
+      ({ property, value }) => {
+        if (meta?.fields.some(t => t.keyword.raw === property))
+          throw Error(uiText('Свойство с таким ключом уже есть.'))
+        const entry = property + ' ' + propertyLiteral(value)
+        const after = meta ? meta.fields.at(-1).end : item.tokens.at(-2).end
+        const body = meta ? '    ' + entry : '  meta { ' + entry + ' }'
+        $('dialog').close()
+        replace(after, after, nl + body)
+        $('.ed-body [data-ed-meta]')?.scrollIntoView({ block: 'nearest' })
+      })
+  }
   function add(preferred) {
     const list = {
       analysis: [
@@ -800,7 +890,9 @@ export function mountEditor(main, { model, source, request, close, committed }) 
       ],
       code: ['implement', 'artifact'],
       tests: ['test'],
-    }[layers[path]]
+    }[layers[path]] || []
+    if (isV1(files[path])) list.push('extend')
+    if (!list.length) return
     const type = preferred || list[0]
     const parent = type === 'expect' ? 'scenario' : ['transition', 'state'].includes(type) ? 'module' : null
     const owners = items.filter((i) => i.type === parent)
@@ -820,7 +912,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         Object.fromEntries(owners.map((i) => [i.id, i.title?.value || i.id])),
         owner?.id,
       )
-    if (type === 'implement')
+    if (type === 'extend') html += extensionForm(data, layers[path])
+    else if (type === 'implement')
       html += choice(
         'ref',
         uiText('Переход без реализации'),
@@ -835,7 +928,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         ) + `<label>${uiText('Технология')}<input name="technology" required></label>`
     else
       html += `<label>${uiText('Идентификатор')}<input required name="id" pattern="[A-Za-z_][A-Za-z_0-9]*" title="${uiText('Латинские буквы, цифры и подчёркивания. Первая буква или подчёркивание.')}" placeholder="${uiText('Например, confirm_order')}"></label>`
-    if (!['transition', 'implement', 'test', 'artifact'].includes(type))
+    if (!['transition', 'implement', 'test', 'artifact', 'extend'].includes(type))
       html += `<label>${type === 'expect' ? uiText('Ожидаемый результат') : uiText('Название')}<input name="title" required></label>`
     if (type === 'component')
       html +=
@@ -883,6 +976,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
           throw Error(uiText('Этот идентификатор уже используется.'))
         const q = JSON.stringify
         let code = type + ' ' + id + ' ' + q(f.title)
+        if (type === 'extend') code = 'extend ' + f.target + (f.namespace ? ' namespace ' + f.namespace : '') +
+          ' {\n  meta { ' + f.property + ' ' + propertyLiteral(f.value) + ' }\n}'
         if (type === 'component')
           code += ' { kind ' + f.componentKind + (f.parent ? ' parent ' + f.parent : '') + ' }'
         if (type === 'connection') code += ' { from ' + f.from + ' to ' + f.to + ' }'
@@ -926,7 +1021,7 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         const text = files[path],
           nl = newline(text)
         const end = group && metadataStart(group.tokens)
-        const grouped = group && end < group.tokens.length - 1
+        const grouped = group && (group.meta || end < group.tokens.length - 1)
         const at = group ? group.tokens[end].start : text.length
         const before = text.slice(0, at)
         files[path] =
@@ -940,7 +1035,8 @@ export function mountEditor(main, { model, source, request, close, committed }) 
         $('dialog').close()
         mode = 'form'
         changed()
-        openFile(path, { key: group?.key || type + ' ' + id, edge: type === 'transition' ? id : null })
+        if (type === 'extend') openFile(path, { position: files[path].length })
+        else openFile(path, { key: group?.key || type + ' ' + id, edge: type === 'transition' ? id : null })
         if (parent && type !== 'transition') $('.ed-scroll').scrollTop = $('.ed-scroll').scrollHeight
       },
     )
@@ -1234,6 +1330,11 @@ export function mountEditor(main, { model, source, request, close, committed }) 
     const b = e.target.closest('button')
     if (!b || locked || b.disabled) return
     const action = b.dataset.ed
+    if (b.hasAttribute('data-ed-meta-add') || b.hasAttribute('data-ed-meta-remove')) {
+      try { editProperty(b.dataset.edMetaRemove) }
+      catch { notice = uiText('Сначала исправьте ошибки в файле.'); status() }
+      return
+    }
     if (action === 'undo' || action === 'redo') return restore(action)
     if (action === 'canvas') return openCanvas()
     if (b.dataset.file) {

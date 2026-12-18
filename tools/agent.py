@@ -1,4 +1,4 @@
-"""Read-only, bounded queries over an Atlas model. Standard library only."""
+"""Bounded queries and explicit migrations over an Atlas model. Standard library only."""
 
 import argparse
 from collections import defaultdict
@@ -9,10 +9,12 @@ import subprocess
 import sys
 
 if __package__:
-    from .atlas import load
+    from .atlas import IDENTIFIER, UNSAFE_NAMES, equal_value, load
+    from .migrate import migrate
     from .links import check_links
 else:
-    from atlas import load
+    from atlas import IDENTIFIER, UNSAFE_NAMES, equal_value, load
+    from migrate import migrate
     from links import check_links
 
 
@@ -95,6 +97,12 @@ class Index:
             if field in ("states", "transitions") and kind == "module":
                 value = len(value)
             row["type" if field == "kind" else field] = value
+        for ext in data.get("extensions", ()):
+            for field in ext["meta"]:
+                path, number = field.location.rsplit(":", 1)
+                self.files[Path(os.path.relpath(path)).as_posix()].add(key)
+                prop = f'{ext["namespace"]}.{field}'
+                row.setdefault("extension_locations", {})[prop] = f"{Path(path).relative_to(self.base).as_posix()}:{number}"
         self.rows[key] = row
         self.ids[name].append(key)
         self.files[Path(os.path.relpath(file)).as_posix()].add(key)
@@ -170,21 +178,40 @@ def overview(index):
             yield index.rows[key]
 
 
-def search(index, query):
+def search(index, query, meta=None, subtype=None):
     needle = query.strip().casefold()
-    if not needle:
+    if not needle and meta is None and subtype is None:
         raise ValueError("Пустой поисковый запрос")
+    if meta is not None:
+        field, exact, text = meta.partition("=")
+        parts = field.split(".")
+        if len(parts) > 2 or any(not IDENTIFIER.fullmatch(k) or k in UNSAFE_NAMES for k in parts):
+            raise ValueError("Укажите --meta ключ[=значение] или пространство.ключ[=значение]")
+        try:
+            expected = json.loads(text)
+        except (ValueError, RecursionError):
+            expected = text
     matches = []
     for key, row in index.rows.items():
+        if subtype is not None and row.get("subtype") != subtype:
+            continue
+        properties = dict(row.get("meta", {}))
+        for ext in row.get("extensions", ()):
+            properties.update({f'{ext["namespace"]}.{k}': v for k, v in ext["meta"].items()})
+        if meta is not None and (field not in properties or (exact and not equal_value(properties[field], expected))):
+            continue
         # Do not match field names, e.g. 'source' on every implementation.
-        fields = [v for k, v in row.items() if k != "kind"]
+        fields = [v for k, v in row.items() if k not in ("kind", "extensions", "meta", "extension_locations")]
+        fields.extend(properties)
+        fields.extend(encode(v) for v in properties.values())
         if key[0] == "module":
             fields.append(index.states[key[1]])
         if any(needle in str(value).casefold() for value in fields):
             matches.append(key)
     for key in sorted(matches, key=lambda k: (k[1].casefold() != needle, k)):
         yield {k: v for k, v in index.rows[key].items()
-               if k in ("kind", "id", "location", "title", "handler", "source", "target", "group")}
+               if k in ("kind", "id", "location", "title", "handler", "source", "target", "group",
+                        "meta", "subtype", "extensions", "extension_locations")}
 
 
 def context(index, query):
@@ -318,7 +345,7 @@ def page(args, header, rows):
 
 
 def arguments(argv):
-    parser = argparse.ArgumentParser(prog="atlas", description="Локальные запросы к Atlas DSL 0.1")
+    parser = argparse.ArgumentParser(prog="atlas", description="Локальные запросы к Atlas DSL 0.1 и 1.0")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--model", type=Path, default=Path("atlas"), help="каталог модели (atlas/)")
     common.add_argument("--json", action="store_true", help="вывести JSON")
@@ -331,7 +358,15 @@ def arguments(argv):
         return commands.add_parser(name, help=help_text, description=help_text, parents=[common])
 
     command("overview", "Сводка проекта и список модулей")
-    command("search", "Поиск по ID, тексту и пути").add_argument("query")
+    find = command("search", "Поиск по ID, тексту, пути и свойствам")
+    find.add_argument("query", nargs="?", default="")
+    find.add_argument("--meta", metavar="KEY[=VALUE]", help="свойство или пространство.ключ, точное значение JSON")
+    find.add_argument("--subtype", help="точный подтип компонента или связи")
+    upgrade = command("migrate", "Переход с 0.1 на 1.0. Запись только с --to без --check и --dry-run")
+    upgrade.add_argument("--to", choices=["1.0"])
+    modes = upgrade.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true", help="проверить возможность перехода")
+    modes.add_argument("--dry-run", action="store_true", help="показать план без записи")
     command("context", "Связанные объекты и маршрут").add_argument("query", metavar="[KIND:]ID")
     changes = command("impact", "Связи файлов по текущей модели")
     changes.add_argument("paths", nargs="*", metavar="PATH")
@@ -355,12 +390,16 @@ def query(args):
     if args.command == "validate":
         header.update(validate(model, args.check_links))
         return page(args, header, [])
+    if args.command == "migrate":
+        header.update(mode="check" if args.check else "dry-run" if args.dry_run else "apply", target="1.0")
+        return migrate(args.model, args.to, check=args.check, dry_run=args.dry_run,
+                       render=lambda rows: page(args, header, rows))
     index = Index(model, args.model)
     if args.command == "overview":
         header["counts"] = counts(model)
         rows = overview(index)
     elif args.command == "search":
-        rows = search(index, args.query)
+        rows = search(index, args.query, args.meta, args.subtype)
     elif args.command == "context":
         rows = context(index, args.query)
     elif args.command == "gaps":

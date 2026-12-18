@@ -1,6 +1,6 @@
 import { uiText, apiError, languageControl, locale, historyTitle } from './i18n.js'
 import { settings } from './settings.js'
-import { layers, publishUrl } from './pipeline.js'
+import { layerName, publishUrl } from './pipeline.js'
 import { icon, button, esc } from './model.js'
 import { testSymbol } from './test-catalog.js'
 
@@ -125,7 +125,7 @@ export async function start() {
   const route = await resolveTags()
   const result = await request('workspace')
   if (result.pending) {
-    const waiting = result.missing.map((k) => layers[k][0]).join(' · ')
+    const waiting = result.missing.map(layerName).join(' · ')
     gate(`<h1>${esc(project.title)}</h1>
       <p class="waiting-label">${icon('clock-3', 17)}${uiText('Ожидается публикация через API')}</p>
       ${waiting ? `<b>${esc(waiting)}</b>` : ''}
@@ -220,7 +220,7 @@ export function workspaceActions(model, dialog, copy, toast) {
     ? Object.entries(source.layers)
         .map(
           ([k, l]) =>
-            `<p>${{ analysis: uiText('Аналитика'), code: uiText('Код'), tests: uiText('Тесты') }[k]} · ${l.source === 'api' ? 'API · ' : 'Git · '}${esc(l.repository)}${l.branch ? ' / ' + esc(l.branch) : ''} · <code>${short(l.sha)}</code></p>`,
+            `<p>${esc(layerName(k))} · ${l.source === 'api' ? 'API · ' : 'Git · '}${esc(l.repository)}${l.branch ? ' / ' + esc(l.branch) : ''} · <code>${short(l.sha)}</code></p>`,
         )
         .join('')
     : ''
@@ -267,7 +267,8 @@ export function workspaceActions(model, dialog, copy, toast) {
       dialog(
         esc(user),
         `${languageControl()}<p>${uiText('Доступ к проекту «')}${esc(source.projectTitle || model.data.product.title)}»</p>
-      <dl class="rights"><dt>${uiText('Аналитика')}</dt><dd>${rights[access.analysis]}</dd><dt>${uiText('Код')}</dt><dd>${rights[access.code]}</dd><dt>${uiText('Тесты')}</dt><dd>${rights[access.tests]}</dd></dl>` +
+      <dl class="rights">${Object.entries(access).filter(([k, v]) => v !== 'none' || !k.includes('.'))
+        .map(([k, v]) => `<dt>${esc(layerName(k))}</dt><dd>${rights[v]}</dd>`).join('')}</dl>` +
           task('branches', uiText('Ветки проекта'), 'git-branch') +
           task('history', uiText('История изменений'), 'clock-3') +
           task('share', uiText('Поделиться ссылкой'), 'share-2') +

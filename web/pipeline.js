@@ -7,8 +7,11 @@ export const layers = {
   tests: [uiText('Тесты'), 'flask-conical', 'violet', 'tests/tests.atlas'],
 }
 export const tile = (name, tone = 'blue') => `<span class="tile ${tone}">${icon(name, 19)}</span>`
-const heading = (k) =>
-  `<div class="layer-name">${tile(layers[k][1], layers[k][2])}<b>${layers[k][0]}</b></div>`
+export const layerName = (k) => Object.hasOwn(layers, k) ? layers[k][0] : k
+function heading(k) {
+  const [, symbol, color] = layers[k.split('.')[0]]
+  return `<div class="layer-name">${tile(symbol, color)}<b>${esc(layerName(k))}</b></div>`
+}
 export const publishUrl = (id) => '?manage=publish&id=' + encodeURIComponent(id)
 const statusText = (info) =>
   info?.sha
@@ -16,6 +19,7 @@ const statusText = (info) =>
     : `<span class="layer-state waiting">${icon('clock-3', 15)}${uiText('Ожидает публикации')}</span>`
 
 export function sourceForm(k, project, layout, allowed) {
+  const [base, namespace] = k.split('.')
   const part = layout?.[k]
   const paths = part?.paths || []
   const api = part ? part.source === 'api' : !allowed.length
@@ -29,11 +33,13 @@ export function sourceForm(k, project, layout, allowed) {
   const provider = api ? part?.provider : repo?.provider
   return `<section class="config-layer" data-layer-name="${k}">
     <div class="layer-head">${heading(k)}
-      <div class="source-switch" role="radiogroup" aria-label="${uiText('Источник слоя «')}${layers[k][0]}»">
+      <div class="source-switch" role="radiogroup" aria-label="${uiText('Источник слоя «')}${esc(layerName(k))}»">
         ${switchOption('git', 'Git', 'git-branch', !api)}
         ${switchOption('api', uiText('API пайплайна'), 'workflow', api)}
       </div>
     </div>
+    ${namespace ? `<div class="extra-caption"><span>${uiText('Доступ как у слоя')} «${layerName(base)}»<span> · API · ${uiText('Только чтение')}</span></span>
+      <button type="button" data-layer-remove="${esc(k)}">${uiText('Удалить слой')}</button></div>` : ''}
     <div class="layer-fields">
       <fieldset data-source="git">
         <label>${uiText('Репозиторий')}<select required name="${k}-repo">
@@ -43,10 +49,10 @@ export function sourceForm(k, project, layout, allowed) {
         ${!allowed.length ? `<small><a class="config-back" href="?manage=repositories">${uiText('Подключить репозиторий')}</a></small>` : ''}
       </fieldset>
       <fieldset data-source="api" class="api-pair">
-        <label>${uiText('ID репозитория')}<input name="${k}-id" required maxlength="63" pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]*" placeholder="shop-${k}" value="${esc(part?.repository || '')}" title="${uiText('Латинские буквы, цифры, дефис или подчёркивание')}"></label>
+        <label>${uiText('ID репозитория')}<input name="${k}-id" required maxlength="63" pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]*" placeholder="shop-${namespace || base}" value="${esc(part?.repository || '')}" title="${uiText('Латинские буквы, цифры, дефис или подчёркивание')}"></label>
         <label>${uiText('Ветка')}<input name="${k}-base" required maxlength="200" value="${esc(part?.base || repo?.base || 'main')}"></label>
       </fieldset>
-      <label>${uiText('Путь к .atlas')}<textarea name="${k}-paths" rows="${Math.max(1, paths.length)}" placeholder="${layers[k][3]}" required>${esc(paths.join('\n'))}</textarea></label>
+      <label>${uiText('Путь к .atlas')}<textarea name="${k}-paths" rows="${Math.max(1, paths.length)}" placeholder="${namespace ? esc(namespace) + '.atlas' : layers[base][3]}" required>${esc(paths.join('\n'))}</textarea></label>
     </div>
     <fieldset data-source="api" class="api-extras">
       <div class="api-caption">${uiText('Файлы отправляет пайплайн. Доступ Atlas к Git не требуется.')}</div>
@@ -129,7 +135,7 @@ function keyActions(card, request, project, k) {
           if (
             action !== 'issue' &&
             !confirm(
-              `${action === 'rotate' ? uiText('Заменить') : uiText('Отозвать')} ${uiText('ключ слоя «')}${layers[k][0]}${uiText('»? Текущий ключ сразу перестанет работать.')}`,
+              `${action === 'rotate' ? uiText('Заменить') : uiText('Отозвать')} ${uiText('ключ слоя «')}${layerName(k)}${uiText('»? Текущий ключ сразу перестанет работать.')}`,
             )
           )
             return
@@ -232,7 +238,7 @@ export async function publications(body, project, request, allowed) {
     ${direct}${sections}`
   body.querySelector('.refresh-status').onclick = () => location.reload()
   for (const [k] of items) {
-    const card = body.querySelector('#' + k)
+    const card = document.getElementById(k)
     keyActions(card, request, project, k)
     card.querySelector('.download-publisher').onclick = async (e) => {
       const btn = e.currentTarget

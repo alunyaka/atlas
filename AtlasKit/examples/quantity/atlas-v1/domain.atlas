@@ -1,0 +1,8 @@
+atlas "1.0"
+product Quantities "Проверка количества"
+input Check "Приложение передаёт количество"
+module Quantity "Количество товара" {
+  initial Received "Получено"
+  final Rejected "Отклонено"
+  transition rejectZero Received -> Rejected on Check when "Количество равно нулю" path invoke
+}

@@ -3,6 +3,7 @@ atlas "0.1"
 artifact AgentCli {
   technology "Python"
   file "tools/agent.py"
+  file "tools/migrate.py"
 }
 
 implement AgentQuery.overview {

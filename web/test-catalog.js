@@ -1,6 +1,7 @@
 import { esc, icon } from './model.js'
 import { uiText, locale } from './i18n.js'
 import { levelLabels } from './test-levels.js'
+import { metadataMatch, metadataHint } from './metadata.js'
 
 // The runner and the scope of a check are independent. Legacy tests may declare neither.
 const levels = {
@@ -66,7 +67,7 @@ function testTree(items, options, depth = 0) {
     const attrs = `data-tc-test="${esc(test.id)}" title="${esc(test.id + ' · ' + test.target)}"` +
       (route ? ` data-map-entry="test" data-id="${esc(test.id)}"` : '')
     const name = files ? method || test.id : test.id
-    leaves.push(link(target, icon('flask-conical', 14) + `<span>${testSymbol(name)}</span>`, 'tests', attrs))
+    leaves.push(link(target, icon('flask-conical', 14) + `<span>${testSymbol(name)}${metadataHint(row.hit)}</span>`, 'tests', attrs))
   }
   const kind = files ? depth ? 'class' : 'file' : 'group'
   const sorted = [...folders].sort(([a], [b]) => a.localeCompare(b, locale))
@@ -81,7 +82,7 @@ function testTree(items, options, depth = 0) {
   return tree.join('') + leaves.join('')
 }
 
-export function renderTestCatalog(tests, { query, view, level, active, mapped, link }) {
+export function renderTestCatalog(tests, { query, filter, view, level, active, mapped, link }) {
   const files = view === 'files'
   const matches = []
   for (const test of tests) {
@@ -89,9 +90,10 @@ export function renderTestCatalog(tests, { query, view, level, active, mapped, l
     const group = test.group || []
     const fields = [test.id, test.target, test.scenario, test.runner, file, symbol,
       symbol.replaceAll('::', '.'), group.join(' / ')]
-    if (query && !fields.join(' ').toLowerCase().includes(query)) continue
+    const hit = metadataMatch(test, query, filter)
+    if (hit === null || (query && !hit && !fields.join(' ').toLowerCase().includes(query))) continue
     const path = files ? [file || uiText('Без файла'), ...(owner ? [owner] : [])] : group
-    matches.push({ test, path, method })
+    matches.push({ test, path, method, hit })
   }
   if (!matches.length) return null
   const totals = counts(matches.map(({ test }) => test))
@@ -104,7 +106,7 @@ export function renderTestCatalog(tests, { query, view, level, active, mapped, l
     return `<button type="button" data-tc-level="${key}" aria-pressed="${key === level}">
       <span>${title}</span><b>${n}</b></button>`
   })
-  const expand = !!query || filtered.length === 1
+  const expand = !!query || !!filter?.key || filtered.length === 1
   const tree = testTree(filtered, { files, active, expand, link, mapped })
   const html = `<div class="tc-catalog">
     <div class="tc-modes" role="group" aria-label="${uiText('Группировка тестов')}">${tabs.join('')}</div>

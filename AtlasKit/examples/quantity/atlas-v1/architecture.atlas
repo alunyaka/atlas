@@ -1,0 +1,17 @@
+atlas "1.0"
+component Client "Вызывающее приложение" { kind actor }
+component Library "Библиотека" { kind system }
+component Validator "Валидатор" {
+  kind service
+  parent Library
+  subtype "python.function"
+  meta {
+    owner "catalog"
+    tags ["quantity", "validation"]
+  }
+}
+connection invoke "Проверить количество" {
+  from Client to Validator
+  protocol "Python"
+  subtype "local.call"
+}

@@ -2,6 +2,7 @@ import { uiText, languageControl } from './i18n.js'
 import { icon, esc } from './model.js'
 import {
   layers,
+  layerName,
   tile,
   publishUrl,
   sourceForm,
@@ -25,6 +26,71 @@ const idField = (obj) =>
 const feedback = () => `<div class="config-feedback" role="status"></div>`
 const pageTitle = (href, back, title) =>
   `<a class="config-back" href="${href}">${icon('arrow-left', 16)}${back}</a><h1>${title}</h1>`
+
+// Each extra source inherits a role, but has its own repository, transport and key.
+function extraLayers(form, project, layout, allowed, changed) {
+  const block = form.querySelector('.extra-layers')
+  const toggle = block.querySelector('[data-layer-new]')
+  const panel = block.querySelector('fieldset')
+  const base = block.querySelector('[data-layer-base]')
+  const name = block.querySelector('[data-layer-namespace]')
+  const confirmAdd = block.querySelector('[data-layer-add]')
+  const error = block.querySelector('[role=alert]')
+  const key = () => base.value + '.' + name.value.trim()
+  const preview = () => {
+    error.textContent = ''
+    block.querySelector('output').textContent = key()
+  }
+  function open(show) {
+    panel.hidden = panel.disabled = !show
+    toggle.setAttribute('aria-expanded', String(show))
+    name.value = ''
+    preview()
+    if (show) name.focus()
+  }
+  toggle.onclick = () => open(panel.hidden)
+  panel.oninput = preview
+  panel.onkeydown = (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      confirmAdd.click()
+    }
+    if (event.key === 'Escape') {
+      open(false)
+      toggle.focus()
+    }
+  }
+  confirmAdd.onclick = () => {
+    const ns = name.value.trim()
+    const k = key()
+    if (!/^[a-zA-Z_]\w*$/.test(ns) || ['__proto__', 'constructor', 'prototype', 'default'].includes(ns) || k.length > 63) {
+      error.textContent = uiText('Проверьте имя слоя. Начните с буквы или подчёркивания. Допустимы латинские буквы, цифры и подчёркивания. Длина вместе с префиксом до 63 символов.')
+      name.focus()
+      return
+    }
+    if (form.querySelector(`[data-layer-name="${k}"]`)) {
+      error.textContent = uiText('Такой слой уже есть.')
+      name.focus()
+      return
+    }
+    block.insertAdjacentHTML('beforebegin', sourceForm(k, project, layout, allowed))
+    open(false)
+    sourceControls(form)
+    changed()
+    const section = block.previousElementSibling
+    section.querySelector('fieldset:not([disabled]) :is(input,select)')?.focus()
+    section.scrollIntoView({ block: 'nearest' })
+  }
+  form.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-layer-remove]')
+    if (!button) return
+    const k = button.dataset.layerRemove
+    if (layout?.[k] && !confirm(uiText('Удалить слой из настроек проекта после сохранения?') + ' ' + k)) return
+    button.closest('.config-layer').remove()
+    changed()
+    toggle.focus()
+  })
+}
 
 export async function settings(request, session, logout) {
   const data = await request('catalog')
@@ -143,9 +209,23 @@ export async function settings(request, session, logout) {
     : ''
   const fields = !connections
     ? `<div class="config-section"><h2>${uiText('Файлы Atlas')}</h2><p>${uiText('Укажите пути от корня репозитория, по одному файлу на строку.')}</p></div>
-      ${Object.keys(layers)
+      ${Object.keys({ ...layers, ...layout })
         .map((k) => sourceForm(k, obj, layout, allowed))
         .join('')}
+      <div class="extra-layers">
+        <button type="button" data-layer-new aria-expanded="false">${icon('plus', 16)}${uiText('Добавить слой')}</button>
+        <fieldset hidden disabled>
+          <p>${uiText('Добавьте свойства к существующим объектам. В этом слое разрешены только расширения extend.')}</p>
+          <div class="extra-fields">
+            <label>${uiText('Доступ как у слоя')}<select data-layer-base>
+              ${Object.keys(layers).map(k => `<option value="${k}">${layerName(k)}</option>`).join('')}
+            </select></label>
+            <label>${uiText('Идентификатор')}<input data-layer-namespace placeholder="security" maxlength="63" autocomplete="off"></label>
+            <button type="button" data-layer-add>${uiText('Добавить')}</button>
+          </div>
+          <output></output><small role="alert"></small>
+        </fieldset>
+      </div>
       <small id="source-note" hidden>${uiText('После сохранения вы сможете выпустить ключ для каждого слоя API и скачать скрипт для пайплайна.')}</small>
       ${id ? `<small>${uiText('Завершите черновики до смены источников или путей. Права участников сохранятся. Для изменённых слоёв API потребуется новый ключ и повторная публикация. При использовании отчётов CI перевыпустите ключ отчётов.')}</small>` : ''}`
     : ''
@@ -188,6 +268,7 @@ export async function settings(request, session, logout) {
     clear()
     updateNote()
   }
+  if (!connections) extraLayers(form, obj, layout, allowed, form.oninput)
   if (connections && !id)
     form.elements.remote.onchange = () => {
       const match = form.elements.remote.value.match(
@@ -206,7 +287,8 @@ export async function settings(request, session, logout) {
     if (connections) body = { ...body, ...f, enabled: !!f.enabled }
     else {
       body.title = f.title
-      body.layers = Object.fromEntries(Object.keys(layers).map((k) => [k, sourceValues(f, k, layout?.[k])]))
+      const keys = [...form.querySelectorAll('[data-layer-name]')].map((el) => el.dataset.layerName)
+      body.layers = Object.fromEntries(keys.map((k) => [k, sourceValues(f, k, layout?.[k])]))
     }
     clear()
     message.className = 'config-feedback'
@@ -235,7 +317,7 @@ export async function settings(request, session, logout) {
         message.classList.add('waiting')
         message.textContent =
           `${uiText('Настройки проверены. Ожидается публикация через API ·')} ` +
-          data.pending.map((k) => layers[k][0]).join(', ') +
+          data.pending.map(layerName).join(', ') +
           uiText('. После получения файлов Atlas проверит общую модель.')
         return
       }
@@ -244,11 +326,12 @@ export async function settings(request, session, logout) {
     } catch (err) {
       const k = err.message.split(' ')[0]
       message.textContent = err.message.replace(
-        /^(analysis|code|tests) — /,
-        (_, key) => layers[key][0] + ' · ',
+        /^((?:analysis|code|tests)(?:\.\w+)?) — /,
+        (_, key) => layerName(key) + ' · ',
       )
       message.classList.add('critical')
-      if (Object.hasOwn(layers, k)) $('[data-layer-name=' + k + ']').dataset.status = 'error'
+      const section = [...form.querySelectorAll('[data-layer-name]')].find((el) => el.dataset.layerName === k)
+      if (section) section.dataset.status = 'error'
     } finally {
       form.inert = false
       message.scrollIntoView({ block: 'nearest' })

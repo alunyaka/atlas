@@ -12,6 +12,7 @@
 !tests/browser_catalog.py
 !tests/browser_company.py
 !tests/browser_coverage.py
+!tests/browser_dsl_v1.py
 !tests/browser_explore.py
 !tests/browser_features.py
 !tests/browser_focus.py
@@ -32,6 +33,7 @@
 !tests/test_company.py
 !tests/test_comparison.py
 !tests/test_deviation.py
+!tests/test_dsl_v1.py
 !tests/test_evidence.py
 !tests/test_example.py
 !tests/test_impact.py

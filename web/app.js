@@ -5,6 +5,7 @@ import { codeFilterButton, mountCodeFilter } from './code-filter.js'
 import { overviewLink, summaryView } from './summary.js'
 import { mountCoverageTable } from './coverage-table.js'
 import { renderTestCatalog } from './test-catalog.js'
+import { metadataSearch, mountMetadataSearch, metadataMatch, metadataHint } from './metadata.js'
 import { quickScenarios } from './studio-route.js'
 import { start, problem, workspaceActions, teamHeader, request, pinned } from './workspace.js'
 import { mountGraph } from './graph.js'
@@ -21,7 +22,7 @@ const main = $('main'),
   modal = $('#modal')
 const narrow = matchMedia('(max-width: 930px)')
 const expanded = new Set()
-const catalog = { view: 'groups', level: 'all', scope: 'all' }
+const catalog = { view: 'groups', level: 'all', scope: 'all', filter: {} }
 let catalogDestination
 let mapSelection
 let model, source, release, toastTimer
@@ -38,6 +39,7 @@ const sections = {
   ...groups,
   transitions: [uiText('Переходы'), 'code-xml'],
   components: [uiText('Компоненты'), 'layers-3'],
+  connections: [uiText('Связи'), 'network'],
 }
 
 function header() {
@@ -62,7 +64,7 @@ function header() {
 function sidebar() {
   const { ready, total, gaps } = model
   side.innerHTML = `<div class="side-search"><label>${icon('search', 17)}
-    <input id="query" type="search" autocomplete="off" placeholder="${uiText('Поиск по проекту')}" aria-label="${uiText('Поиск по проекту')}"><kbd>/</kbd></label></div>
+    <input id="query" type="search" autocomplete="off" placeholder="${uiText('Поиск по проекту')}" aria-label="${uiText('Поиск по проекту')}"><kbd>/</kbd></label>${metadataSearch(model)}</div>
     <div class="studio-tree"><nav></nav>${quickAccess()}</div>
     <a class="coverage" href="${gaps.length ? '#/gaps' : '#/summary'}"><div><strong>${uiText('Проверки с тестами')}</strong><span>${ready}<em> / ${total}</em></span></div>
       <div class="meter" aria-hidden="true">${Array.from({ length: Math.min(total, 50) }, (_, i) => `<i class="${i < Math.round((ready / Math.max(1, total)) * Math.min(total, 50)) ? 'filled' : ''}"></i>`).join('')}</div>
@@ -72,6 +74,7 @@ function sidebar() {
     navigation()
     side.querySelector('.studio-tree').scrollTop = 0
   }
+  mountMetadataSearch(side, catalog.filter, $('#query').oninput)
   if (!hasArchitecture()) expanded.add('modules')
   else if (model.scenarios.length <= 3) expanded.add('scenarios')
   $('#query').onkeydown = (e) => {
@@ -123,6 +126,7 @@ function highlightRoute(selection) {
 }
 
 function catalogMatches(query, active, link) {
+  const { filter } = catalog
   const has = (...parts) => !query || parts.join(' ').toLowerCase().includes(query)
   const rank = (item) => {
     const names = [item.id, item.title, item.handler].filter(Boolean).map((text) => text.toLowerCase())
@@ -145,6 +149,7 @@ function catalogMatches(query, active, link) {
       if (!catalogView) continue
       entries = model.tests
     } else if (key === 'transitions') {
+      if (filter.key) continue
       entries = model.modules.flatMap((mod) => mod.edges.flatMap((edge) => {
         const ref = mod.id + '.' + edge.id
         const binding = code && data.implements[ref]
@@ -157,19 +162,31 @@ function catalogMatches(query, active, link) {
       for (const node of Object.values(data.components || {})) {
         const artifact = code && data.artifacts?.[node.id]
         const parent = data.components[node.parent]
-        if (has(node.id, node.title, parent?.title, artifact?.technology, ...(artifact?.files || [])))
-          entries.push({ id: node.id, title: node.title, group: parent ? [parent.title] : [] })
+        const a = metadataMatch(node, query, filter)
+        const b = metadataMatch(artifact, query, filter)
+        if (a === null && b === null) continue
+        if (a || b || has(node.id, node.title, parent?.title, artifact?.technology, ...(artifact?.files || [])))
+          entries.push({ id: node.id, title: node.title, group: parent ? [parent.title] : [], hit: a || b })
       }
+    } else if (key === 'connections') {
+      if (!query && !filter.key) continue
+      entries = Object.values(data.connections || {}).flatMap(item => {
+        const hit = metadataMatch(item, query, filter)
+        return hit || (filter.key && hit !== null && has(item.id, item.title)) ? [{ ...item, hit }] : []
+      })
     } else {
       if (key === 'handlers' && !code) continue
-      entries = model[key].filter((item) => has(
-        item.id, ...(item.group || []), item.title, item.text, item.given,
-        ...Object.values(item.expects || {}),
-      ))
+      entries = model[key].flatMap((item) => {
+        const hit = metadataMatch(key === 'handlers' ? data.implements[item.id] : item, query, filter)
+        if (hit === null) return []
+        if (!hit && !has(item.id, ...(item.group || []), item.title, item.text, item.given,
+          ...Object.values(item.expects || {}))) return []
+        return [hit ? { ...item, hit } : item]
+      })
     }
     // Search labels before matching text in prerequisites and expected results.
     // Code and test hits keep their group, file and class context.
-    const flat = query && !catalogView && key !== 'handlers'
+    const flat = (query || filter.key) && !catalogView && key !== 'handlers'
     if (query && !catalogView)
       entries.sort((a, b) => rank(a) - rank(b) || a.title.length - b.title.length)
     if (entries.length) matches.push({
@@ -205,13 +222,13 @@ function catalogTree({ key, section, entries, flat }, link, depth = 0) {
     const id = esc(item.id)
     if (key === 'transitions' || key === 'handlers') {
       const code = key === 'transitions' ? icon('square-code', 15) : '<i class="case-dot"></i>'
-      leaves += link('module/' + id.replace('.', '/'), `${code}<span>${esc(item.title)}</span>`, key)
+      leaves += link('module/' + id.replace('.', '/'), `${code}<span>${esc(item.title)}${metadataHint(item.hit)}</span>`, key)
       continue
     }
-    const label = esc(item.title) + (flat ? `<small class="studio-id">${id}</small>` : '')
-    if (key === 'components') {
-      leaves += link('architecture?node=' + id + '&amp;zoom=3',
-        `${icon('layers-3', 15)}<span>${label}</span>`, key)
+    const label = esc(item.title) + (item.hit ? metadataHint(item.hit) : flat ? `<small class="studio-id">${id}</small>` : '')
+    if (key === 'components' || key === 'connections') {
+      leaves += link('architecture?' + (key === 'components' ? 'node' : 'connection') + '=' + id + '&amp;zoom=3',
+        `${icon(sections[key][1], 15)}<span>${label}</span>`, key)
       continue
     }
     const missing = key === 'scenarios' && source.access.tests !== 'none'
@@ -232,12 +249,13 @@ function catalogTree({ key, section, entries, flat }, link, depth = 0) {
 }
 
 function navigation() {
-  const q = $('#query').value.toLowerCase().trim()
+  const query = $('#query').value.toLowerCase().trim()
+  const q = !!(query || catalog.filter.key)
   if (!q) catalog.scope = 'all'
   const active = hash() === '#/architecture' ? '' : hash().slice(2).split('/').slice(0, 2).join('/')
   const link = (to, body, cls = '', attrs = '') =>
     `<a href="#/${to}" class="nav-link ${cls}" ${attrs} ${(active === 'list' ? (hasArchitecture() ? 'modules' : '') : active) === to ? 'aria-current="page"' : ''}>${body}</a>`
-  const matches = catalogMatches(q, active, link)
+  const matches = catalogMatches(query, active, link)
   let html = q ? searchScopes(matches) : link('', icon('workflow', 18) + uiText('Карта продукта'), 'home')
   if (!q && hasArchitecture()) html += link('modules', icon('network', 18) + uiText('Связи модулей'))
   if (!q && source.user) html += link('compare', icon('split', 18) + uiText('Сравнить версии'))

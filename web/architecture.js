@@ -11,6 +11,7 @@ import { overviewLink } from './summary.js'
 import { revealCoverageCheck } from './coverage-table.js'
 import { drawConnections } from './architecture-wires.js'
 import { layers, details, properties } from './architecture-details.js'
+import { extraLayerMenu, positionExtraLayers } from './metadata.js'
 import { enableNavigation } from './architecture-navigation.js'
 
 import { projectionIndex } from './projections.js'
@@ -90,7 +91,7 @@ function mapHeader(model, state) {
   return `<div class="am-heading"><div class="studio-heading" aria-live="polite"></div>
     <span class="studio-label">${uiText('Карта продукта')}</span>
     <div class="studio-tools">${overviewLink(model)}
-    <div role="group" aria-label="${uiText('Слои карты')}" class="am-layers">${switches}</div>
+    <div role="group" aria-label="${uiText('Слои карты')}" class="am-layers">${switches}${extraLayerMenu(model)}</div>
     <button class="icon-btn" type="button" data-panel aria-expanded="true" aria-controls="inspector"
       aria-label="${uiText('Панель сведений')}" title="${uiText('Панель сведений')}">${icon('panel-left')}</button></div></div>`
 }
@@ -196,7 +197,7 @@ function parseState(model, index, links) {
   const check = view === 'tests' && show.tests && p.get('scenario') === scenario?.id
     ? scenario.checks.find(c => c.id === p.get('check')) : null
   const zoom = p.has('zoom') ? clamp(Number(p.get('zoom')) || 0) : landing && index.nodes.size <= 70 ? 1 : 0
-  return { allowed, show, metric, scenario, chosenTest, step, view, rule, local, check, zoom,
+  return { allowed, show, hiddenExtra: new Set(), metric, scenario, chosenTest, step, view, rule, local, check, zoom,
     list: p.get('list') === '1', panel: p.has('panel') ? p.get('panel') === '1' : !landing }
 }
 
@@ -243,6 +244,7 @@ export function mountArchitecture(main, model, sidebar, highlightRoute, fitPanel
       <section class="pb-screen" hidden><div class="pb-controls"></div><div class="pb-body"></div></section>
       <div class="am-info" hidden></div><div class="am-details" aria-live="polite"></div></aside></div></section>`
   const page = main.firstElementChild
+  positionExtraLayers(page)
   const find = (selector) => page.querySelector(selector)
   const board = find('.am-board'),
     roots = find('.am-roots'),
@@ -324,7 +326,9 @@ export function mountArchitecture(main, model, sidebar, highlightRoute, fitPanel
     inspector.hidden = !open
     find('[data-panel]').setAttribute('aria-expanded', open)
   }
+  let inspected
   function clearInfo() {
+    inspected = null
     info.hidden = true
     info.replaceChildren()
     for (const current of roots.querySelectorAll('.selected')) current.classList.remove('selected')
@@ -443,12 +447,17 @@ export function mountArchitecture(main, model, sidebar, highlightRoute, fitPanel
         current = current.owner
       elements.get(current.id).classList.add('selected')
     }
+    inspected = { node, links }
+    paintInfo()
+    info.hidden = false
+    inspector.scrollTop = 0
+  }
+  function paintInfo() {
+    const { node, links } = inspected
     const drill = node && node.kind !== 'actor' && state.view === 'architecture' && state.local?.id !== node.id
     info.innerHTML = properties(model, state, node, links)
     if (drill) info.firstElementChild.insertAdjacentHTML('afterend',
       `<button type="button" data-drill="${esc(node.id)}">${icon('focus', 15)}${uiText('Раскрыть на карте')}</button>`)
-    info.hidden = false
-    inspector.scrollTop = 0
   }
   function focusLocal(id, depth, anchor) {
     const node = index.nodes.get(id)
@@ -681,6 +690,13 @@ export function mountArchitecture(main, model, sidebar, highlightRoute, fitPanel
   })
   page.addEventListener('change', (event) => {
     const el = event.target
+    if (el.dataset.extraLayer) {
+      if (el.checked) state.hiddenExtra.delete(el.dataset.extraLayer)
+      else state.hiddenExtra.add(el.dataset.extraLayer)
+      if (inspected) paintInfo()
+      find('.am-details').innerHTML = details(model, index, state, field.hidden ? 3 : level)
+      return
+    }
     if (el.dataset.overlay) {
       state.show[el.dataset.overlay] = el.checked
       if (playback.layersChanged()) return
@@ -697,6 +713,9 @@ export function mountArchitecture(main, model, sidebar, highlightRoute, fitPanel
   review.start()
   revealCoverageCheck(page, state.check)
   const requestedNode = new URLSearchParams(location.hash.split('?')[1]).get('node')
+  const requestedEdge = new URLSearchParams(location.hash.split('?')[1]).get('connection')
+  const edge = index.links.find(link => link.id === requestedEdge)
+  if (edge) inspect(null, [edge])
   if (index.nodes.has(requestedNode)) {
     inspect(index.nodes.get(requestedNode))
     elements.get(requestedNode)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })

@@ -1,0 +1,492 @@
+atlas "1.0"
+
+component DslReader "Чтение DSL" {
+  kind service parent Clients
+  subtype "atlas.dsl.reader"
+  meta { format "1.0" compatible ["0.1","1.0"] }
+}
+connection readDsl "Загрузка модели" {
+  from Member to DslReader protocol "Python"
+  subtype "atlas.dsl.load"
+}
+
+requirement dsl_v1_compat "Открыть проект 0.1 и обновлять его по файлам" {
+  priority critical
+  text "Заголовок каждого файла определяет версию его синтаксиса. Модели 0.1 сохраняют структуру, идентификаторы, маршруты и маркеры. Заголовки 0.1 и 1.0 совместимы внутри проекта. Неизвестная версия и новые конструкции в 0.1 дают ошибку."
+  transitions DslRead.accept, DslRead.rejectVersion
+  scenarios v1_legacy, v1_versions
+  group "Язык Atlas / Совместимость"
+  meta { versions ["0.1","1.0"] perFile true }
+}
+
+requirement dsl_v1_metadata "Добавить свойства объектам и уточнить типы на схеме" {
+  priority high
+  text "Блок meta сохраняет типы значений на восьми видах объектов. Поле subtype уточняет компонент или связь без потери kind или protocol. Проверка отклоняет неоднозначные, опасные и неизвестные поля и сообщает место ошибки."
+  transitions DslRead.properties, DslRead.badProperties
+  scenarios v1_metadata, v1_invalid_metadata
+  group "Язык Atlas / Описание объектов"
+}
+
+requirement dsl_v1_extensions "Дополнить существующий объект из другого файла" {
+  priority high
+  text "Конструкция extend добавляет свойства в пространство имён указанного объекта. Порядок файлов произволен. Исходные свойства и поведение остаются прежними. У одной цели ключ внутри пространства имён уникален во всех слоях."
+  transitions DslRead.combine, DslRead.conflict
+  scenarios v1_extensions, v1_invalid_extensions
+  group "Язык Atlas / Описание объектов"
+}
+
+requirement dsl_v1_layers "Подключить слой расширений с отдельным источником" {
+  priority critical
+  text "Слой вида code.security содержит только расширения. Имя определяет группу прав и пространство имён. Каждому слою можно задать свой источник. API принимает публикации по отдельному ключу, а файлы Git меняются в рабочей ветке при наличии доступа."
+  transitions DslRead.layers, DslRead.badLayer, ExtensionAccess.setup, ExtensionAccess.issue, ExtensionAccess.publish, ExtensionAccess.badUpload, ExtensionAccess.view, ExtensionAccess.branch, ExtensionAccess.files, ExtensionAccess.preview, ExtensionAccess.save, ExtensionAccess.deny, DslWorkspace.configure, DslWorkspace.select, DslWorkspace.publisher
+  scenarios v1_layers, v1_publish, v1_edit, v1_layer_settings
+  group "Проект / Слои расширений"
+}
+
+requirement dsl_v1_access "Ограничить видимость расширений правами участника" {
+  priority critical
+  text "Участник видит свойства расширения только при доступе и к слою, и к его цели. Закрытые значения не попадают в доступную модель и сравнение. Отзыв прав ограничивает последующее чтение."
+  transitions ExtensionAccess.view, ExtensionAccess.hide, ExtensionAccess.compare, ExtensionAccess.deny, ExtensionAccess.wrongKey, ExtensionAccess.compareBranch, ExtensionAccess.locked
+  scenarios v1_redaction, v1_publish, v1_edit, v1_compare
+  group "Проект / Слои расширений"
+}
+
+requirement dsl_v1_migration "Обновить версию DSL с сохранением содержимого" {
+  priority critical
+  text "До записи миграция проверяет весь проект. Проверка и предпросмотр оставляют файлы без изменений. Только явный переход на 1.0 заменяет заголовки файлов 0.1 с сохранением комментариев, форматирования и модели. Повторный запуск не меняет файлы. Ошибочная модель не должна приводить к частичной записи."
+  transitions DslMigration.check, DslMigration.preview, DslMigration.apply, DslMigration.repeat, DslMigration.reject, DslMigration.rollback
+  scenarios v1_migration, v1_migration_failure
+  group "Язык Atlas / Совместимость"
+}
+
+requirement dsl_v1_queries "Найти свойства и расширения через CLI и AtlasKit" {
+  priority high
+  text "Локальные команды позволяют проверить модель, найти объекты по свойствам, пространству имён и подтипу и прочитать найденные значения в контексте объекта. Переносной комплект поддерживает те же запросы без сервера."
+  transitions DslQueries.check, DslQueries.find, DslQueries.details
+  scenarios v1_cli
+  group "Инструменты / Агент / Язык Atlas"
+}
+
+requirement dsl_v1_workspace "Просматривать, сравнивать и сохранять свойства на карте" {
+  priority high
+  text "Участник видит доступные свойства и подтипы, может найти объект по свойству и сверить его значения в двух версиях. При редактировании сохраняются свойства и расширения вне изменяемого поля."
+  transitions DslWorkspace.show, DslWorkspace.filter, DslWorkspace.toggle, DslWorkspace.edit, DslWorkspace.preserve, DslWorkspace.compare
+  scenarios v1_metadata_ui, v1_preservation, v1_compare
+  group "Проект / Свойства объектов"
+}
+
+input ReadDslFile "Прочитать объявления проекта"
+input ReadDslProperties "Разобрать свойства объектов"
+input ApplyDslExtensions "Разрешить ссылки расширений"
+input ReadDslLayers "Проверить состав дополнительных слоёв"
+
+module DslRead "Проверка объявлений и ссылок" {
+  initial Input "Выбраны исходные файлы"
+  final Accepted "Модель принята"
+  final Rejected "Указана ошибка"
+  transition accept Input -> Accepted on ReadDslFile when "Версии и объявления совместимы" path readDsl
+  transition rejectVersion Input -> Rejected on ReadDslFile when "Версия или новая конструкция недопустима" path readDsl
+  transition properties Input -> Accepted on ReadDslProperties when "Типы и ключи допустимы" path readDsl
+  transition badProperties Input -> Rejected on ReadDslProperties when "Свойства недопустимы" path readDsl
+  transition combine Input -> Accepted on ApplyDslExtensions when "Цели найдены и ключи уникальны" path readDsl
+  transition conflict Input -> Rejected on ApplyDslExtensions when "Ошибка цели, ключа или состава расширения" path readDsl
+  transition layers Input -> Accepted on ReadDslLayers when "Префикс и пространство имён согласованы" path readDsl
+  transition badLayer Input -> Rejected on ReadDslLayers when "Нарушены границы слоя" path readDsl
+}
+
+scenario v1_legacy "Открыть эталонные проекты до и после замены заголовков" {
+  priority critical
+  given "В наборе совместимости есть исходные проекты 0.1 и их копии с заголовками 1.0."
+  use previous: DslRead
+  use current: DslRead
+  step baseline: previous.accept
+  step upgraded: current.accept
+  expect fixtures "Эталонные модели загружаются с прежними идентификаторами и типами объектов."
+  expect equal "При смене заголовков сохраняется содержимое моделей, включая маршруты и маркеры тестов."
+  group "Язык Atlas / Совместимость"
+}
+
+scenario v1_versions "Смешать версии файлов и отклонить неподдерживаемый синтаксис" {
+  priority critical
+  given "Часть файлов обновлена до 1.0. В старых файлах встречаются имена новых конструкций."
+  use project: DslRead
+  use future: DslRead
+  use old: DslRead
+  step mixed: project.accept
+  step unknown: future.rejectVersion
+  step mismatch: old.rejectVersion
+  expect mixed "В одной модели допустимы обе версии файлов."
+  expect names "Новые контекстные слова сохраняют смысл прежних идентификаторов."
+  expect unknown "Файл неподдерживаемой версии отклоняется."
+  expect mismatch "Новая конструкция недопустима в файле 0.1."
+  group "Язык Atlas / Совместимость"
+}
+
+scenario v1_metadata "Сохранить свойства и базовые типы объектов" {
+  priority high
+  given "У объектов разных видов заданы типизированные свойства. Компонент и связь получили уточняющие подтипы."
+  use reader: DslRead
+  step read: reader.properties
+  expect targets "Свойства доступны у компонента, связи, модуля, требования, сценария, реализации, теста и описания файлов."
+  expect values "Скалярные значения и однородные списки сохраняют типы."
+  expect subtype "У компонента сохраняется kind, у связи protocol. Оба сохраняют subtype."
+  group "Язык Atlas / Описание объектов"
+}
+
+scenario v1_invalid_metadata "Отказать в загрузке некорректных свойств" {
+  priority high
+  given "В свойствах нарушены ограничения ключей, типов или диапазона чисел."
+  use reader: DslRead
+  step reject: reader.badProperties
+  expect keys "Повторы и опасные имена ключей запрещены."
+  expect values "Списки с разными типами значений и недопустимые числа отклоняются."
+  expect fields "Неизвестные поля вне разрешённых блоков отклоняются."
+  expect location "Диагностика называет файл и строку."
+  group "Язык Atlas / Описание объектов"
+}
+
+scenario v1_extensions "Собрать свойства из нескольких файлов независимо от порядка" {
+  priority high
+  given "Объявления extend могут находиться перед своими целями или в соседнем файле."
+  use reader: DslRead
+  step merge: reader.combine
+  expect targets "Расширения разрешаются для всех восьми видов объектов, включая реализацию по паре модуль и переход."
+  expect order "Порядок чтения объявлений не меняет результат."
+  expect namespace "Уникальные ключи одной группы объединены с указанием слоя и пространства имён."
+  expect separate "Свойства расширений сохраняются отдельно от собственных свойств объекта."
+  group "Язык Atlas / Описание объектов"
+}
+
+scenario v1_invalid_extensions "Отклонить неоднозначное или изменяющее поведение расширение" {
+  priority high
+  given "В одном из расширений нарушены правила ссылки на цель или добавления свойств."
+  use reader: DslRead
+  step reject: reader.conflict
+  expect targetMissing "Расширение отсутствующего объекта отклонено."
+  expect duplicate "Ключ одной цели в одном пространстве имён не может быть определён повторно."
+  expect behavior "Через extend нельзя переопределить поведение объекта."
+  group "Язык Atlas / Описание объектов"
+}
+
+scenario v1_layers "Проверить состав дополнительного слоя" {
+  priority critical
+  given "Манифест добавляет файлы расширений к основным слоям проекта."
+  use valid: DslRead
+  use invalid: DslRead
+  step accept: valid.layers
+  step reject: invalid.badLayer
+  expect inherited "Расширение из code.security по умолчанию получает пространство имён security."
+  expect scope "Недопустимый слой или нарушение границ расширения отклоняется."
+  expect mismatch "Явное пространство имён не может расходиться с суффиксом дополнительного слоя."
+  expect duplicate "Повтор одного ключа в одном пространстве имён одной цели отклоняется даже в разных слоях."
+  group "Проект / Слои расширений"
+}
+
+input InspectMigration "Проверить возможность миграции"
+input PreviewMigration "Просмотреть изменения заголовков"
+input RunMigration "Запросить обновление до версии 1.0"
+
+module DslMigration "Миграция локальной модели" {
+  initial Ready "Подготовлено обновление"
+  final Checked "Проект проверен"
+  final Previewed "Показаны предстоящие изменения"
+  state Updated "Заголовки обновлены"
+  final Unchanged "Изменений больше нет"
+  final Rejected "Исходные файлы сохранены"
+  transition check Ready -> Checked on InspectMigration path askAgentCli
+  transition preview Ready -> Previewed on PreviewMigration path askAgentCli
+  transition apply Ready -> Updated on RunMigration when "Указана целевая версия 1.0" path askAgentCli
+  transition repeat Updated -> Unchanged on RunMigration when "Все файлы уже обновлены" path askAgentCli
+  transition reject Ready -> Rejected on RunMigration when "Исходный проект не прошёл проверку" path askAgentCli
+  transition rollback Ready -> Rejected on RunMigration when "Запись очередного файла не удалась" path askAgentCli
+}
+
+scenario v1_migration "Проверить переход, обновить заголовки и безопасно повторить" {
+  priority critical
+  given "В исходной модели 0.1 есть комментарии и форматирование, которые нужно сохранить."
+  use verify: DslMigration
+  use report: DslMigration
+  use job: DslMigration
+  step check: verify.check
+  step preview: report.preview
+  step update: job.apply
+  step again: job.repeat
+  expect check "Проверка совместимости не записывает файлы."
+  expect preview "Предпросмотр показывает будущие изменения без записи."
+  expect headers "При явном обновлении изменяются только заголовки версий."
+  expect model "Модель после обновления эквивалентна исходной."
+  expect repeat "Повтор не находит файлов для изменения."
+  group "Язык Atlas / Совместимость"
+}
+
+scenario v1_migration_failure "Сохранить все исходные файлы при отказе миграции" {
+  priority critical
+  given "Миграция может остановиться при проверке входных данных или во время замены файлов."
+  use job: DslMigration
+  use write: DslMigration
+  step reject: job.reject
+  step recover: write.rollback
+  expect error "Команда сообщает об ошибке."
+  expect unchanged "Ошибочная модель остаётся без изменений."
+  expect modes "Неверные параметры миграции не приводят к записи."
+  expect symlink "Символьная ссылка на файл модели отклоняется."
+  expect rollback "При сбое замены второго файла восстанавливается исходное содержимое первого."
+  group "Язык Atlas / Совместимость"
+}
+
+input InspectV1 "Проверить проект новой версии"
+input FindV1 "Отобрать объекты по свойствам"
+input DescribeV1 "Прочитать свойства выбранного объекта"
+
+module DslQueries "Запросы по свойствам модели" {
+  initial Ready "Выбран локальный проект"
+  state Valid "Модель принята"
+  state Found "Совпадения найдены"
+  final Visible "Свойства прочитаны"
+  transition check Ready -> Valid on InspectV1 path askAgentCli
+  transition find Valid -> Found on FindV1 path askAgentCli
+  transition details Found -> Visible on DescribeV1 path askAgentCli
+}
+
+scenario v1_cli "Проверить свойства через CLI и переносной комплект" {
+  priority high
+  given "Агент читает проект 1.0 без запуска сервера."
+  use agent: DslQueries
+  step validate: agent.check
+  step select: agent.find
+  step context: agent.details
+  expect validation "Команда validate принимает корректную модель 1.0."
+  expect properties "Поиск по --meta учитывает свойства и пространство имён расширения."
+  expect subtype "Поиск по --subtype находит нужный объект."
+  expect details "В контексте видны значения свойств и расширения."
+  expect location "Для поля расширения показаны файл и строка его объявления."
+  expect types "Поиск по свойствам различает логическое значение и число."
+  expect kit "Те же команды доступны в отдельной копии AtlasKit."
+  group "Инструменты / Агент / Язык Atlas"
+}
+
+connection v1LayerRequest "Запрос к слоям проекта" { from Member to Api protocol "HTTP" }
+connection v1LayerPolicy "Видимость свойств" { from Member to Api protocol "Python" }
+input ConfigureExtensions "Настроить источники расширений"
+input IssueExtensionKey "Выпустить отдельный ключ для слоя"
+input PublishExtensions "Отправить расширения по API"
+input BranchExtensions "Создать ветку для изменения расширений"
+input OpenExtensionFiles "Получить содержимое файлов для редактирования"
+input ReadExtensions "Открыть модель с учётом прав"
+input CompareExtensions "Сравнить доступные свойства"
+input PreviewExtensions "Проверить изменение расширений"
+input CommitExtensions "Записать изменения расширений"
+
+module ExtensionAccess "Доставка и доступ к расширениям" {
+  initial Ready "Выбраны источники"
+  final Configured "Настройки сохранены"
+  final KeyIssued "Ключ слоя выдан"
+  final Published "Расширения опубликованы"
+  final Branched "Создана ветка"
+  final Opened "Получены файлы расширений"
+  final Loaded "Модель получена"
+  final Limited "Закрытые данные исключены"
+  final Compared "Доступные версии сравнены"
+  final Checked "Изменения прошли проверку"
+  final Saved "Изменения сохранены"
+  final Denied "В записи отказано"
+  transition setup Ready -> Configured on ConfigureExtensions path v1LayerRequest
+  transition issue Ready -> KeyIssued on IssueExtensionKey path v1LayerRequest
+  transition publish Ready -> Published on PublishExtensions path runPublisher, sourceSetupUpload
+  transition wrongKey Ready -> Denied on PublishExtensions when "Передан ключ другого слоя" path runPublisher, sourceSetupUpload
+  transition badUpload Ready -> Denied on PublishExtensions when "Расширение ссылается на отсутствующую цель" path runPublisher, sourceSetupUpload
+  transition branch Ready -> Branched on BranchExtensions path v1LayerRequest, push
+  transition files Ready -> Opened on OpenExtensionFiles when "Участник может изменить файл" path v1LayerRequest
+  transition locked Ready -> Denied on OpenExtensionFiles when "Редактирование недоступно" path v1LayerRequest
+  transition view Ready -> Loaded on ReadExtensions path v1LayerRequest
+  transition hide Ready -> Limited on ReadExtensions when "Права на часть слоёв отсутствуют" path v1LayerPolicy
+  transition compare Ready -> Compared on CompareExtensions path v1LayerPolicy
+  transition compareBranch Ready -> Compared on CompareExtensions path v1LayerRequest
+  transition preview Ready -> Checked on PreviewExtensions path v1LayerRequest
+  transition save Ready -> Saved on CommitExtensions when "Разрешена запись в выбранный слой Git" path v1LayerRequest, push
+  transition deny Ready -> Denied on CommitExtensions when "Слой доступен только для чтения" path v1LayerRequest
+}
+
+scenario v1_redaction "Оставить видимые расширения и скрыть недоступные" {
+  priority critical
+  given "Участнику доступна аналитика. У её объектов есть дополнительные свойства из слоёв кода и тестов."
+  use access: ExtensionAccess
+  use comparison: ExtensionAccess
+  step restrict: access.hide
+  step compare: comparison.compare
+  expect visible "Доступные аналитические свойства сохранены."
+  expect hidden "Закрытые расширения кода и тестов исключены из доступной модели."
+  expect comparison "Сравнение доступных версий не раскрывает скрытые свойства."
+  expect types "При сравнении логическое значение и число различаются, в том числе внутри списка."
+  expect original "Исходная модель для участника с полными правами осталась прежней."
+  group "Проект / Слои расширений"
+}
+
+scenario v1_publish "Опубликовать расширение по API для проекта с Git" {
+  priority critical
+  given "Базовые файлы проекта читаются из Git. Дополнительный слой публикуется независимо."
+  use settings: ExtensionAccess
+  use key: ExtensionAccess
+  use wrong: ExtensionAccess
+  use delivery: ExtensionAccess
+  use model: ExtensionAccess
+  use invalid: ExtensionAccess
+  use restricted: ExtensionAccess
+  step setup: settings.setup
+  step issue: key.issue
+  step wrong: wrong.wrongKey
+  step send: delivery.publish
+  step view: model.view
+  step denied: invalid.badUpload
+  step after: restricted.view
+  expect key "Ключ другого слоя отклонён с кодом 401."
+  expect waiting "До поступления последнего слоя публикация остаётся в ожидании."
+  expect publish "Публикация по ключу дополнительного слоя добавляет свойства к существующим объектам."
+  expect readonly "Слой API остаётся доступным только для чтения при праве записи в основной слой Git."
+  expect atomic "После отказа 422 из-за отсутствующей цели ревизия проекта не меняется."
+  expect hidden "После ограничения прав скрыты значение, путь и сведения о закрытом слое."
+  group "Проект / Слои расширений"
+}
+
+scenario v1_edit "Изменить расширение Git при основном слое из API" {
+  priority critical
+  given "Дополнительный слой хранится в Git, основной публикуется через API."
+  use settings: ExtensionAccess
+  use key: ExtensionAccess
+  use delivery: ExtensionAccess
+  use checkout: ExtensionAccess
+  use editable: ExtensionAccess
+  use check: ExtensionAccess
+  use store: ExtensionAccess
+  use request: ExtensionAccess
+  use rejected: ExtensionAccess
+  use review: ExtensionAccess
+  use guest: ExtensionAccess
+  use limited: ExtensionAccess
+  step setup: settings.setup
+  step issue: key.issue
+  step publish: delivery.publish
+  step branch: checkout.branch
+  step files: editable.files
+  step denied: rejected.deny
+  step preview: check.preview
+  step save: store.save
+  step result: request.view
+  step compare: review.compareBranch
+  step blocked: guest.locked
+  step compareGuest: limited.compareBranch
+  expect editable "Редактор выдаёт файлы дополнительного слоя Git, когда основной слой API доступен только для чтения."
+  expect preview "Предпросмотр показывает новое значение свойства и оставляет файл в ветке без изменения."
+  expect saved "Коммит изменяет доступный участнику слой Git."
+  expect compare "Сравнение версий отражает изменение свойств."
+  expect readonly "Запись в слой без права редактирования отклонена."
+  expect guest "Гостю недоступны исходники в редакторе и закрытые значения в сравнении веток."
+  group "Проект / Слои расширений"
+}
+
+input DisplayProperties "Открыть карточку со свойствами"
+input FindProperties "Отобрать по значению свойства"
+input ToggleExtensions "Изменить видимость свойств дополнительного слоя"
+input EditProperties "Внести правку в редакторе"
+input PreserveProperties "Применить правку с сохранением свойств"
+input CompareProperties "Открыть свойства до и после изменения"
+input ConfigurePropertyLayer "Настроить дополнительный слой в форме проекта"
+input SelectPropertySource "Выбрать источник дополнительного слоя"
+input SelectPropertyPublisher "Открыть настройки публикации дополнительного слоя"
+
+module DslWorkspace "Свойства объектов в веб-интерфейсе" {
+  initial Open "Проект открыт"
+  final Shown "Свойства показаны"
+  final Filtered "Объекты отобраны"
+  final Toggled "Набор видимых слоёв обновлён"
+  state Changed "Подготовлена правка"
+  final Applied "Исходный текст обновлён"
+  final Compared "Доступны значения до и после"
+  state Added "Добавлен слой"
+  final Configured "Источник настроен"
+  final Selected "Выбран слой публикации"
+  transition show Open -> Shown on DisplayProperties path visit
+  transition filter Open -> Filtered on FindProperties path visit
+  transition toggle Open -> Toggled on ToggleExtensions path visit
+  transition edit Open -> Changed on EditProperties path edit
+  transition preserve Changed -> Applied on PreserveProperties path edit
+  transition compare Open -> Compared on CompareProperties path visit, compareQuery
+  transition configure Open -> Added on ConfigurePropertyLayer path visit
+  transition select Added -> Configured on SelectPropertySource path visit
+  transition publisher Open -> Selected on SelectPropertyPublisher path visit, sourceSetupConfig
+}
+
+scenario v1_metadata_ui "Найти объект по свойствам и управлять отображением слоя" {
+  priority high
+  given "Участнику доступны объект с подтипом, его свойства и расширения."
+  use details: DslWorkspace
+  use query: DslWorkspace
+  use layers: DslWorkspace
+  step find: query.filter
+  step inspect: details.show
+  step toggle: layers.toggle
+  expect card "В карточке видны свойства, подтип и пространство имён."
+  expect search "Значение свойства участвует в поиске."
+  expect filter "Фильтр оставляет объекты с подходящими свойствами."
+  expect toggle "Свойства выбранного слоя можно скрыть на карте и вернуть."
+  group "Проект / Свойства объектов"
+}
+
+scenario v1_preservation "Сохранить свойства при точечной правке" {
+  priority high
+  given "У компонента заданы свойства, подтип и расширение из другого слоя."
+  use checkout: ExtensionAccess
+  use form: DslWorkspace
+  use check: ExtensionAccess
+  use store: ExtensionAccess
+  use reload: ExtensionAccess
+  step branch: checkout.branch
+  step change: form.edit
+  step apply: form.preserve
+  step preview: check.preview
+  step commit: store.save
+  step reopen: reload.view
+  expect change "В модели отражена правка выбранного поля."
+  expect kept "Сохранились свойства, подтип и дополнения за пределами правки."
+  expect reload "После повторной загрузки объект совпадает с результатом коммита."
+  group "Проект / Свойства объектов"
+}
+
+scenario v1_layer_settings "Настроить дополнительный слой в веб-интерфейсе" {
+  priority high
+  given "Администратор настраивает дополнительный источник свойств проекта."
+  use form: DslWorkspace
+  use config: ExtensionAccess
+  use keys: DslWorkspace
+  use access: ExtensionAccess
+  use delivery: ExtensionAccess
+  use details: DslWorkspace
+  step add: form.configure
+  step choose: form.select
+  step save: config.setup
+  step select: keys.publisher
+  step issue: access.issue
+  step publish: delivery.publish
+  step card: details.show
+  expect add "В форму можно добавить слой с префиксом группы прав."
+  expect source "Слою можно назначить отдельный источник и пути."
+  expect remove "Дополнительный слой можно удалить из формы."
+  expect publish "Новый слой API доступен для выбора при настройке публикации."
+  expect received "После отправки по ключу слоя в карточке объекта видно значение из публикации."
+  group "Проект / Слои расширений"
+}
+
+scenario v1_compare "Сопоставить значения свойства в двух версиях" {
+  priority high
+  given "Свойство объекта изменилось между доступными ревизиями."
+  use review: DslWorkspace
+  use search: DslWorkspace
+  use guest: DslWorkspace
+  step inspect: review.compare
+  step searchGuest: search.filter
+  step compareGuest: guest.compare
+  expect values "В сравнении видны прежнее и новое значения свойства."
+  expect stable "Неизменённое свойство не выделено."
+  expect hidden "У гостя закрытое свойство отсутствует в поиске и фильтре. Его изменение не видно в сравнении."
+  group "Проект / Свойства объектов"
+}

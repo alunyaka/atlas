@@ -1,0 +1,10 @@
+{
+  "format": "atlas-project/1",
+  "product": "Quantities",
+  "layers": {
+    "analysis": ["domain.atlas", "architecture.atlas", "requirements.atlas", "scenarios.atlas"],
+    "code": ["implementation.atlas"],
+    "tests": ["tests.atlas"],
+    "code.security": ["security.atlas"]
+  }
+}

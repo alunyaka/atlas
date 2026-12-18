@@ -3,7 +3,7 @@
 import json
 
 from .admin import LAYERS
-from .atlas import IDENTIFIER, KEYWORDS, safe_path
+from .atlas import IDENTIFIER, KEYWORDS, safe_path, valid_layer
 from .layers import LayerRepo
 from .repo import MANIFEST, RepoError
 from .service import Problem, compare, parse_files, redact, require
@@ -38,7 +38,7 @@ def layout(repo, revision):
         ):
             raise ValueError
         layers = manifest["layers"]
-        if not isinstance(layers, dict) or "analysis" not in layers or set(layers) - set(LAYERS):
+        if not isinstance(layers, dict) or "analysis" not in layers or not all(map(valid_layer, layers)):
             raise ValueError
         # A revision predating an optional layer has no declarations for it.
         layers.setdefault("code", [])
@@ -71,7 +71,7 @@ def historical_files(repo, revision, baseline):
 
     def read(layer):
         names = trusted["layers"][layer]
-        if set(manifest["layers"][layer]) != set(names) or not all(p in files for p in names):
+        if set(manifest["layers"].get(layer, ())) != set(names) or not all(p in files for p in names):
             return {}
         return {p: files[p] for p in names}
 
@@ -83,8 +83,11 @@ def read_side(repo, revision, baseline, access):
     _, trusted, _ = baseline
     read = historical_files(repo, revision, baseline)
     availability, parts = {}, {}
-    for layer in LAYERS:
-        if access[layer] == "none":
+    ordered = (*LAYERS, *sorted(trusted["layers"].keys() - set(LAYERS)))
+    for layer in ordered:
+        if access.get(layer, access[layer.partition(".")[0]]) == "none":
+            if "." in layer:
+                continue
             availability[layer] = "hidden"
             continue
         try:
@@ -99,7 +102,7 @@ def read_side(repo, revision, baseline, access):
     require("analysis" in parts, "Аналитика выбранной версии недоступна.", 422)
 
     def validate(included):
-        layers = {k: list(parts[k]) if k in included else [] for k in LAYERS}
+        layers = {k: list(parts[k]) if k in included else [] for k in ordered}
         manifest = json.dumps(trusted | {"layers": layers}, ensure_ascii=False)
         files = {path: text for k in included for path, text in parts[k].items()}
         return parse_files(files | {MANIFEST: manifest})[0]
@@ -113,7 +116,7 @@ def read_side(repo, revision, baseline, access):
         except Problem:
             raise Problem(422, "Аналитика выбранной версии не прошла проверку.") from None
         accepted = ["analysis"]
-        for layer in ("code", "tests"):
+        for layer in ordered[1:]:
             if layer in parts:
                 try:
                     model = validate(accepted + [layer])
@@ -144,8 +147,8 @@ def comparison(service, user, access, branches, baseline, query):
     right, after = side("right", "Правая версия")
     # Lack of a layer on one side must not turn its entire contents into additions/removals.
     shared = {
-        layer: "read" if all(s["source"]["access"][layer] == "read" for s in (left, right)) else "none"
-        for layer in LAYERS
+        layer: "read" if all(s["source"]["access"].get(layer) == "read" for s in (left, right)) else "none"
+        for layer in baseline[1]["layers"]
     }
     changes = compare(redact(left["model"], shared), redact(right["model"], shared))
     # A single edited file may contain several handlers or tests. Report the

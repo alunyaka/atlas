@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from .links import permalink
 from .layers import LayerReadError, LayerRepo
-from .atlas import AtlasError, load, safe_path
+from .atlas import AtlasError, TARGETS, equal_value, load, safe_path
 from .repo import Conflict, MANIFEST, MAX_FILE, MAX_PROJECT, Repo
 
 SHA = re.compile("[0-9a-f]{40}")
@@ -56,6 +56,11 @@ def parse_files(files, unassigned=False, *, assignments=None):
     return model, None if unassigned else json.loads(files[MANIFEST])
 
 
+def layer_access(access, layers):
+    """An extension inherits the role of its base, before applying transport restrictions."""
+    return {**access, **{k: access[k.partition(".")[0]] for k in layers if "." in k}}
+
+
 def redact(model, access):
     result = dict(model)
     if access["code"] == "none":
@@ -63,6 +68,26 @@ def redact(model, access):
         result["artifacts"] = {}
     if access["tests"] == "none":
         result["tests"] = {}
+    # An analysis object may contain metadata supplied by a restricted layer.
+    for kind in TARGETS:
+        table = kind + "s"
+        for name, obj in result.get(table, {}).items():
+            if "extensions" not in obj:
+                continue
+            visible = []
+            for extension in obj["extensions"]:
+                layer = extension["layer"]
+                if access.get(layer, access[layer.partition(".")[0]]) != "none":
+                    visible.append(extension)
+            if len(visible) != len(obj["extensions"]):
+                if result[table] is model[table]:
+                    result[table] = dict(model[table])
+                filtered = dict(obj)
+                if visible:
+                    filtered["extensions"] = visible
+                else:
+                    del filtered["extensions"]
+                result[table][name] = filtered
     return result
 
 
@@ -96,7 +121,7 @@ def compare(before, after):
         left, right = before.get(group, {}), after.get(group, {})
         for key in sorted(left.keys() | right.keys()):
             a, b = left.get(key), right.get(key)
-            if a != b:
+            if not equal_value(a, b):
                 operation = "added" if a is None else "removed" if b is None else "changed"
                 changes.append({"kind": group, "id": key, "op": operation, "before": a, "after": b})
     if before["product"] != after["product"]:
@@ -342,6 +367,8 @@ class Project:
             }
         # Decisions concern model review. Publishing files through a pipeline
         # disables file editing without removing the assigned review role.
+        if self.spec:
+            access = layer_access(access, self.spec["layers"])
         granted = access
         if action in ("reconcile", "decision"):
             require(any(granted[k] != "none" for k in ("code", "tests")))
@@ -413,6 +440,8 @@ class Project:
             if "none" in access.values():
                 raise Problem(422, "Основная модель некорректна. Обратитесь к владельцу.") from None
             raise
+        if not self.spec:
+            access = layer_access(access, trusted["layers"])
         files = trusted_files if revision == branches[base] else repo.files(revision)
         layers = {
             name: k for k, paths in trusted["layers"].items() for name in paths if access[k] == "edit"
@@ -533,7 +562,7 @@ class Project:
             "base": base,
             "project": self.id,
             "user": user,
-            "access": access,
+            "access": {k: v for k, v in access.items() if "." not in k or v != "none"},
             "writable": writable,
             "sources": self.source_paths(model, revision, fingerprints),
             "layout": self.version,
@@ -559,7 +588,7 @@ class Project:
                     ),
                 }
                 for layer, part in self.spec["layers"].items()
-                if access[layer] != "none"
+                if access.get(layer, "none") != "none"
             }
         return {"source": info, "model": model}
 

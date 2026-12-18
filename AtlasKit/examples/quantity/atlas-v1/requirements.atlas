@@ -1,0 +1,9 @@
+atlas "1.0"
+requirement Q1 "Нулевое количество" {
+  priority normal
+  text "Для нуля вернуть отказ и код ZERO."
+  transitions Quantity.rejectZero
+  scenarios zeroQuantity
+  group "Товары / Ограничения"
+  annotation "Правило Q1 из rules.md"
+}

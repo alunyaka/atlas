@@ -1,0 +1,6 @@
+atlas "1.0"
+
+# Пространство security задаёт слой code.security в манифесте.
+extend component Validator {
+  meta { review "required" }
+}

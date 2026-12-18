@@ -1,4 +1,4 @@
-"""Server-owned connections and validated three-layer project settings."""
+"""Server-owned connections and validated multi-layer project settings."""
 
 from contextlib import nullcontext
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .admin import key, LAYERS, permissions
+from .atlas import valid_layer
 from .links import safe_path
 from .repo import Repo, MANIFEST, MAX_FILES
 from .service import Problem, require, parse_files
@@ -164,7 +165,7 @@ def prepare(state, body, actor, save, updating=None):
         "Укажите название проекта",
     )
     inputs = body.get("layers")
-    check(isinstance(inputs, dict) and set(inputs) == set(LAYERS), "Задайте три слоя проекта")
+    check(isinstance(inputs, dict) and set(LAYERS) <= inputs.keys() and all(map(valid_layer, inputs)), "Задайте три слоя проекта")
     with state.db() as db:
         repos = records(db)
         previous = db.execute(
@@ -181,7 +182,7 @@ def prepare(state, body, actor, save, updating=None):
             require(not previous, "Этот ID проекта уже занят", 409)
     old = json.loads(previous["spec"])["layers"] if previous and previous["spec"] else {}
     layers = {}
-    for layer in LAYERS:
+    for layer in (*LAYERS, *sorted(inputs.keys() - set(LAYERS))):
         part = inputs[layer]
         check(isinstance(part, dict), "Проверьте слой " + layer)
         rid = identity(part.get("repository"))
@@ -265,8 +266,8 @@ def prepare(state, body, actor, save, updating=None):
                 )
             # Do not transfer a local file-reading grant to another repository.
             code, tests = previous["code"], previous["tests"]
-            for layer, part in layers.items():
-                if old.get(layer, {}).get("channel") != part.get("channel"):
+            for layer in old.keys() | layers.keys():
+                if old.get(layer, {}).get("channel") != layers.get(layer, {}).get("channel"):
                     db.execute("DELETE FROM layer_keys WHERE project=? AND layer=?", (name, layer))
             if pipeline.is_api(layers["code"]) or layers["code"]["repository"] != old.get("code", {}).get(
                 "repository", name

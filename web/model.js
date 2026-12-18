@@ -85,7 +85,7 @@ export function indexModel(data) {
   }
   const requirements = Object.values(data.requirements || {})
   const handlers = Object.entries(data.implements)
-    .filter(([, binding]) => binding.group || binding.at)
+    .filter(([, binding]) => binding.group || binding.at || binding.meta || binding.extensions?.length)
     .map(([id, binding]) => ({ id, title: binding.handler || id, group: binding.group || [binding.module] }))
   return {
     data,

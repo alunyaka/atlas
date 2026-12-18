@@ -3,6 +3,7 @@ import { routeEvidence } from './deviation.js'
 import { uiText } from './i18n.js'
 import { icon, button, esc, statesLabel, edgesLabel, theme, tile } from './model.js'
 import { annotationButton, withAnnotation } from './annotations.js'
+import { metadataCard } from './metadata.js'
 import {
   prose,
   priorityPill,
@@ -26,7 +27,7 @@ export function linkCase(s, step) {
 
 export function requirementView(model, req) {
   return `<div class="page">${crumb(uiText('Требования'), req.id, req)}
-    ${requirementBody(model, req)}</div>`
+    ${metadataCard(req)}${requirementBody(model, req)}</div>`
 }
 
 export function moduleList(model) {
@@ -59,6 +60,7 @@ function stepDetails(model, mod, t) {
     ${t.emit.length ? `<p><b>${uiText('Публикует')}</b> ${t.emit.map((id) => `${esc(model.data.triggers[id].title)} <code>${esc(id)}</code>`).join(', ')}</p>` : `<p>${uiText('Исходящее событие не публикуется.')}</p>`}
     ${consumers.length ? `<div class="receivers"><b>${uiText('Возможные получатели')}</b>${consumers.join('')}</div>` : ''}
     ${withAnnotation(implementation(model, mod.id + '.' + t.id), visible(model, 'code') && model.data.implements[mod.id + '.' + t.id])}
+    ${visible(model, 'code') ? metadataCard(model.data.implements[mod.id + '.' + t.id]) : ''}
     ${relatedRules(model, (r) => r.transitions.includes(mod.id + '.' + t.id))}`
 }
 
@@ -69,6 +71,7 @@ export function moduleView(model, mod, selected) {
       <h1>${esc(mod.title)}</h1>
       <div class="stats"><code>${esc(mod.id)}</code><i></i>${statesLabel(mod.size)}<i></i>${edgesLabel(mod.edges.length)}</div>
     </div></div>
+    ${metadataCard(mod)}
     <details class="panel state-scheme">
       <summary><b>${icon('workflow', 17)}${uiText('Схема состояний')}</b>${icon('chevron-down', 16)}</summary>
       <div id="state-graph" style="height:520px;position:relative;"></div>
@@ -262,6 +265,7 @@ export function routeView(model, s, test) {
       ${priorityPill(s.priority)}</div>
     ${test ? `<a class="scenario-link" href="#/scenario/${esc(s.id)}">${icon('route', 17)}${prose(s.title)}${icon('arrow-up-right', 16)}</a>` : ''}
     <p class="intro">${prose(s.given)}</p>
+    ${metadataCard(test || s)}
     ${s.steps.some((step) => step.edge.path) ? `<a class="tag-link arch-back" href="#/architecture?${test ? 'test=' + esc(test.id) : 'scenario=' + esc(s.id)}&amp;zoom=3">${icon('network', 16)}${uiText('Показать на архитектуре')}</a>` : ''}
     ${test ? testCoverage(s, test) + renderObservations(model, test, evidence) : ''}
     ${routeStrip(model, s, evidence)}

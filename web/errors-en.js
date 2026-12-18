@@ -117,6 +117,7 @@ const messages = {
     'Commit changes to each repository separately.',
   'Этот слой обновляется через API': 'This layer receives updates through the API.',
   'Проверьте проект и слой': 'Check the project and layer.',
+  'Слой не найден': 'Layer not found.',
   'Выберите действие с ключом': 'Choose an action for the key.',
   'Обновите настройки проекта': 'Reload the project settings.',
   'Слой подключён через Git': 'This layer uses Git.',
@@ -203,6 +204,13 @@ const messages = {
   'некорректная строка JSON': 'Invalid JSON string.',
   'строка не может быть пустой': 'A string cannot be empty.',
   'поддерживается только версия atlas "0.1"': 'Only atlas "0.1" is supported.',
+  'поддерживаются версии atlas "0.1" и "1.0"': 'Supported atlas versions are "0.1" and "1.0".',
+  'дополнительный слой требует atlas 1.0': 'An additional layer requires atlas 1.0.',
+  'нужны слои analysis, code, tests и допустимые имена дополнительных слоёв':
+    'Include the analysis, code and tests layers and use valid names for additional layers.',
+  'meta ожидает строку, безопасное число JSON или true/false':
+    'meta expects a string, a safe JSON number, true or false.',
+  'пустой блок meta': 'An empty meta block is not allowed.',
   'допускается только один product в проекте': 'A project can have only one product declaration.',
   'group требует от 1 до 16 непустых названий через /':
     'group requires 1 to 16 nonempty names separated by /',
@@ -251,16 +259,16 @@ const messages = {
 // Capture only the variable parts of known server templates. The settings
 // form uses the leading layer ID to highlight the relevant fields.
 const templates = [
-  [/^Проверьте слой (analysis|code|tests)$/, 'Check the $1 layer.'],
-  [/^(analysis|code|tests) — выберите Git или API$/, '$1 — Choose Git or API.'],
-  [/^(analysis|code|tests) — выберите доступный репозиторий$/, '$1 — Select an available repository.'],
-  [/^(analysis|code|tests) — укажите путь к \.atlas$/, '$1 — Enter the path to an .atlas file.'],
+  [/^Проверьте слой ((?:analysis|code|tests)(?:\.\w+)?)$/, 'Check the $1 layer.'],
+  [/^((?:analysis|code|tests)(?:\.\w+)?) — выберите Git или API$/, '$1 — Choose Git or API.'],
+  [/^((?:analysis|code|tests)(?:\.\w+)?) — выберите доступный репозиторий$/, '$1 — Select an available repository.'],
+  [/^((?:analysis|code|tests)(?:\.\w+)?) — укажите путь к \.atlas$/, '$1 — Enter the path to an .atlas file.'],
   [
-    /^(analysis|code|tests) — нужен относительный путь к файлу \.atlas$/,
+    /^((?:analysis|code|tests)(?:\.\w+)?) — нужен относительный путь к файлу \.atlas$/,
     '$1 — Use a relative path to an .atlas file.',
   ],
-  [/^(analysis|code|tests) — один и тот же файл указан дважды$/, '$1 — The same file is listed twice.'],
-  [/^(analysis|code|tests) — проверьте название ветки$/, '$1 — Check the branch name.'],
+  [/^((?:analysis|code|tests)(?:\.\w+)?) — один и тот же файл указан дважды$/, '$1 — The same file is listed twice.'],
+  [/^((?:analysis|code|tests)(?:\.\w+)?) — проверьте название ветки$/, '$1 — Check the branch name.'],
   [/^([\w-]+) — основная ветка не найдена$/, '$1 — Default branch not found.'],
   [
     /^Git (\S+) завершился ошибкой\. Проверьте репозиторий и доступ\.$/,
@@ -278,7 +286,13 @@ const templates = [
   [/^не найдено объявление \(([\w/]+)\) ([\w.]+)$/, 'No $1 declaration found for $2'],
   [/^недопустимый идентификатор (.+)$/, 'Invalid identifier $1'],
   [/^повтор в списке ([\w.]+)$/, 'Duplicate entry $1 in the list.'],
-  [/^объявление (\w+) недопустимо в слое (\w+)$/, 'The $2 layer does not allow $1 declarations.'],
+  [/^объявление (\w+) недопустимо в слое ([\w.]+)$/, 'The $2 layer does not allow $1 declarations.'],
+  [/^недопустимый слой (.+)$/, 'Invalid layer $1'],
+  [/^недопустимое имя свойства или пространства (.+)$/, 'Invalid property or namespace name $1'],
+  [/^элементы списка (\w+) должны быть одного типа$/, 'All values in the $1 list must have the same type.'],
+  [/^extend (\w+) недопустимо в слое ([\w.]+)$/, 'The $2 layer does not allow extend $1.'],
+  [/^namespace должен совпадать с именем слоя (\w+)$/, 'The namespace must match the layer name $1.'],
+  [/^конфликт extend (\w+) ([\w.]+) — ([\w.]+)$/, 'Conflicting extend $1 $2 — $3'],
   [/^в модуле (\w+) уже есть initial (\w+)$/, 'Module $1 already has an initial state named $2'],
   [/^в модуле (\w+) отсутствует initial$/, 'Module $1 is missing an initial state.'],
   [
@@ -309,8 +323,8 @@ const templates = [
   // Manifest and source links
   [/^повтор ключа (.+)$/, 'Duplicate key $1'],
   [/^не удалось прочитать манифест UTF-8 \((.+)\)$/, 'Could not read the UTF-8 manifest ($1)'],
-  [/^слой (\w+) должен содержать список файлов$/, 'The $1 layer must contain a list of files.'],
-  [/^неизвестный путь в слое (\w+) — (.+)$/, 'Unknown path in the $1 layer — $2'],
+  [/^слой ([\w.]+) должен содержать список файлов$/, 'The $1 layer must contain a list of files.'],
+  [/^неизвестный путь в слое ([\w.]+) — (.+)$/, 'Unknown path in the $1 layer — $2'],
   [/^файл (.+) указан повторно$/, 'File $1 is listed more than once.'],
   [/^файл (.+) не указан в layers$/, 'File $1 is missing from layers.'],
   [
@@ -353,7 +367,7 @@ function translate(text) {
   if (Object.hasOwn(messages, text)) return messages[text]
   // The parser builds the list of expected keywords. The unexpected token
   // may be a quoted string containing the same delimiters in any language.
-  const expected = /^ожидалось (значение|[a-z][a-z0-9]*(?: или [a-z][a-z0-9]*)*|->|[{},.:]), получено (.+)$/.exec(text)
+  const expected = /^ожидалось (значение|[a-z][a-z0-9]*(?: или [a-z][a-z0-9]*)*|->|[{},.:\[\]]), получено (.+)$/.exec(text)
   if (expected) {
     const choices = expected[1] === 'значение' ? 'a value' : expected[1].replaceAll(' или ', ' or ')
     const actual = expected[2] === 'конец файла' ? 'end of file' : expected[2]
@@ -376,7 +390,7 @@ export function englishMessage(message) {
   // Keep the address for the editor's jump-to-line action and preserve the
   // optional binding name in source link diagnostics.
   const address = /^(?:.+?:\d+: )?(?:(?:implement|test) [\w.]+ — )?/.exec(message)[0]
-  const layer = /^(?:analysis|code|tests) — [\w-]+\/.+?\.atlas · /.exec(message)?.[0]
+  const layer = /^(?:analysis|code|tests)(?:\.\w+)? — [\w-]+\/.+?\.atlas · /.exec(message)?.[0]
   const prefix = layer || address
   if (prefix) {
     const body = message.slice(prefix.length)
