@@ -32,7 +32,7 @@ if [ -e .atlas-build ] || [ -L .atlas-build ]; then
         /^[[:space:]]*(#|$)/ { next }
         /^COMPOSE_FILE=compose\.demo\.yaml,compose\.internal\.yaml$/ { pair++; next }
         /^COMPOSE_PATH_SEPARATOR=,$/ { sep++; next }
-        /^ATLAS_PYTHON_IMAGE=[[:alnum:]][[:alnum:]_.:/@-]*$/ { image++; next }
+        /^ATLAS_PYTHON_IMAGE=[[:alnum:]][[:alnum:]_.:\/@-]*$/ { image++; next }
         { bad=1 }
         END { exit (bad || pair!=1 || sep!=1 || image!=1) }
     ' .atlas-build/build.env || abort_demo_update 'Для демо нужен build.env из шаблона с compose.demo.yaml и compose.internal.yaml.'
@@ -75,7 +75,7 @@ if [ -n "$container" ]; then
     [ "$mounted" = "$volume" ] || abort_demo_update 'Контейнер использует другой том.'
     files=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$container")
     printf '%s\n' "$files" | awk -F, '
-        { for (i=1; i<=NF; i++) sub(/^.*[\\/]/,"",$i) }
+        { for (i=1; i<=NF; i++) sub(/^.*[\\\/]/,"",$i) }
         NR!=1 || $1!="compose.demo.yaml" || NF>2 || (NF==2 && $2!="compose.internal.yaml") { exit 1 }
     ' || abort_demo_update 'Установленное приложение использует другую конфигурацию Compose.'
     case "$files" in

@@ -49,7 +49,7 @@ check_options() {
             /^[[:space:]]*(#|$)/ { next }
             /^COMPOSE_FILE=compose\.demo\.yaml,compose\.internal\.yaml$/ { pair++; next }
             /^COMPOSE_PATH_SEPARATOR=,$/ { sep++; next }
-            /^ATLAS_PYTHON_IMAGE=[[:alnum:]][[:alnum:]_.:/@-]*$/ { image++; next }
+            /^ATLAS_PYTHON_IMAGE=[[:alnum:]][[:alnum:]_.:\/@-]*$/ { image++; next }
             { bad=1 }
             END { exit (bad || pair!=1 || sep!=1 || image!=1) }
         ' .atlas-build/build.env || fail 'Проверьте .atlas-build/build.env по шаблону для демо в deploy/internal.example.'

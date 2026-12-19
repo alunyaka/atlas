@@ -24,6 +24,7 @@ jobs:
         run: |
           /bin/sh -n setup-macos.sh
           python3 -B -m unittest discover -s tests -p test_setup_macos.py -v
+          PYTHONPATH=tests python3 -B -m unittest test_demo_update.UpdateScriptTests -v
 
   verify:
     runs-on: ubuntu-latest
