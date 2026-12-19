@@ -1,16 +1,20 @@
 """One Atlas session, two projections. Run python -B tests/browser_unified.py."""
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import secrets
+from threading import Event
+from unittest.mock import patch
 from shutil import which
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser_company import Store, api, sample, serve
+from browser_company import App, Store, api, sample, serve
 from browser_explore import sign_in
+from test_audit_api import git
 
 
 def navigate(page, route):
@@ -62,6 +66,62 @@ def verify_comparison(page, pinned, shot):
     host.locator("[data-layer=changes]").click()
     assert "base=" + sha in page.url and "layer=changes" in page.url
     shot("comparison")
+
+
+def verify_catalog_background(page, app, shot):
+    """The first search stays open while a cold index catches up, including active filters."""
+    with page.expect_response(api("catalog/v1/services")) as cold:
+        navigate(page, "company")
+    assert cold.value.json()["index"]["building"] == 3
+    expect(page.locator("[data-cc-state=building]")).to_be_visible()
+    field = page.locator("[data-cc-field=package]")
+    field.fill("gunicorn")
+    with page.expect_response(api("catalog/v1/services")):
+        page.locator("[data-cc-search]").click()
+    expect(page.locator("[data-cc-state=building]")).to_be_visible()
+    shot("building")
+    app.index.start()
+    expect(page.locator("[data-cc-state]")).to_have_count(0, timeout=60000)
+    expect(field).to_have_value("gunicorn")
+    expect(page.locator("[data-cc-service]")).to_have_count(1)
+    expect(page.locator('[data-cc-service="@atlas/code"]')).to_be_visible()
+    # Simulate another project occupying the queue when the session notices
+    # a real push. The very first head event must already mark the old SHA.
+    release = Event()
+    refresh = app.index.refresh
+
+    def queued(pid):
+        if not release.wait(45):
+            raise TimeoutError("Catalog failed to surface the queued revision")
+        refresh(pid)
+
+    origin = app.state.home / "samples/atlas.git"
+    old = git(origin, "rev-parse", "main")
+    new = git(origin, "commit-tree", "main^{tree}", "-p", old, "-m", "New deployment")
+    row = page.locator('[data-cc-service="@atlas/code"]')
+    with patch.object(app.index, "refresh", queued):
+        try:
+            project = app.service("atlas")
+            with project.lock:
+                git(origin, "update-ref", "refs/heads/main", new, old)
+                project.updated = 0
+            # The normal workspace poll also runs on tab activation.
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(page.locator("[data-cc-state=updating]")).to_be_visible(timeout=30000)
+            expect(page.locator("[data-cc-stale]").first).to_be_visible()
+            expect(page.locator("[data-cc-oldest]").first).to_be_visible()
+            expect(row.locator(".cc-origin")).to_contain_text(old[:8])
+            shot("updating")
+        finally:
+            release.set()
+    expect(row.locator(".cc-origin")).to_contain_text(new[:8], timeout=60000)
+    expect(page.locator("[data-cc-stale]")).to_have_count(0)
+    expect(field).to_have_value("gunicorn")
+    shot("updated")
+    with page.expect_response(api("catalog/v1/services")) as complete:
+        page.locator("[data-cc-reset]").click()
+    assert complete.value.json()["index"]["ready"] == 3
+    expect(page.locator("[data-cc-service]")).to_have_count(3)
 
 
 def verify_company_catalog(page, pinned, shot):
@@ -149,8 +209,13 @@ def run(browser, work, widths, output):
         state.account(role, password, role + "@example.invalid")
         for project in projects:
             state.grant(role, project, role)
-    with serve(state) as url:
-        for width in widths:
+    for width in widths:
+        with ExitStack() as stack:
+            with state.db() as db:
+                db.execute("DELETE FROM catalog_index")
+            app = App(state, secure=False)
+            stack.callback(app.index.close)
+            url = stack.enter_context(serve(state, app=app))
             for role, password in passwords.items():
                 page = browser.new_page(viewport={"width": width, "height": 844 if width < 600 else 950})
                 page.set_default_timeout(60000)
@@ -166,6 +231,9 @@ def run(browser, work, widths, output):
                 try:
                     pinned = sign_in(page, url, role, password)
                     if role == "owner":
+                        verify_catalog_background(page, app, shot)
+                        page.goto(pinned + "#/")
+                        expect(page.locator(".am-board")).to_be_visible()
                         verify_project_map(page, pinned, shot)
                         verify_comparison(page, pinned, shot)
                         verify_company_catalog(page, pinned, shot)

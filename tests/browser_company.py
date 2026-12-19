@@ -42,9 +42,9 @@ class QuietHandler(WSGIRequestHandler):
 
 
 @contextmanager
-def serve(state):
+def serve(state, *, app=None):
     with make_server(
-        "127.0.0.1", 0, App(state, secure=False), server_class=LocalServer, handler_class=QuietHandler
+        "127.0.0.1", 0, app or App(state, secure=False), server_class=LocalServer, handler_class=QuietHandler
     ) as server:
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
         thread.start()

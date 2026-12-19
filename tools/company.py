@@ -1,6 +1,6 @@
 """Atlas multi-user WSGI app. Use one threaded process per data directory."""
 
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import hmac
 import json
 import logging
@@ -16,6 +16,8 @@ from . import catalog, pipeline, plugins
 from pathlib import Path
 from .admin import Store, digest, home, permissions
 from .lens import catalog as directory, catalog_store
+from .lens.indexer import CatalogIndexer
+from .lens.index_store import service_signature
 from .lens.viewer import STATIC as VIEW_ASSETS
 from .repo import Conflict, RepoError
 from .service import Problem, Project, require
@@ -105,6 +107,11 @@ class App:
         self.projects = {}
         self.lock = threading.Lock()
         self.catalog_lock = threading.Lock()
+        self.heads = {}
+        value = os.getenv("ATLAS_CATALOG_INTERVAL", "60")
+        if not (value.isascii() and value.isdecimal() and len(value) <= 5 and 5 <= int(value) <= 86400):
+            raise ValueError("ATLAS_CATALOG_INTERVAL должно быть от 5 до 86400")
+        self.index = CatalogIndexer(state, self.index_service, interval=int(value))
 
     @contextmanager
     def updating(self, pid):
@@ -119,6 +126,8 @@ class App:
                     if late:
                         late.invalid = True
                         self.projects.pop(pid, None)
+                    self.heads.pop(pid, None)
+        self.index.notify(pid)
 
     def __call__(self, env, start_response):
         headers = list(HEADERS)
@@ -194,6 +203,31 @@ class App:
                     self.projects[pid] = Project(self.state, latest)
             return self.projects[pid]
 
+    def notify_head(self, service, head):
+        pid = service.id
+        with self.lock:
+            if service.invalid or not head or self.heads.get(pid) == head:
+                return
+            self.heads[pid] = head
+        try:
+            self.index.store.changed(pid, head)
+        except sqlite3.Error:
+            # An accepted publication must stay successful even on a cache failure.
+            LOG.warning("Catalog status unavailable for %s", pid)
+        self.index.notify(pid)
+
+    def index_service(self, pid):
+        # Administrative changes outside this process do not call updating().
+        # Never tag documents from an older Project with the new file grants.
+        current = self.service(pid)
+        if service_signature(current) != self.index.store.signature(pid):
+            with self.updating(pid):
+                pass
+            current = self.service(pid)
+            require(service_signature(current) == self.index.store.signature(pid),
+                    "Настройки проекта изменились", 409)
+        return current
+
     def catalog_api(self, action, env, query, projects=None):
         """Explicit Bearer credentials never fall back to a browser session."""
         kind = action.rsplit("/", 1)[1]
@@ -205,12 +239,7 @@ class App:
             if projects is not None:
                 from .lens import organization
 
-                def read(p):
-                    return self.service(p["id"]).execute(
-                        "lens-index", {"id": "Atlas"}, p["rights"], "", {}, {}
-                    )
-
-                result = organization.search(self.state, projects, read, kind, query)
+                result = organization.search(self.state, projects, self.index.store.read, kind, query)
             else:
                 header = env.get("HTTP_AUTHORIZATION", "")
                 require(header.startswith("Bearer "), "Требуется ключ каталога", 401)
@@ -272,7 +301,12 @@ class App:
                         cfg = db.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
                     self.projects[project] = Project(self.state, cfg)
                 service = self.projects[project]
-            return pipeline.publish(service, layer, header, body)
+            result = pipeline.publish(service, layer, header, body)
+            if result["status"] == "published":
+                self.notify_head(service, result["revision"])
+            elif result["status"] == "waiting":
+                self.index.notify(project)
+            return result
         ci = action in ("run", "scan")
         if action in POST and not ci:
             # No CORS; all mutations require a JS-only header and an authenticated
@@ -429,6 +463,12 @@ class App:
                 require(any(access[key] != "none" for key in ("code", "tests")))
             service = self.service(project, config["token"] if ci else None)
             result = service.execute(action, user, access, branch, query, payload(env) if action in POST else {})
+            if action == "commit":
+                self.index.notify(project)
+            elif action in ("workspace", "head") and (branch or config["base"]) == config["base"]:
+                # A session may see an external push before the next background poll.
+                head = result.get("source", {}).get("head") if action == "workspace" else result["revision"]
+                self.notify_head(service, head)
         if is_directory or action == "lens":
             # A cold scan can outlive a session or concurrent grant change.
             # Never keep a database transaction open across repository I/O.
@@ -452,9 +492,15 @@ def create_app():
             state = Store(folder)
             recover(state)
             app = App(state, secure=False)
-            app._demo_lock = lock  # Hold the shared lease throughout the worker's lifetime.
+            # Stop the indexer before releasing the demo updater's shared lease.
+            app._demo_lock = ExitStack()
+            app._demo_lock.callback(lock.close)
+            app._demo_lock.callback(app.index.close)
+            app.index.start()
             return app
         except BaseException:
             lock.close()
             raise
-    return App(Store(home()), secure=os.getenv("ATLAS_HTTP_LOCAL") != "1")
+    app = App(Store(home()), secure=os.getenv("ATLAS_HTTP_LOCAL") != "1")
+    app.index.start()
+    return app

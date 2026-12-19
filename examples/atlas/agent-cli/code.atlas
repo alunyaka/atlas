@@ -134,6 +134,9 @@ artifact Lens {
   file "tools/lens/viewer.py"
   file "tools/lens/organization.py"
   file "tools/lens/project.py"
+  file "tools/lens/index_store.py"
+  file "tools/lens/indexer.py"
+  file "tools/lens/projections.py"
   file "web/company-catalog.css"
   file "web/company-catalog.js"
   file "web/technical.js"
@@ -888,4 +891,234 @@ implement LensDirectory.check_company_catalog {
   call callProject "GET /api/catalog/v1/services"
   call analyzeProject "Найти потребителей библиотеки"
   group "Анализ репозитория / Каталог компании"
+}
+
+implement LensIndex.check_first_lookup {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Открыть каталог до и после первой индексации"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_restart {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Найти сервис после перезапуска без Git"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_rebuilding {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Пользоваться каталогом во время сборки"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_unavailable {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Пережить отказ и повтор индексации"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_visibility {
+  status done
+  handler "App.api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Сменить доступ после сборки индекса"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_reconfigured {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Сузить список разрешённых исходников"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_waiting {
+  status done
+  handler "App.catalog_api"
+  source "tools/company.py"
+  at Api
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Искать до первой публикации API"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_atomic_index {
+  status done
+  handler "IndexStore.finish"
+  source "tools/lens/index_store.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Сохранить согласованный индекс на прежнем томе"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_startup {
+  status done
+  handler "create_app"
+  source "tools/company.py"
+  at Api
+  call callProject "Обновление проекта"
+  call analyzeProject "Проиндексировать проект при запуске сервера"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_head_changed {
+  status done
+  handler "CatalogIndexer._update"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Пересобрать каталог при смене ревизии"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_configuration_changed {
+  status done
+  handler "CatalogIndexer._update"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Сбросить результат при смене путей"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_serial_refresh {
+  status done
+  handler "CatalogIndexer.refresh"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Последовательно обновить один проект"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_retry {
+  status done
+  handler "CatalogIndexer.refresh"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Повторить обновление после сбоя"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_fair_queue {
+  status done
+  handler "CatalogIndexer._run"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Объединить повторные сигналы об изменениях"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_lifetime {
+  status done
+  handler "CatalogIndexer.start"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Остановить очередь при завершении приложения"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_shutdown {
+  status done
+  handler "CatalogIndexer._stop"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Прервать сборку при закрытии приложения"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_combined {
+  status done
+  handler "build"
+  source "tools/lens/projections.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Подготовить каталог общего репозитория для трёх наборов прав"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_split {
+  status done
+  handler "build"
+  source "tools/lens/projections.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Различить одноимённые файлы кода и тестов в двух репозиториях"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_mixed {
+  status done
+  handler "capture"
+  source "tools/lens/projections.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Ограничить индекс при публикации тестов через API"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_empty {
+  status done
+  handler "build"
+  source "tools/lens/projections.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Пропустить сканирование без доступных файлов Git"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_frozen {
+  status done
+  handler "capture"
+  source "tools/lens/projections.py"
+  at Lens
+  call callProject "Обновление проекта"
+  call analyzeProject "Закрепить область чтения на момент начала индексации"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_indexed_pages {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Найти пакет за пределами первой страницы"
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+implement LensIndex.check_catalog_background {
+  status done
+  handler "mountCompanyCatalog"
+  source "web/company-catalog.js"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Дождаться готовности каталога с фильтром"
+  group "Анализ репозитория / Фоновый индекс каталога"
 }

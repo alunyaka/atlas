@@ -34,7 +34,7 @@ def publication(service):
     return preview(fixture(service), spec)
 
 
-class LensSessionTests(CompanyCase):
+class LensSessionCase(CompanyCase):
     def setUp(self):
         root = TemporaryDirectory(prefix="Atlas session ")
         self.addCleanup(root.cleanup)
@@ -69,6 +69,13 @@ class LensSessionTests(CompanyCase):
     def publish(self, sid, status=200, **changes):
         return self.request(PUBLISH, {**publication(sid), **changes}, status=status,
                             headers={**key(WRITERS[sid]), "HTTP_COOKIE": ""})
+
+
+class LensSessionTests(LensSessionCase):
+    def setUp(self):
+        super().setUp()
+        for project in PROJECTS.values():
+            self.app.index.refresh(project)
 
     def test_session(self):
         for action in ("lens", SERVICES):
@@ -187,17 +194,17 @@ class LensSessionTests(CompanyCase):
         self.assertEqual(self.request("lens", project=PROJECT)["layers"], ["code"])
         self.assertEqual(self.request(SERVICES)["total"], 1)
         self.assertEqual(self.request(SERVICES, headers={"HTTP_COOKIE": password_cookie})["total"], 0)
-        service = self.app.service(PROJECT)
-        execute = service.execute
+        store = self.app.index.store
+        fetch = store.read
         updated = []
 
         def revoke_during_read(*args, **kwargs):
-            rows = execute(*args, **kwargs)
-            self.assertTrue(rows)
+            rows = fetch(*args, **kwargs)
+            self.assertTrue(rows[PROJECT]["docs"])
             updated.append(plugin({}))
             return rows
 
-        with patch.object(service, "execute", side_effect=revoke_during_read) as read:
+        with patch.object(store, "read", side_effect=revoke_during_read) as read:
             error = self.request(SERVICES, status=403)
             read.assert_called_once()
             self.assertNotIn(PROJECT, json.dumps(error))

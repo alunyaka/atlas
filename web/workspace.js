@@ -431,7 +431,8 @@ export function workspaceActions(model, dialog, copy, toast) {
   }
   if (!pinned) {
     let busy = false,
-      offline = false
+      offline = false,
+      lastRevision = revision
     const poll = async () => {
       if (busy || document.hidden || $('dialog[open], .am-page.is-playing') || location.hash === '#/edit') return
       busy = true
@@ -439,6 +440,13 @@ export function workspaceActions(model, dialog, copy, toast) {
         const head = await request('head')
         if (offline) toast(uiText('Соединение восстановлено'))
         offline = false
+        // A project update must not discard a company-wide search or close
+        // its map. Refresh only the results for the last submitted filters.
+        if (location.hash.split('?')[0] === '#/company') {
+          if (head.revision !== lastRevision) $('[data-company-catalog]')?.dispatchEvent(new Event('atlas-head'))
+          lastRevision = head.revision
+          return
+        }
         if (
           location.hash !== '#/edit' &&
           !$('dialog[open], .am-page.is-playing') &&

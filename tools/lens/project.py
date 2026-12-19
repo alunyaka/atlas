@@ -52,13 +52,13 @@ class _Area:
         }
 
 
-def _areas(project, access, branches, branch, revision):
+def _areas(project, access, branches, branch, revision, *, remember=True):
     repo = project.repo
     main = branches[project.config["base"]]
     key = (project.scope, branch, revision, main, tuple(sorted(access.items())),
            project.config["code"], project.config["tests"])
-    # Keep one parsed, permission-scoped model. The same main revision is also
-    # used by catalog queries. An access/layout change always forces a new read.
+    # Cache only interactive views. A background pass visits every project and
+    # must not leave the full parsed model for each one resident in the server.
     cached = getattr(project, "_lens_area", None)
     if cached and cached[0] == key:
         return cached[1]
@@ -74,29 +74,36 @@ def _areas(project, access, branches, branch, revision):
         if rid not in areas:
             areas[rid] = _Area(rid, heads[rid], model, {})
         areas[rid].refs[ref] = path
-    project._lens_area = key, areas
+    if remember:
+        project._lens_area = key, areas
     return areas
+
+
+def scan_scope(cache_path, repository, commit, scope):
+    """Scan only files resolved against this exact Git tree, without Project state."""
+    # core.scan treats empty roots as the repository root. Never use that
+    # default in a server request, including comparisons with no common files.
+    require(scope, "Для этой области нет доступных исходников.", 409)
+    try:
+        document = core.scan(cache_path, commit, roots=sorted({path for _, path in scope}), cache=False)
+    except (ValueError, RecursionError, OverflowError, OSError):
+        raise Problem(422, "Не удалось построить техническую карту для выбранной версии.") from None
+    document["repo"] = repository
+    tests_only = all(layer == "tests" for layer, _ in scope)
+    for node in document["nodes"]:
+        if tests_only or ("tests", node["path"]) in scope:
+            node["testOnly"] = True
+    return document
 
 
 def _scan(project, area):
     scope = area.scope()
-    # core.scan treats empty roots as the repository root. Never use that
-    # default in a server request, including comparisons with no common files.
-    require(scope, "Для этой области нет доступных исходников.", 409)
     key = (core.ANALYZER, area.repository, area.commit, frozenset(scope))
     cache = getattr(project, "_lens_scans", {})
     if key in cache:
         return json.loads(cache[key])
     repo = project.repo.repos[area.repository] if project.spec else project.repo
-    try:
-        document = core.scan(repo.cache, area.commit, roots=sorted({path for _, path in scope}), cache=False)
-    except (ValueError, RecursionError, OverflowError, OSError):
-        raise Problem(422, "Не удалось построить техническую карту для выбранной версии.") from None
-    document["repo"] = area.repository
-    tests_only = area.layer == "tests"
-    for node in document["nodes"]:
-        if tests_only or ("tests", node["path"]) in scope:
-            node["testOnly"] = True
+    document = scan_scope(repo.cache, area.repository, area.commit, scope)
     # Never use the CLI's disk cache in a server. Keep a bounded set of small
     # immutable scans, without model bindings, comparisons or session data.
     encoded = core.encode(document)

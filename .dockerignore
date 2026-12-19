@@ -13,6 +13,9 @@ plugins/ad_saml/*
 !tools/
 !tools/*.py
 !tools/lens/
+!tools/lens/index_store.py
+!tools/lens/indexer.py
+!tools/lens/projections.py
 !tools/lens/organization.py
 !tools/lens/project.py
 !tools/lens/__init__.py
@@ -53,6 +56,10 @@ plugins/ad_saml/*
 !tests/test_lens_schemas.py
 !tests/test_lens_view.py
 !tests/
+!tests/test_lens_background.py
+!tests/test_lens_index_store.py
+!tests/test_lens_indexer.py
+!tests/test_lens_projections.py
 !tests/browser_unified.py
 !tests/test_lens_organization.py
 !tests/test_lens_project.py

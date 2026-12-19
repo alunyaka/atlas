@@ -615,7 +615,7 @@ test lens_workspace_check_empty_scope_test for lens_workspace_check_empty_scope 
 test lens_workspace_check_session_test for lens_workspace_check_session {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_session - 73:87"
+  target "tests/test_lens_session.py::LensSessionTests::test_session - 80:94"
   covers result
   group "Анализ репозитория / Техническая карта проекта"
 }
@@ -623,7 +623,7 @@ test lens_workspace_check_session_test for lens_workspace_check_session {
 test lens_workspace_check_project_test for lens_workspace_check_project {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_project - 89:110"
+  target "tests/test_lens_session.py::LensSessionTests::test_project - 96:117"
   covers result
   group "Анализ репозитория / Техническая карта проекта"
 }
@@ -631,7 +631,7 @@ test lens_workspace_check_project_test for lens_workspace_check_project {
 test lens_workspace_check_roles_test for lens_workspace_check_roles {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_roles - 112:135"
+  target "tests/test_lens_session.py::LensSessionTests::test_roles - 119:142"
   covers result
   group "Анализ репозитория / Техническая карта проекта"
 }
@@ -639,7 +639,7 @@ test lens_workspace_check_roles_test for lens_workspace_check_roles {
 test lens_workspace_check_project_map_test for lens_workspace_check_project_map {
   runner "playwright"
   level e2e
-  target "tests/browser_unified.py::verify_project_map - 23:49"
+  target "tests/browser_unified.py::verify_project_map - 27:53"
   covers result
   group "Анализ репозитория / Техническая карта проекта"
 }
@@ -647,7 +647,7 @@ test lens_workspace_check_project_map_test for lens_workspace_check_project_map 
 test lens_workspace_check_comparison_test for lens_workspace_check_comparison {
   runner "playwright"
   level e2e
-  target "tests/browser_unified.py::verify_comparison - 52:64"
+  target "tests/browser_unified.py::verify_comparison - 56:68"
   covers result
   group "Анализ репозитория / Техническая карта проекта"
 }
@@ -655,7 +655,7 @@ test lens_workspace_check_comparison_test for lens_workspace_check_comparison {
 test lens_workspace_check_local_snapshot_test for lens_workspace_check_local_snapshot {
   runner "playwright"
   level e2e
-  target "tests/browser_unified.py::verify_local_snapshot - 119:139"
+  target "tests/browser_unified.py::verify_local_snapshot - 179:199"
   covers result
   group "Анализ репозитория / Техническая карта проекта"
 }
@@ -663,7 +663,7 @@ test lens_workspace_check_local_snapshot_test for lens_workspace_check_local_sna
 test lens_directory_check_access_test for lens_directory_check_access {
   runner "unittest"
   level unit
-  target "tests/test_lens_organization.py::OrganizationTests::test_access - 86:112"
+  target "tests/test_lens_organization.py::OrganizationTests::test_access - 93:127"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -671,7 +671,7 @@ test lens_directory_check_access_test for lens_directory_check_access {
 test lens_directory_check_mixed_test for lens_directory_check_mixed {
   runner "unittest"
   level integration
-  target "tests/test_lens_organization.py::OrganizationTests::test_mixed - 114:131"
+  target "tests/test_lens_organization.py::OrganizationTests::test_mixed - 129:156"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -679,7 +679,7 @@ test lens_directory_check_mixed_test for lens_directory_check_mixed {
 test lens_directory_check_contracts_test for lens_directory_check_contracts {
   runner "unittest"
   level integration
-  target "tests/test_lens_organization.py::OrganizationTests::test_contracts - 133:148"
+  target "tests/test_lens_organization.py::OrganizationTests::test_contracts - 158:173"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -687,7 +687,7 @@ test lens_directory_check_contracts_test for lens_directory_check_contracts {
 test lens_directory_check_partial_test for lens_directory_check_partial {
   runner "unittest"
   level integration
-  target "tests/test_lens_organization.py::OrganizationTests::test_partial - 150:182"
+  target "tests/test_lens_organization.py::OrganizationTests::test_partial - 175:221"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -695,7 +695,7 @@ test lens_directory_check_partial_test for lens_directory_check_partial {
 test lens_directory_check_boundaries_test for lens_directory_check_boundaries {
   runner "unittest"
   level integration
-  target "tests/test_lens_organization.py::OrganizationTests::test_boundaries - 184:200"
+  target "tests/test_lens_organization.py::OrganizationTests::test_boundaries - 223:239"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -703,7 +703,7 @@ test lens_directory_check_boundaries_test for lens_directory_check_boundaries {
 test lens_directory_check_catalog_test for lens_directory_check_catalog {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_catalog - 137:174"
+  target "tests/test_lens_session.py::LensSessionTests::test_catalog - 144:181"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -711,7 +711,7 @@ test lens_directory_check_catalog_test for lens_directory_check_catalog {
 test lens_directory_check_groups_test for lens_directory_check_groups {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_groups - 176:209"
+  target "tests/test_lens_session.py::LensSessionTests::test_groups - 183:216"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -719,7 +719,7 @@ test lens_directory_check_groups_test for lens_directory_check_groups {
 test lens_directory_check_publish_test for lens_directory_check_publish {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_publish - 211:231"
+  target "tests/test_lens_session.py::LensSessionTests::test_publish - 218:238"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -727,7 +727,7 @@ test lens_directory_check_publish_test for lens_directory_check_publish {
 test lens_directory_check_invalid_test for lens_directory_check_invalid {
   runner "unittest"
   level integration
-  target "tests/test_lens_session.py::LensSessionTests::test_invalid - 233:252"
+  target "tests/test_lens_session.py::LensSessionTests::test_invalid - 240:259"
   covers result
   group "Анализ репозитория / Каталог компании"
 }
@@ -735,7 +735,191 @@ test lens_directory_check_invalid_test for lens_directory_check_invalid {
 test lens_directory_check_company_catalog_test for lens_directory_check_company_catalog {
   runner "playwright"
   level e2e
-  target "tests/browser_unified.py::verify_company_catalog - 67:116"
+  target "tests/browser_unified.py::verify_company_catalog - 127:176"
   covers result
   group "Анализ репозитория / Каталог компании"
+}
+
+test lens_index_check_first_lookup_test for lens_index_check_first_lookup {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_first_lookup - 47:71"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_restart_test for lens_index_check_restart {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_restart - 73:83"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_rebuilding_test for lens_index_check_rebuilding {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_rebuilding - 85:119"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_unavailable_test for lens_index_check_unavailable {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_unavailable - 121:145"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_visibility_test for lens_index_check_visibility {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_visibility - 147:172"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_reconfigured_test for lens_index_check_reconfigured {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_reconfigured - 174:190"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_waiting_test for lens_index_check_waiting {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_background.py::LensBackgroundTests::test_waiting - 192:209"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_atomic_index_test for lens_index_check_atomic_index {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_index_store.py::IndexStoreTests::test_atomic_index - 23:45"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_startup_test for lens_index_check_startup {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_index_store.py::IndexStoreTests::test_startup - 47:72"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_head_changed_test for lens_index_check_head_changed {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_head_changed - 29:65"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_configuration_changed_test for lens_index_check_configuration_changed {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_configuration_changed - 67:83"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_serial_refresh_test for lens_index_check_serial_refresh {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_serial_refresh - 85:115"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_retry_test for lens_index_check_retry {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_retry - 117:155"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_fair_queue_test for lens_index_check_fair_queue {
+  runner "unittest"
+  level unit
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_fair_queue - 157:184"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_lifetime_test for lens_index_check_lifetime {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_lifetime - 186:207"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_shutdown_test for lens_index_check_shutdown {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_indexer.py::CatalogIndexerTests::test_shutdown - 209:235"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_combined_test for lens_index_check_combined {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_projections.py::ProjectionTests::test_combined - 54:85"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_split_test for lens_index_check_split {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_projections.py::ProjectionTests::test_split - 87:111"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_mixed_test for lens_index_check_mixed {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_projections.py::ProjectionTests::test_mixed - 113:122"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_empty_test for lens_index_check_empty {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_projections.py::ProjectionTests::test_empty - 124:127"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_frozen_test for lens_index_check_frozen {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_projections.py::ProjectionTests::test_frozen - 129:156"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_indexed_pages_test for lens_index_check_indexed_pages {
+  runner "unittest"
+  level integration
+  target "tests/test_lens_organization.py::OrganizationTests::test_indexed_pages - 241:266"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+test lens_index_check_catalog_background_test for lens_index_check_catalog_background {
+  runner "playwright"
+  level e2e
+  target "tests/browser_unified.py::verify_catalog_background - 71:124"
+  covers result
+  group "Анализ репозитория / Фоновый индекс каталога"
 }

@@ -577,6 +577,12 @@
       "title": "Каталог компании",
       "sources": ["compose.yaml", "tools/company.py::App.__call__", "tools/company.py::App.api", "tools/company.py::App.catalog_api", "tools/lens/catalog_query.py::query_page", "tools/lens/catalog_query.py::validate_options", "tools/lens/organization.py::search", "web/company-catalog.css", "web/company-catalog.js::mountCompanyCatalog", "web/company-catalog.js::renderContracts", "web/company-catalog.js::renderPackages", "web/company-catalog.js::renderServices", "web/technical.js::mountDirectory", "web/technical.js::openCatalogMap", "web/workspace.js::directoryAccess"],
       "requirements": ["lens_directory"]
+    },
+    {
+      "id": "lens_index",
+      "title": "Фоновый индекс каталога",
+      "sources": ["compose.demo.yaml", "compose.yaml", "tools/admin.py::Store.__init__", "tools/company.py::App.api", "tools/company.py::App.catalog_api", "tools/company.py::App.index_service", "tools/company.py::App.notify_head", "tools/company.py::create_app", "tools/lens/index_store.py::IndexStore.begin", "tools/lens/index_store.py::IndexStore.changed", "tools/lens/index_store.py::IndexStore.finish", "tools/lens/index_store.py::IndexStore.mark", "tools/lens/index_store.py::IndexStore.read", "tools/lens/index_store.py::signature", "tools/lens/indexer.py::CatalogIndexer._run", "tools/lens/indexer.py::CatalogIndexer._stop", "tools/lens/indexer.py::CatalogIndexer._update", "tools/lens/indexer.py::CatalogIndexer.notify", "tools/lens/indexer.py::CatalogIndexer.refresh", "tools/lens/indexer.py::CatalogIndexer.start", "tools/lens/organization.py::_indexed", "tools/lens/organization.py::search", "tools/lens/project.py::scan_scope", "tools/lens/projections.py::build", "tools/lens/projections.py::capture", "update-demo.sh", "web/company-catalog.css", "web/company-catalog.js::indexStatus", "web/company-catalog.js::mountCompanyCatalog", "web/workspace.js::workspaceActions"],
+      "requirements": ["lens_index"]
     }
   ]
 }

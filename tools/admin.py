@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS snapshots (
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, remote TEXT NOT NULL, root TEXT NOT NULL,
     base TEXT NOT NULL, code TEXT NOT NULL, tests TEXT NOT NULL, token TEXT);
+CREATE TABLE IF NOT EXISTS catalog_index (
+    project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    signature TEXT NOT NULL, state TEXT NOT NULL, revision TEXT, updated TEXT,
+    code TEXT NOT NULL DEFAULT '[]', tests TEXT NOT NULL DEFAULT '[]', both TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, password TEXT NOT NULL, email TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS external_identities (

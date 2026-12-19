@@ -269,8 +269,16 @@ def catalog_map(result):
     for c in result['contracts']:
         connect('service:' + c['consumer'], 'service:' + c['provider'], 'consumes',
                 name=c['name'], version=c['version'])
-    partial = result.get('partial', False) or result['truncated'] or any(row['partial'] or row['stale'] for row in result['items'])
-    return dict(schema='atlas-scan/1', repo='catalog', revision=fingerprint(result), profile='catalog',
+    # Sessions report index status separately from the visible page size.
+    # Keep the existing combined indicator for standalone catalog exports.
+    if 'partial' in result:
+        partial = result['partial']
+    else:
+        partial = result['truncated'] or any(row['partial'] or row['stale'] for row in result['items'])
+    scan = dict(schema='atlas-scan/1', repo='catalog', revision=fingerprint(result), profile='catalog',
                 roots=['.'], mode='catalog', analyzer='catalog-1', nodes=list(nodes.values()), edges=edges,
                 partial=partial, issues=[{'code': 'partial', 'path': '',
                     'reason': 'Выборка ограничена или содержит неполные либо устаревшие данные.'}] if partial else [])
+    if 'partial' in result:
+        scan['truncated'] = result['truncated']
+    return scan

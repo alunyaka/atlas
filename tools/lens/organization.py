@@ -4,17 +4,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sqlite3
-from time import monotonic
 
-from ..repo import RepoError
 from .catalog_query import query_page, validate_options
 from .catalog_store import _project_node, registry, require, validate_snapshot, visible
 
 
-# Stop starting more Git reads on a broad request. A project-specific query
-# skips all other repositories. The project owns the per-revision cache.
-READ_BUDGET = 5.0
-SOURCE_ERRORS = (ValueError, KeyError, TypeError, OSError, sqlite3.Error, RepoError)
+INDEX_STATES = ('ready', 'building', 'updating', 'failed', 'waiting')
+SOURCE_ERRORS = (ValueError, KeyError, TypeError, OSError, sqlite3.Error)
 
 
 def _can_read(project, layer):
@@ -27,7 +23,7 @@ def _can_read_publication(project):
 
 
 def _live(project, summary):
-    """Project.summaries already restricts roots and partitions repositories by layer."""
+    """Project a scoped scan into a catalog document during background indexing."""
     layer = summary['layer']
     snap = summary['snapshot']
     require(snap['schema'] == 'atlas-scan/1' and summary['branch'] == project['base'])
@@ -65,7 +61,7 @@ def _live(project, summary):
 
 
 def _needed(projects, opts):
-    """Plan reads before touching repositories. Project mode may need adjacent language evidence."""
+    """Select authorized projects. Project mode may need adjacent language evidence."""
     adjacent = opts['mode'] == 'project' and opts.get('language')
     service = opts.get('service', '').casefold()
     live = []
@@ -85,6 +81,51 @@ def _needed(projects, opts):
                 continue
         live.append(project)
     return live, publishers
+
+
+def _permitted(project, doc):
+    """Reject a wrong or broader projection, including during an update."""
+    layer = doc['layer']
+    if (doc['project'] != project['id'] or doc['branch'] != project['base']
+            or layer not in ('code', 'tests') or not _can_read(project, layer)
+            or doc['service'] != f"@{project['id']}/{layer}"):
+        return False
+    if _can_read_publication(project):
+        return True
+    tests_only = layer == 'tests'
+    return all(node['testOnly'] == tests_only for node in doc['nodes'])
+
+
+def _indexed(projects, read):
+    """Read one consistent set of projections and count projects before pagination."""
+    index = dict.fromkeys(INDEX_STATES, 0)
+    index.update(total=len(projects), oldest=None)
+    docs = []
+    try:
+        entries = read(projects) if projects else {}
+    except SOURCE_ERRORS:
+        # A failed read must not make an unavailable project look empty.
+        index['failed'] = len(projects)
+        return docs, index
+    for project in projects:
+        pid = project['id']
+        entry = entries.get(pid, {})
+        state = entry.get('state', 'building')
+        if state in ('building', 'waiting'):
+            index[state] += 1
+            continue
+        rows = entry.get('docs', [])
+        if state not in INDEX_STATES or not all(_permitted(project, doc) for doc in rows):
+            index['failed'] += 1
+            continue
+        index[state] += 1
+        stale = state in ('updating', 'failed')
+        updated = entry.get('updated')
+        if stale and updated and (index['oldest'] is None or updated < index['oldest']):
+            index['oldest'] = updated
+        # Keep the indexed revision, but use today's authorized project name.
+        docs.extend((dict(doc, title=project['title']), None, stale) for doc in rows)
+    return docs, index
 
 
 def _published(config, db, projects, allowed, opts):
@@ -140,28 +181,18 @@ def search(state, projects, read, kind, query):
         except SOURCE_ERRORS:
             partial = True
 
-    deadline = monotonic() + READ_BUDGET
-    for project in live:
-        if monotonic() >= deadline:
-            partial = True
-            break
-        try:
-            for summary in read(project):
-                layer = summary['layer']
-                if layer not in ('code', 'tests') or not _can_read(project, layer):
-                    continue
-                doc = _live(project, summary)
-                config['services'][doc['service']] = {'owner': None}
-                docs.append((doc, None, False))
-        except SOURCE_ERRORS:
-            # Missing publications, invalid projects and transient Git failures
-            # must not turn a partial answer into a definitive empty one.
-            partial = True
+    stale_publications = any(stale for _, _, stale in docs)
+    indexed, index = _indexed(live, read)
+    for doc, _, _ in indexed:
+        config['services'][doc['service']] = {'owner': None}
+    docs.extend(indexed)
 
     grant = {'sources': {doc['service'] for doc, _, _ in docs}}
     # A missing match on an incomplete index cannot rule out a dependency.
-    partial = partial or any(doc['partial'] for doc, _, _ in docs)
+    analysis_partial = partial or any(doc['partial'] for doc, _, _ in docs)
+    partial = analysis_partial or stale_publications or index['ready'] != index['total']
     result = query_page(config, docs, grant, kind, opts, partial=partial)
+    result.update(index=index, analysisPartial=analysis_partial, stalePublications=stale_publications)
     if kind in ('services', 'packages'):
         result['projects'] = [{k: p[k] for k in ('id', 'title')} for p in allowed.values()]
     return result

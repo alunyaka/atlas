@@ -1146,7 +1146,7 @@ scenario lens_directory_check_partial "Продолжить поиск при н
   given "В одном окне с картой пользователь ищет сервисы и версии библиотек в доступных проектах. Состав выдачи, связей и выгрузок зависит от действующих прав. Публикация из CI требует отдельного ключа."
   use project: LensDirectory
   step inspect: project.check_partial
-  expect result "Ошибки доступного проекта, чтения реестра и исчерпание времени помечают ответ как неполный, оставляя исправные строки без закрытых подробностей."
+  expect result "Сбой обновления доступного проекта и ошибки чтения реестра помечают ответ как неполный, оставляя исправные строки без закрытых подробностей."
   group "Анализ репозитория / Каталог компании"
 }
 
@@ -1202,4 +1202,247 @@ scenario lens_directory_check_company_catalog "Найти потребителе
   step inspect: project.check_company_catalog
   expect result "Один вход позволяет найти gunicorn, повторно запросить выгрузку, открыть карту выборки без исходников и перейти к точной версии проекта. После возврата доступны фильтры и переход к другому проекту."
   group "Анализ репозитория / Каталог компании"
+}
+
+module LensIndex "Фоновый индекс каталога" {
+  initial Ready "Проект зарегистрирован"
+  final Reviewed "Индекс проверен"
+  transition check_first_lookup Ready -> Reviewed on ReadSnapshot when "Открыть каталог до и после первой индексации" path callProject, analyzeProject
+  transition check_restart Ready -> Reviewed on ReadSnapshot when "Найти сервис после перезапуска без Git" path callProject, analyzeProject
+  transition check_rebuilding Ready -> Reviewed on ReadSnapshot when "Пользоваться каталогом во время сборки" path callProject, analyzeProject
+  transition check_unavailable Ready -> Reviewed on ReadSnapshot when "Пережить отказ и повтор индексации" path callProject, analyzeProject
+  transition check_visibility Ready -> Reviewed on ReadSnapshot when "Сменить доступ после сборки индекса" path callProject, analyzeProject
+  transition check_reconfigured Ready -> Reviewed on ReadSnapshot when "Сузить список разрешённых исходников" path callProject, analyzeProject
+  transition check_waiting Ready -> Reviewed on ReadSnapshot when "Искать до первой публикации API" path callProject, analyzeProject
+  transition check_atomic_index Ready -> Reviewed on ReadSnapshot when "Сохранить согласованный индекс на прежнем томе" path callProject, analyzeProject
+  transition check_startup Ready -> Reviewed on ReadSnapshot when "Проиндексировать проект при запуске сервера" path callProject, analyzeProject
+  transition check_head_changed Ready -> Reviewed on ReadSnapshot when "Пересобрать каталог при смене ревизии" path callProject, analyzeProject
+  transition check_configuration_changed Ready -> Reviewed on ReadSnapshot when "Сбросить результат при смене путей" path callProject, analyzeProject
+  transition check_serial_refresh Ready -> Reviewed on ReadSnapshot when "Последовательно обновить один проект" path callProject, analyzeProject
+  transition check_retry Ready -> Reviewed on ReadSnapshot when "Повторить обновление после сбоя" path callProject, analyzeProject
+  transition check_fair_queue Ready -> Reviewed on ReadSnapshot when "Объединить повторные сигналы об изменениях" path callProject, analyzeProject
+  transition check_lifetime Ready -> Reviewed on ReadSnapshot when "Остановить очередь при завершении приложения" path callProject, analyzeProject
+  transition check_shutdown Ready -> Reviewed on ReadSnapshot when "Прервать сборку при закрытии приложения" path callProject, analyzeProject
+  transition check_combined Ready -> Reviewed on ReadSnapshot when "Подготовить каталог общего репозитория для трёх наборов прав" path callProject, analyzeProject
+  transition check_split Ready -> Reviewed on ReadSnapshot when "Различить одноимённые файлы кода и тестов в двух репозиториях" path callProject, analyzeProject
+  transition check_mixed Ready -> Reviewed on ReadSnapshot when "Ограничить индекс при публикации тестов через API" path callProject, analyzeProject
+  transition check_empty Ready -> Reviewed on ReadSnapshot when "Пропустить сканирование без доступных файлов Git" path callProject, analyzeProject
+  transition check_frozen Ready -> Reviewed on ReadSnapshot when "Закрепить область чтения на момент начала индексации" path callProject, analyzeProject
+  transition check_indexed_pages Ready -> Reviewed on ReadSnapshot when "Найти пакет за пределами первой страницы" path callProject, analyzeProject
+  transition check_catalog_background Ready -> Reviewed on ReadSnapshot when "Дождаться готовности каталога с фильтром" path callProject, analyzeProject
+}
+
+requirement lens_index "Фоновый индекс каталога" {
+  priority high
+  text "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  transitions LensIndex.check_first_lookup, LensIndex.check_restart, LensIndex.check_rebuilding, LensIndex.check_unavailable, LensIndex.check_visibility, LensIndex.check_reconfigured, LensIndex.check_waiting, LensIndex.check_atomic_index, LensIndex.check_startup, LensIndex.check_head_changed, LensIndex.check_configuration_changed, LensIndex.check_serial_refresh, LensIndex.check_retry, LensIndex.check_fair_queue, LensIndex.check_lifetime, LensIndex.check_shutdown, LensIndex.check_combined, LensIndex.check_split, LensIndex.check_mixed, LensIndex.check_empty, LensIndex.check_frozen, LensIndex.check_indexed_pages, LensIndex.check_catalog_background
+  scenarios lens_index_check_first_lookup, lens_index_check_restart, lens_index_check_rebuilding, lens_index_check_unavailable, lens_index_check_visibility, lens_index_check_reconfigured, lens_index_check_waiting, lens_index_check_atomic_index, lens_index_check_startup, lens_index_check_head_changed, lens_index_check_configuration_changed, lens_index_check_serial_refresh, lens_index_check_retry, lens_index_check_fair_queue, lens_index_check_lifetime, lens_index_check_shutdown, lens_index_check_combined, lens_index_check_split, lens_index_check_mixed, lens_index_check_empty, lens_index_check_frozen, lens_index_check_indexed_pages, lens_index_check_catalog_background
+  group "Анализ репозитория"
+}
+
+scenario lens_index_check_first_lookup "Открыть каталог до и после первой индексации" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_first_lookup
+  expect result "До сборки видны два ожидающих проекта. После неё с первой страницы известен полный счётчик, а вторая страница и карта включают второй проект. Поиск не запускает Git или сканер."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_restart "Найти сервис после перезапуска без Git" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_restart
+  expect result "Новый сервер с прежней базой и без доступного репозитория сразу возвращает ту же ревизию, карту и сведения о готовности."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_rebuilding "Пользоваться каталогом во время сборки" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_rebuilding
+  expect result "Сразу после обнаружения нового коммита, пока задача ещё в очереди и во время сборки, прежняя ревизия отмечена датой и признаком устаревания. После сборки поиск возвращает новую ревизию без этого признака."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_unavailable "Пережить отказ и повтор индексации" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_unavailable
+  expect result "При первой ошибке сервер сообщает о неполноте, не раскрывая адрес репозитория в ответе и журнале. При сбое после успешной сборки доступна помеченная старая версия. После восстановления показана новая ревизия."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_visibility "Сменить доступ после сборки индекса" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_visibility
+  expect result "Один готовый индекс обслуживает разные права на код и тесты. После отзыва проекта его нельзя обнаружить по счётчикам, файлам и карте. Старая сессия недействительна."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_reconfigured "Сузить список разрешённых исходников" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_reconfigured
+  expect result "При сужении разрешённых путей прежний снимок скрывается сразу. После пересборки на том же коммите без перезапуска доступна только разрешённая область."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_waiting "Искать до первой публикации API" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_waiting
+  expect result "Неопубликованный проект отмечен как ожидающий и не мешает выдаче готового Git-проекта. Фильтр Git-проекта исключает ожидание другого источника."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_atomic_index "Сохранить согласованный индекс на прежнем томе" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_atomic_index
+  expect result "Обновление схемы сохраняет проект. На прежней ревизии новая сборка не нужна. Ошибка записи не разделяет три набора прав, а смена ветки исключает выдачу и запись устаревшей версии."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_startup "Проиндексировать проект при запуске сервера" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_startup
+  expect result "Сервер принимает заданный интервал и сам готовит индекс до первого запроса. При недопустимом значении приложение сообщает об ошибке конфигурации."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_head_changed "Пересобрать каталог при смене ревизии" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_head_changed
+  expect result "Анализ файлов идёт без блокировки проекта. Если основная ветка изменилась во время анализа, индексатор повторяет сборку и сохраняет только новую ревизию."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_configuration_changed "Сбросить результат при смене путей" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_configuration_changed
+  expect result "При отключении исходников во время сборки прежние документы исключаются из выдачи. Следующая сборка оставляет только разрешённые тесты."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_serial_refresh "Последовательно обновить один проект" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_serial_refresh
+  expect result "Два одновременных запроса обновления одного проекта завершаются с готовой записью и единственным анализом этой ревизии."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_retry "Повторить обновление после сбоя" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_retry
+  expect result "После ошибки чтения списка и сбоя анализа одного проекта индексатор обслуживает другой проект и автоматически повторяет сборку. Журнал не содержит приватного текста исключений."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_fair_queue "Объединить повторные сигналы об изменениях" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_fair_queue
+  expect result "При непрерывных уведомлениях одного проекта плановая проверка обнаруживает и обрабатывает второй. Повторный запуск оставляет один поток."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_lifetime "Остановить очередь при завершении приложения" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_lifetime
+  expect result "Создание приложения и уведомление сами по себе не запускают поток. После освобождения приложения ожидающий поток завершается."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_shutdown "Прервать сборку при закрытии приложения" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_shutdown
+  expect result "Закрытие приложения во время сбора разрешённых путей останавливает поток до анализа файлов и записи результата."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_combined "Подготовить каталог общего репозитория для трёх наборов прав" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_combined
+  expect result "Для кода, тестов и обоих слоёв вместе сканируются только разрешённые файлы. Все три описи совпадают с выборками для соответствующих прав без текста исходников и локальных путей."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_split "Различить одноимённые файлы кода и тестов в двух репозиториях" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_split
+  expect result "Каждый репозиторий сканируется один раз. В общей описи у сервисов разные SHA коммитов и единая ревизия проекта. Тест с совпадающим путём не попадает в опись кода."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_mixed "Ограничить индекс при публикации тестов через API" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_mixed
+  expect result "Если код хранится в Git, а привязки тестов поступают через API, сканер получает только пути кода. Опись тестов пуста даже при наличии файла с таким же путём в Git."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_empty "Пропустить сканирование без доступных файлов Git" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_empty
+  expect result "При публикации обоих технических слоёв через API все три описи пусты. Обход всего репозитория не запускается."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_frozen "Закрепить область чтения на момент начала индексации" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_frozen
+  expect result "Рабочая ветка и несовпадающий SHA отклонены. После смены основной версии начатый анализ читает прежние файлы по прежнему SHA. Новый анализ исключает удалённый файл."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_indexed_pages "Найти пакет за пределами первой страницы" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_indexed_pages
+  expect result "Один запрос читает готовые сведения всех 31 доступных проектов без пересборки. Поиск находит пакет из последнего проекта. Ограничение страницы сервисов, пакетов и карты сохраняет признак полного анализа."
+  group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+scenario lens_index_check_catalog_background "Дождаться готовности каталога с фильтром" {
+  priority high
+  given "Atlas обновляет индекс при изменении проекта. Поиск читает готовые сведения всех доступных проектов без обращения к Git и показывает готовность и дату предыдущей версии."
+  use project: LensIndex
+  step inspect: project.check_catalog_background
+  expect result "Поиск gunicorn при первой индексации обновляется сам. Пока готовится следующая версия, видны прежний результат и его дата. После обновления SHA меняется, фильтр остаётся на месте, сброс показывает все три сервиса."
+  group "Анализ репозитория / Фоновый индекс каталога"
 }

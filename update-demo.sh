@@ -87,6 +87,8 @@ if [ -n "$container" ]; then
         *) abort_demo_update 'У демо нет штатного локального порта.' ;;
     esac
     days=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" | sed -n 's/^ATLAS_RUN_RETENTION_DAYS=//p')
+    interval=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" | sed -n 's/^ATLAS_CATALOG_INTERVAL=//p')
+    export ATLAS_CATALOG_INTERVAL=${ATLAS_CATALOG_INTERVAL:-${interval:-60}}
     export ATLAS_RUN_RETENTION_DAYS=${ATLAS_RUN_RETENTION_DAYS:-${days:-30}}
 fi
 
@@ -95,8 +97,10 @@ demo_compose build atlas || abort_demo_update 'Сборка не удалась.
 active=$(docker ps --no-trunc -q --filter "volume=$volume")
 [ -z "$active" ] || [ "$active" = "$container" ] || abort_demo_update 'Том демо занят другим контейнером.'
 demo_compose run --rm --no-deps -T -v "$volume:/data:ro" atlas sh -ec \
-    'test -s /data/atlas.sqlite && test ! -L /data/atlas.sqlite && test ! -e /data/.demo-pending' ||
-    abort_demo_update 'Не удалось подтвердить установленное демо. Проверьте том и завершите первичную настройку.'
+    'case "$ATLAS_CATALOG_INTERVAL" in ""|*[!0-9]*|??????*) exit 1 ;; esac
+     test "$ATLAS_CATALOG_INTERVAL" -ge 5 && test "$ATLAS_CATALOG_INTERVAL" -le 86400 &&
+     test -s /data/atlas.sqlite && test ! -L /data/atlas.sqlite && test ! -e /data/.demo-pending' ||
+    abort_demo_update 'Не удалось подтвердить установленное демо. Проверьте том, завершение первичной настройки и ATLAS_CATALOG_INTERVAL (5–86400).'
 
 restore=true
 demo_compose stop atlas
