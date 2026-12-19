@@ -1075,3 +1075,11 @@ test lens_benchmark_check_budgets_test for lens_benchmark_check_budgets {
   covers result
   group "Анализ репозитория / Проверка производительности каталога"
 }
+
+test lens_navigation_hierarchy_test for lens_navigation_hierarchy {
+  runner "playwright"
+  level e2e
+  target "tests/browser_lens.py::verify_lens_hierarchy - 103:200"
+  covers hierarchy, directOnly, allFiles, selection, history, address, parentFolder, narrow
+  group "Анализ репозитория / Масштаб технической карты"
+}

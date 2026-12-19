@@ -74,9 +74,12 @@ function group(items, key) {
   return groups;
 }
 // Replace a page in place, keeping focus on the newly visible objects.
+let offsets = [], pageSlot = 0;
 function page(items, draw, size = 40, cls = '') {
   const root = div('');
+  const slot = pageSlot++;
   function show(start) {
+    offsets[slot] = start;
     const list = div(cls, items.slice(start, start + size).map((item,i) => draw(item, start + i)));
     root.replaceChildren(list);
     if (items.length <= size) return;
@@ -90,7 +93,7 @@ function page(items, draw, size = 40, cls = '') {
     root.querySelector('button:not(:disabled), summary')?.focus();
     if (root.closest('#canvas')) wires();
   }
-  show(0);
+  show(offsets[slot] < items.length ? offsets[slot] : 0);
   return root;
 }
 
@@ -132,7 +135,7 @@ const kind = n => Object.hasOwn(kinds, n.kind) ? kinds[n.kind] : [n.kind, 'box',
 const glyph = n => span(kind(n)[2], icon(kind(n)[1]));
 const address = n => n.path ? n.path + (n.line ? ':' + n.line + (n.end > n.line ? '–' + n.end : '') : '') : '';
 const filename = path => path.split('/').pop();
-const directory = path => path.includes('/') ? path.split('/')[0] : '';
+const parentPath = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 const candidate = e => [e.confidence, e.certainty].some(c => c && !['confirmed','explicit'].includes(c));
 const relation = e => lookup(relations, e.kind) + (candidate(e) ? t(' · предположение') : '');
 function badge(status) {
@@ -193,6 +196,7 @@ function prepare(data) {
   byPath = group(scan.nodes, n => n.path);
   byKind = group(scan.nodes, n => n.kind);
   files = byKind.get('file') || [];
+  indexFolders();
   forward = group(scan.edges, e => e.source);
   reverse = group(scan.edges, e => e.target);
   changes = new Map();
@@ -210,7 +214,62 @@ function prepare(data) {
     .map(t => [t.key.replace(/^test:/, ''), t]));
 }
 
-const defaults = {layer: 'overview', zoom: '0', node: '', folder: '', path: '', q: '',
+// Only indexed files can introduce a directory. Build the tree once per snapshot,
+// and store each cross-branch edge just at the branches' lowest common parent.
+let folders, fileByPath;
+function indexFolders() {
+  const branch = path => ({path, dirs: [], files: [], total: 0, objects: 0, links: new Map()});
+  const top = branch('');
+  folders = new Map([['', top]]);
+  fileByPath = new Map();
+  if (scan.mode === 'catalog') return;
+  for (const file of files) {
+    // Non-canonical paths from imported JSON stay searchable, outside this hierarchy.
+    if (!file.path || file.path.split('/').some(part => !part || part === '.' || part === '..')) continue;
+    fileByPath.set(file.path, file);
+    let current = top;
+    const count = byPath.get(file.path).length - 1;
+    for (let i = file.path.indexOf('/'); i >= 0; i = file.path.indexOf('/', i + 1)) {
+      const key = file.path.slice(0, i);
+      if (!folders.has(key)) {
+        const child = branch(key);
+        current.dirs.push(child);
+        folders.set(key, child);
+      }
+      current = folders.get(key);
+      current.total++;
+      current.objects += count;
+    }
+    current.files.push(file);
+  }
+  for (const dir of folders.values()) {
+    dir.files.sort((a,b) => a.name.localeCompare(b.name));
+    dir.dirs.sort((a,b) => b.total - a.total || a.path.localeCompare(b.path));
+  }
+  for (const edge of scan.edges) {
+    const from = nodes.get(edge.source)?.path, to = nodes.get(edge.target)?.path;
+    if (from === to || !fileByPath.has(from) || !fileByPath.has(to)) continue;
+    let offset = 0;
+    while (true) {
+      const left = from.indexOf('/', offset), right = to.indexOf('/', offset);
+      if (left < 0 && right < 0) break;
+      const a = left < 0 ? '.' : from.slice(0, left);
+      const b = right < 0 ? '.' : to.slice(0, right);
+      if (a !== b) {
+        const links = folders.get(offset ? from.slice(0, offset - 1) : '').links;
+        const key = JSON.stringify([a,b]);
+        if (!links.has(key)) links.set(key, {a, b, items: []});
+        links.get(key).items.push(edge);
+        break;
+      }
+      // Equal branches must both be folders, never the direct-files marker.
+      if (left < 0 || right < 0) break;
+      offset = left + 1;
+    }
+  }
+}
+
+const defaults = {layer: 'overview', zoom: '0', node: '', folder: '', direct: '', path: '', q: '',
   language: '', evidence: '', scope: '', service: '',
   scenario: '', kind: '', owner: '', ecosystem: '', profile: '', version: '', status: '', degree: ''};
 const filters = ['kind', 'owner', 'profile', 'ecosystem', 'version', 'status', 'degree', 'service', 'language', 'scope', 'evidence'];
@@ -234,9 +293,24 @@ function readState() {
     else history.replaceState(null, '', '#' + fragment);
   }
   if (!/^[0123]$/.test(state.zoom) || (state.node && !params.has('zoom'))) state.zoom = state.node ? '3' : '0';
+  if (!byPath.has(state.path)) state.path = '';
+  if (state.layer === 'overview' && state.zoom === '3' && state.node) {
+    const path = nodes.get(state.node).path;
+    state.path = fileByPath.has(path) ? path : '';
+  }
+  if (fileByPath.has(state.path)) state.folder = parentPath(state.path);
+  if (state.folder === '.' && state.zoom === '1') state.direct = '1';
+  if (!folders.has(state.folder)) state.folder = '';
+  if (state.zoom !== '1' || state.direct !== '1') state.direct = '';
 }
 // Keep the selection independent of the current projection. URL fragments stay local.
 let back = [], ahead = [];
+function position() {
+  const canvas = $('canvas');
+  return {hash: fragment, offsets: offsets.slice(), scroll: canvas.scrollTop, inspect: $('inspect').scrollTop,
+    focus: [...canvas.querySelectorAll('button')].indexOf(root.activeElement),
+    expanded: [...canvas.querySelectorAll('details')].map(d => d.open)};
+}
 function go(patch, replace = false) {
   const next = {...state, ...patch};
   const query = new URLSearchParams();
@@ -244,23 +318,24 @@ function go(patch, replace = false) {
   const hash = String(query);
   if (hash === fragment) { closePanels(); return; }
   if (!replace) {
-    back = [...back.slice(-99), fragment];
+    back = [...back.slice(-99), position()];
     ahead = [];
   }
   openHash(hash);
 }
-function openHash(hash) {
+function openHash(hash, saved) {
   fragment = hash;
   if (embedded) navigate?.(hash);
   else history.replaceState(null, '', hash ? '#' + hash : location.pathname);
   readState();
   closePanels();
-  render();
+  render(saved);
 }
 function travel(from, to) {
   if (!from.length) return;
-  to.push(fragment);
-  openHash(from.pop());
+  to.push(position());
+  const saved = from.pop();
+  openHash(saved.hash, saved);
 }
 function switchLayer(layer) {
   go({...defaults, layer, node: state.node, scenario: state.scenario, zoom: layers[layer][2] ? '2' : '0'});
@@ -269,14 +344,59 @@ function focusNode(id) {
   const n = nodes.get(id);
   if (n) go({...defaults, node: id, path: n.path, zoom: '3'});
 }
+function openFolder(folder) {
+  go({...defaults, folder});
+}
+function openFile(file) {
+  go({...defaults, node: file.id, path: file.path, zoom: '2'});
+}
+function ascend() {
+  if (state.zoom === '3' && state.path) return zoomTo(2);
+  if (state.path || state.zoom !== '0') return openFolder(state.folder);
+  if (state.folder) openFolder(parentPath(state.folder));
+}
 function zoomTo(index) {
-  const current = nodes.get(state.node);
-  const items = state.path ? byPath.get(state.path) || [] : scan.nodes;
-  const n = current || items.find(item => item.kind !== 'file' && selected(item)) || items[0] || files[0];
-  const path = state.path || n?.path || '';
-  if (index === 3 && n) return focusNode(n.id);
-  go({...defaults, node: state.node, zoom: String(index),
-    folder: index === 1 ? state.folder || directory(path) : '', path: index === 2 ? path : ''});
+  if (index < 0) return ascend();
+  if (state.layer === 'overview' && +state.zoom === index && !state.direct) return;
+  if (!index) return openFolder(state.folder);
+  const scope = state.layer === 'overview' ? state.folder : '';
+  const path = index >= 2 ? state.path : '';
+  const node = path || (state.layer !== 'overview' && index === 3) ? state.node : '';
+  go({...defaults, ...Object.fromEntries(filters.map(key => [key, state[key]])),
+    node, zoom: String(index), folder: scope, path});
+}
+function breadcrumbs() {
+  const parts = [];
+  if (state.zoom === '3' && fileByPath.has(state.path)) parts.push(state.path);
+  let dir = state.zoom === '0' ? parentPath(state.folder) : state.folder;
+  while (dir) {
+    parts.push(dir);
+    dir = parentPath(dir);
+  }
+  parts.push('');
+  parts.reverse();
+  function crumb(path, full = false) {
+    const file = fileByPath.get(path);
+    const btn = button('ellipsis', () => {
+      if (full) $('settings').close();
+      file ? openFile(file) : openFolder(path);
+    }, (full ? path : filename(path)) || t('Проект'));
+    btn.title = path || t('Проект');
+    btn.dataset.crumb = path;
+    return btn;
+  }
+  const nav = el('nav','crumbs');
+  nav.setAttribute('aria-label', t('Путь'));
+  parts.forEach((path,i) => {
+    if (parts.length > 4 && i && i < parts.length - 2) {
+      if (i === 1) nav.append(button('', () => showDialog(t('Путь'),
+        div('stack', parts.map(p => crumb(p,true)))), '…'), icon('chevron-right'));
+      return;
+    }
+    nav.append(crumb(path));
+    if (i < parts.length - 1) nav.append(icon('chevron-right'));
+  });
+  return nav;
 }
 function nodeButton(n, cls, ...children) {
   const btn = button(cls, () => focusNode(n.id), ...children);
@@ -332,8 +452,8 @@ function shell() {
     $('history').replaceChildren(previous, next, choose);
   } else $('history').replaceChildren(menu, previous, next, repo, sha);
   const partial = scan.partial || scan.diff?.partial;
-  const status = button('label ' + (partial ? 'gold' : 'green'), () => switchLayer('issues'),
-    icon(partial ? 'circle-alert' : 'circle-check'), span('wide', partial ? t('Неполный снимок') : t('Снимок')));
+  const status = button('label ' + (partial ? 'gold' : 'quiet'), () => switchLayer('issues'),
+    icon(partial ? 'circle-alert' : 'git-branch'), span('wide', partial ? t('Неполный снимок') : t('Снимок')));
   if (partial) status.classList.add('partial');
   status.title = partial ? t('Неполный снимок · Диагностика') : t('Сведения о снимке');
   if (embedded && !partial && scan.mode !== 'catalog') {
@@ -413,40 +533,51 @@ function serviceMap(services) {
     div('wrap',jump(e.source),span('muted',e.name,e.version ? ' · ' + e.version : ''),icon('arrow-right'),jump(e.target)),10));
   return panel;
 }
+const fileCount = value => number(value,[t('файл'),t('файла'),t('файлов')]);
+const symbolCount = value => number(value,[t('символ'),t('символа'),t('символов')]);
+const linkCount = value => number(value,[t('связь'),t('связи'),t('связей')]);
+const totals = dir => fileCount(dir.total) + ' · ' + symbolCount(dir.objects);
+function folderCard(dir) {
+  const open = () => openFolder(dir.path);
+  const title = button('folder-title', open, icon('files'),
+    div('grow',div('ellipsis',filename(dir.path)),div('muted',totals(dir))), icon('chevron-right'));
+  title.dataset.folder = dir.path;
+  title.title = dir.path;
+  const branch = div('branch');
+  for (const child of dir.dirs.slice(0,3)) {
+    const btn = button('file', () => openFolder(child.path),icon('files'),
+      span('grow ellipsis',filename(child.path)),count(child.total));
+    btn.title = child.path + ' · ' + totals(child);
+    branch.append(btn);
+  }
+  for (const file of dir.files.slice(0,3 - branch.childElementCount)) {
+    const btn = button('file', () => openFile(file),icon('file-code-2'),
+      span('grow ellipsis',file.name),count(byPath.get(file.path).length - 1));
+    btn.title = file.path + ' · ' + symbolCount(byPath.get(file.path).length - 1);
+    if (changes.has(file.id)) btn.append(badge(changes.get(file.id).status));
+    branch.append(btn);
+  }
+  const more = dir.dirs.length + dir.files.length - branch.childElementCount;
+  return el('article','folder',title,branch,more > 0 && button('more',open,t('Ещё ') + more,icon('arrow-right')));
+}
+function fileRow(n) {
+  const file = row(n, span('count',symbolCount(byPath.get(n.path).length - 1)));
+  file.onclick = () => openFile(n);
+  return file;
+}
 function overview() {
   if (scan.mode === 'catalog' && byKind.has('service')) return serviceMap(byKind.get('service'));
   const root = div('architecture',folderMap());
-  const services = scan.nodes.filter(n => ['service','project','database'].includes(n.kind));
-  if (services.length) {
-    root.append(el('h3', 'section-title', t('Проекты, сервисы и данные')), page(services, n => row(n), 6));
+  const dir = folders.get(state.folder);
+  if (!state.folder) {
+    const services = scan.nodes.filter(n => ['service','project','database'].includes(n.kind));
+    if (services.length) {
+      root.append(el('h3', 'section-title', t('Проекты, сервисы и данные')), page(services, n => row(n), 6));
+    }
   }
-  if (files.length) {
-    const folders = [...group(files, n => directory(n.path))].sort((a,b) => b[1].length - a[1].length);
-    const total = n => (byPath.get(n.path)?.length || 1) - 1;
-    root.append(div('between section-title', el('h3', '', t('Каталоги и файлы')), span('muted', t('Справа — число объектов'))));
-    root.append(page(folders, ([folder,items]) => {
-      const open = () => go({...defaults, node: state.node, folder: folder || '.', zoom: '1'});
-      const panel = el('article','folder',button('folder-title', open, icon(folder ? 'files' : 'boxes'),
-        span('grow ellipsis',folder || t('В корне')), count(items.length), icon('chevron-right')));
-      const branch = div('branch');
-      const ranked = items.sort((a,b) => total(b) - total(a) || a.name.localeCompare(b.name));
-      for (const n of ranked.slice(0,5)) {
-        const content = byPath.get(n.path);
-        const tone = ['test','route','table','image','manifest','class','function']
-          .find(k => content.some(i => i.kind === k));
-        const file = button('file', () => go({...defaults,node:n.id,path:n.path,zoom:'2'}),
-          span(tone && kind({kind:tone})[2], icon('file-code-2')), span('grow ellipsis', n.name), count(total(n)));
-        file.title = n.path;
-        if (changes.has(n.id)) file.append(badge(changes.get(n.id).status));
-        if (state.path === n.path || nodes.get(state.node)?.path === n.path) file.classList.add('active');
-        branch.append(file);
-      }
-      panel.append(branch);
-      if (items.length > 5) panel.append(button('more', open, t('Ещё ') + (items.length - 5), icon('arrow-right')));
-      return panel;
-    }, 12, 'folders'));
-  }
-  const tables = byKind.get('table') || [];
+  if (dir.dirs.length) root.append(el('h3','section-title',t('Каталоги')),page(dir.dirs,folderCard,12,'folders'));
+  if (dir.files.length) root.append(el('h3','section-title',t('Файлы') + ' · ' + dir.files.length),list(dir.files,fileRow));
+  const tables = state.folder ? [] : byKind.get('table') || [];
   if (tables.length) root.append(el('h3','section-title',t('Таблицы · ') + tables.length),page(tables,n => jump(n.id),18,'wrap'));
   if (!root.childElementCount) {
     return scan.nodes.length ? list(scan.nodes) : empty('map',t('Снимок без объектов'),
@@ -465,24 +596,33 @@ function selected(n) {
 }
 function nodeList() {
   const kinds = layers[state.layer][2];
-  const items = (kinds ? kinds.flatMap(k => byKind.get(k) || []) : scan.nodes)
-    .filter(n => selected(n) && (!state.path || n.path === state.path) &&
-      (!state.folder || directory(n.path) === (state.folder === '.' ? '' : state.folder)));
+  if (state.direct) {
+    const direct = folders.get(state.folder).files;
+    return list(direct.filter(file => byPath.get(file.path).some(selected)),fileRow);
+  }
+  const source = state.path ? byPath.get(state.path) : kinds ? kinds.flatMap(k => byKind.get(k) || []) : scan.nodes;
+  const items = source.filter(n => selected(n) &&
+    (!state.folder || (fileByPath.has(n.path) && n.path.startsWith(state.folder + '/'))));
   if (state.zoom === '1') {
     const subset = new Set(items.map(n => n.path));
-    const found = files.filter(n => subset.has(n.path));
-    return list(found, n => {
-      const file = row(n, count((byPath.get(n.path)?.length || 1) - 1));
-      file.onclick = () => go({...defaults, node:n.id, path:n.path, zoom:'2'});
-      return file;
-    });
+    return list(files.filter(n => subset.has(n.path)),fileRow);
+  }
+  if (state.zoom === '3') {
+    return list(items.filter(n => forward.has(n.id) || reverse.has(n.id)), n =>
+      row(n, span('count',linkCount((forward.get(n.id)?.length || 0) + (reverse.get(n.id)?.length || 0)))));
   }
   const symbols = items.filter(n => n.kind !== 'file');
   if (state.path) symbols.sort((a,b) => a.line - b.line);
   const panel = div('');
   if (state.path) {
-    const file = files.find(n => n.path === state.path);
-    if (file) panel.append(div('wrap file-label', nodeButton(file,'link',icon('network'),t('Связи файла')), sourceButton(file)));
+    const file = fileByPath.get(state.path);
+    if (file) {
+      panel.append(div('wrap file-label', nodeButton(file,'link',icon('network'),t('Связи файла')), sourceButton(file)));
+      if (byPath.get(file.path).length === 1) {
+        panel.append(div('empty',el('code','',file.path),note(t('В снимке нет символов для этого файла.'))));
+        return panel;
+      }
+    }
   }
   panel.append(list(symbols));
   return panel;
@@ -508,10 +648,14 @@ function searchResults() {
   }
   for (const n of nodes.values()) {
     if (selected(n)) add(n.name, [n.id,n.path,n.owner,n.ecosystem,n.requested,n.version,n.profiles,
-      n.profile,n.language,n.service,n.technology,n.scope,n.evidence,n.module,kind(n)[0]], () => row(n),
+      n.profile,n.language,n.service,n.technology,n.scope,n.evidence,n.module,kind(n)[0]], () => fileByPath.get(n.path) === n ? fileRow(n) : row(n),
       (bound.get(n.id) || []).flatMap(x => [x.key,x.key.split(':').slice(1).join(':')]));
   }
   if (!filters.some(f => state[f])) {
+    for (const dir of folders.values()) {
+      if (dir.path) add(filename(dir.path), [dir.path], () =>
+        result(button('',() => openFolder(dir.path)),{title:filename(dir.path),id:dir.path},t('Папка'),'files'), [dir.path]);
+    }
     for (const requirement of requirements.values()) {
       add(requirement.id, [requirement.title,requirement.text],
         () => result(requirementButton(requirement.id),requirement,t('Требование'),'layers'),[requirement.title]);
@@ -574,7 +718,8 @@ function showDialog(title, ...children) {
 }
 function help() {
   showDialog(t('Работа с картой'), facts([[t('/ или Ctrl K'),t('Поиск во всём снимке')],['Enter',t('Открыть первый результат')],
-    [t('− и +'),t('Переключить масштаб')],[t('Alt ← и Alt →'),t('Назад и вперёд')],['Esc',t('Закрыть панель или поиск')]]),
+    [t('− и +'),t('Переключить масштаб')],['Alt ↑',t('На уровень выше')],
+    [t('Alt ← и Alt →'),t('Назад и вперёд')],['Esc',t('Закрыть панель или поиск')]]),
     note(t('Стрелки ведут от потребителя к зависимости, от целого к части. Выберите соседа на карте, чтобы раскрыть его связи.')),
     note(t('Слои меняют содержимое карты и сохраняют объект в правой панели. Скопируйте адрес вкладки, чтобы вернуться к нему в этом сеансе.')));
 }
@@ -586,7 +731,7 @@ function zoomBar() {
     btn.setAttribute('aria-pressed',String(z === i && state.layer === 'overview'));
     return btn;
   });
-  return div('steps',tool('minus',t('Отдалить'), z > 0 && (() => zoomTo(z - 1))),stops,
+  return div('steps',tool('minus',t('Отдалить'), (z > 0 || state.folder) && (() => zoomTo(z - 1))),stops,
     tool('plus',t('Приблизить'), z < 3 && (() => zoomTo(z + 1))));
 }
 
@@ -791,6 +936,9 @@ function summaryPanel(aside) {
   aside.append(section(t('Состав снимка'),el('h2','',objectsLabel(scan.nodes.length)),meter,stats));
   const connections = div('stack', facts([[t('Файлов'),files.length],[t('Связей'),scan.edges.length],
     [t('Профиль'),scan.profile],[scan.mode === 'catalog' ? t('ID выборки') : t('Ревизия'),short(scan.revision)]]));
+  if (embedded && !options.project && scan.mode !== 'catalog' && !scan.bindings && !scan.report) {
+    connections.append(note(t('Показаны данные из снимка. Готовность и покрытие не оценивались.')));
+  }
   if (options.project) connections.append(note(t('Только доступные файлы, указанные в реализации, компонентах и тестах.')));
   if (scan.mode === 'commit') connections.append(note(t('Правки вне коммита не учтены.')));
   if (scan.partial) connections.append(button('link gold',() => switchLayer('issues'),
@@ -862,7 +1010,9 @@ function diagnostics() {
     scan.mode === 'commit' && note(t('Правки вне коммита не учтены.')),
     el('h3','section-title',t('Сообщения · ') + issues.length),page(issues,diagnostic));
 }
-function render() {
+function render(saved) {
+  offsets = saved?.offsets.slice() || [];
+  pageSlot = 0;
   const canvas = $('canvas'), n = nodes.get(state.node), layer = state.layer, z = +state.zoom;
   shell();
   let title = layers[layer][0], info = '', content;
@@ -874,15 +1024,21 @@ function render() {
     content = results;
   } else if (overviewMode && z === 0) {
     title = scan.mode === 'catalog' ? t('Карта сервисов') : options.project ? t('Техническая карта') : t('Карта проекта');
-    info = [number(files.length,[t('файл'),t('файла'),t('файлов')]),objectsLabel(scan.nodes.length),number(scan.edges.length,[t('связь'),t('связи'),t('связей')])].join('  ·  ');
+    info = [fileCount(files.length),objectsLabel(scan.nodes.length),linkCount(scan.edges.length)].join('  ·  ');
+    if (state.folder) {
+      title = filename(state.folder);
+      info = totals(folders.get(state.folder));
+    }
     content = overview();
   } else if (overviewMode && z === 3 && n) {
     title = n.name;
     info = address(n) || kind(n)[0];
     content = graph(n);
   } else if (overviewMode || layers[layer][2]) {
-    title = overviewMode ? state.path || state.folder || levels[z] : title;
+    title = overviewMode ? filename(state.path) || levels[z] : title;
     info = layer === 'tests' ? t('Определения в коде. Сведения о запуске — в поставке.') : '';
+    if (state.direct) info = fileCount(folders.get(state.folder).files.length) + ' · ' + t('Без подпапок');
+    if (overviewMode && z === 3) info = t('Выберите объект');
     content = nodeList();
   } else if (layer === 'issues') {
     content = diagnostics();
@@ -901,6 +1057,7 @@ function render() {
     content = releaseView();
   }
   const heading = div('grow',el('h1','',title),info && note(info));
+  if (overviewMode && (state.folder || z) && fileByPath.size) heading.prepend(breadcrumbs());
   const tools = div('row');
   if (z !== 3 && (state.q || overviewMode || layers[layer][2] || ['changes','impact'].includes(layer))) {
     const total = filters.filter(f => state[f]).length;
@@ -918,9 +1075,13 @@ function render() {
   $('zoom').replaceChildren();
   if (!state.q && (overviewMode || layers[layer][2])) $('zoom').append(zoomBar());
   canvas.replaceChildren(content);
-  canvas.scrollTop = 0;
   inspector(n);
-  $('inspect').scrollTop = 0;
+  if (saved) {
+    canvas.querySelectorAll('details').forEach((d,i) => { d.open = saved.expanded[i] ?? d.open; });
+    canvas.querySelectorAll('button')[saved.focus]?.focus({preventScroll:true});
+  }
+  canvas.scrollTop = saved?.scroll || 0;
+  $('inspect').scrollTop = saved?.inspect || 0;
   if (!embedded) document.title = `${title} · ${scan.repo} · Atlas`;
   wires();
 }
@@ -930,7 +1091,10 @@ function start(data) {
   $('veil').onclick = closePanels;
   if (!embedded) root.querySelector('.brand').append(tool('panel-left-close',t('Свернуть слои'),() => launchPanel('rail')));
   $('find').prepend(icon('search'));
-  $('search').oninput = e => go({layer:'overview', zoom:'0', path:'', folder:'', q:e.target.value}, !!state.q);
+  $('search').oninput = e => {
+    if (!e.target.value && state.q && back.length) return travel(back,ahead);
+    go({layer:'overview', zoom:'0', path:'', folder:'', q:e.target.value}, !!state.q);
+  };
   $('search').onkeydown = e => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
@@ -945,7 +1109,7 @@ function start(data) {
         (target !== $('search') && target.matches?.('input, select, textarea, [contenteditable]'))))) return;
     if (e.key === 'Escape') {
       if (body.classList.contains('show-info') || body.classList.contains('show-rail')) closePanels();
-      else if (state.q) go({q:''});
+      else if (state.q) back.length ? travel(back,ahead) : go({q:''});
       else $('search').blur();
       return;
     }
@@ -956,8 +1120,9 @@ function start(data) {
       $('search').select();
     } else if (e.altKey && e.key === 'ArrowLeft') travel(back,ahead);
     else if (e.altKey && e.key === 'ArrowRight') travel(ahead,back);
+    else if (e.altKey && e.key === 'ArrowUp' && state.layer === 'overview' && !state.q) ascend();
     else if (!e.metaKey && !e.ctrlKey && $('zoom').childElementCount && ['-','+','='].includes(e.key)) {
-      zoomTo(Math.max(0,Math.min(3,Number(state.zoom) + (e.key === '-' ? -1 : 1))));
+      zoomTo(Math.max(-1,Math.min(3,Number(state.zoom) + (e.key === '-' ? -1 : 1))));
     } else return;
     e.preventDefault();
   }, {signal});
@@ -1181,20 +1346,10 @@ function releaseView() {
 // Aggregate only cross-directory edges. Each label opens the actual evidence.
 // Lay out short acyclic chains by depth. Dense or cyclic data uses a row per pair.
 function folderMap() {
-  const edges = new Map(), fileCounts = new Map();
-  const folder = n => directory(n.path || '') || '.';
-  for (const n of files) fileCounts.set(folder(n),(fileCounts.get(folder(n)) || 0) + 1);
-  for (const e of scan.edges) {
-    const source = nodes.get(e.source), target = nodes.get(e.target);
-    if (!source?.path || !target?.path || folder(source) === folder(target)) continue;
-    const a = folder(source), b = folder(target);
-    if (!fileCounts.has(a) || !fileCounts.has(b)) continue;
-    const key = JSON.stringify([a,b]);
-    if (!edges.has(key)) edges.set(key,{a,b,items:[]});
-    edges.get(key).items.push(e);
-  }
+  const dir = folders.get(state.folder);
+  const edges = dir.links;
   if (!edges.size) return null;
-  const name = key => key === '.' ? t('В корне') : key;
+  const name = key => key === '.' ? t('Здесь') : filename(key);
   const ranked = [...edges.values()].sort((a,b) => b.items.length - a.items.length);
   const links = ranked.slice(0,4);
   function open(pair) {
@@ -1214,9 +1369,10 @@ function folderMap() {
     $('settings').onclose = () => $('settings').classList.remove('evidence');
   }
   function card(key) {
-    const target = button('directory',() => go({...defaults,folder:key,zoom:'1'}),
+    const open = () => key === '.' ? go({...defaults, folder:state.folder, zoom:'1', direct:'1'}) : openFolder(key);
+    const target = button('directory',open,
       div('row',icon(key === '.' ? 'boxes' : 'files'),el('b','ellipsis',name(key))),
-      span('muted',t('Файлов · ') + fileCounts.get(key)));
+      span('muted',t('Файлов · ') + (key === '.' ? dir.files.length : folders.get(key).total)));
     target.title = name(key);
     target.dataset.directory = key;
     return target;

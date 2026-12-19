@@ -24,7 +24,7 @@ SAMPLE_LINKS = {
         "e9f4f8bf1b59480f2f14735cff8037491e5beaf0",
     ),
     "atlas": {
-        "tests/browser_lens.py": "e42d6eb05547cc1822ff5cc88a9de4833843de17",
+        "tests/browser_lens.py": "ac1fd359a7c0dab455151e23a10046450b775d0d",
         "tests/test_lens_catalog.py": "c6bc9f3734bbf2e9591b4b857251c4187d6db806",
         "tests/test_lens_changes.py": "bdf8405d84443b0bb7c5d297d7213a84425c2e23",
         "tests/test_lens_delivery.py": "3da3683e0f7600336b2dab27e84209349fff6763",

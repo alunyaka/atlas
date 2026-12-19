@@ -1721,3 +1721,82 @@ scenario lens_benchmark_check_budgets "Проверить пороговые з�
   expect result "Значение на границе допустимо. Превышение порога, отсутствие измерения или NaN отмечены как нарушение для каждого показателя."
   group "Анализ репозитория / Проверка производительности каталога"
 }
+
+# Навигация в дереве технической карты
+
+input OpenMapDirectory "Открыть каталог"
+input ShowMapDirectFiles "Выбрать «Здесь» на схеме связей каталогов"
+input ShowMapSubtree "Перейти на уровень «Файлы»"
+input ShowMapOverview "Вернуться к обзору каталога"
+input PreviewMapSymbols "Показать символы каталога и вернуться"
+input ReadMapPage "Перейти на следующую страницу"
+input SelectMapFile "Выбрать файл"
+input SelectMapSymbol "Выбрать символ"
+input FollowMapCall "Перейти к вызываемой функции"
+input RestoreMapPosition "Вернуться к прежнему месту"
+input ReloadMapObject "Перезагрузить страницу"
+input AscendMapDirectory "Подняться к родительскому каталогу"
+
+module LensNavigation "Масштаб технической карты" {
+  initial Overview "Обзор репозитория"
+  state Directory "Содержимое каталога"
+  state DirectFiles "Файлы текущего каталога"
+  state Subtree "Файлы всего поддерева"
+  state Files "Файлы подкаталога"
+  state Listing "Выбранная страница"
+  state Symbols "Символы файла"
+  state Relations "Связи символа"
+  state Destination "Связанный символ"
+  final Parent "Родительский каталог"
+  transition enterFolder Overview -> Directory on OpenMapDirectory when "Выбран каталог верхнего уровня" path lensQuery
+  transition directFiles Directory -> DirectFiles on ShowMapDirectFiles when "В самом каталоге есть файлы со связями" path lensQuery
+  transition treeFiles DirectFiles -> Subtree on ShowMapSubtree when "Нужны также файлы подкаталогов" path lensQuery
+  transition preview Subtree -> Subtree on PreviewMapSymbols when "Нужно проверить символы выбранного поддерева" path lensQuery
+  transition showOverview Subtree -> Directory on ShowMapOverview when "Нужно перейти к одному из подкаталогов" path lensQuery
+  transition descend Directory -> Files on OpenMapDirectory when "Выбран вложенный каталог" path lensQuery
+  transition paginate Files -> Listing on ReadMapPage when "Файлов больше, чем помещается на странице" path lensQuery
+  transition inspectFile Listing -> Symbols on SelectMapFile when "Указан путь к файлу" path lensQuery
+  transition inspectSymbol Symbols -> Relations on SelectMapSymbol when "В файле выбрана функция" path lensQuery
+  transition followCall Relations -> Destination on FollowMapCall when "Вызов ведёт в соседний каталог" path lensQuery
+  transition restore Destination -> Listing on RestoreMapPosition when "Пользователь возвращается по истории" path lensQuery
+  transition reload Relations -> Relations on ReloadMapObject when "В адресе сохранён выбранный символ" path lensQuery
+  transition ascend Relations -> Parent on AscendMapDirectory when "Нужно вернуться к каталогу через уровни карты" path lensQuery
+}
+
+requirement lens_navigation "Навигация по каталогам технической карты" {
+  priority high
+  text "Карта раскрывает доступные каталоги от корня до файла, его символов и связей. «Здесь» показывает только файлы текущего каталога, «Файлы» включает подкаталоги. По пути видно текущее место в дереве. После перехода по вызову можно вернуться к прежней странице каталога и выбранному файлу."
+  transitions LensNavigation.enterFolder, LensNavigation.directFiles, LensNavigation.treeFiles, LensNavigation.preview, LensNavigation.showOverview, LensNavigation.descend, LensNavigation.paginate, LensNavigation.inspectFile, LensNavigation.inspectSymbol, LensNavigation.followCall, LensNavigation.restore, LensNavigation.reload, LensNavigation.ascend
+  scenarios lens_navigation_hierarchy
+  group "Анализ репозитория"
+}
+
+scenario lens_navigation_hierarchy "Проследить вызов в соседний каталог и вернуться" {
+  priority high
+  given "В src лежит entry.py, а в src/a и src/b есть одноимённые файлы shared.py. В каталоге src/a лежат 63 файла. Функция submit вызывает reserve из соседнего каталога."
+  use tree: LensNavigation
+  step enterFolder: tree.enterFolder
+  step directFiles: tree.directFiles
+  step treeFiles: tree.treeFiles
+  step preview: tree.preview
+  step showOverview: tree.showOverview
+  step descend: tree.descend
+  step nextPage: tree.paginate
+  step openFile: tree.inspectFile
+  step openSymbol: tree.inspectSymbol
+  step followCall: tree.followCall
+  step restore: tree.restore
+  step reopenFile: tree.inspectFile
+  step reopenSymbol: tree.inspectSymbol
+  step reload: tree.reload
+  step ascend: tree.ascend
+  expect hierarchy "Обзор показывает src. Внутри видны a и b. Среди символов src есть обе функции, но нет функции из корневого файла shop.py."
+  expect directOnly "В src выбор «Здесь» показывает только src/entry.py."
+  expect allFiles "На уровне «Файлы» доступны все 65 файлов src, включая вложенные. На первой странице 40 файлов, на второй 25. После просмотра символов возврат открывает вторую страницу."
+  expect selection "В src/a на первой странице 40 файлов, на второй 23. В src/a/shared.py показана submit, а переход по вызову открывает reserve в src/b/shared.py."
+  expect history "Назад и вперёд переключают вызывающую и вызываемую функции. Возврат к списку восстанавливает вторую страницу, прокрутку и фокус на исходном файле."
+  expect address "После перезагрузки видны прежний путь src/a/shared.py и связь с reserve."
+  expect parentFolder "Alt+↑ поднимает от связей к символам, файлам и родительскому каталогу. По пути в заголовке можно вернуться к корню."
+  expect narrow "При ширине 390 пикселей видны связи выбранной функции, страница не выходит за экран. В заголовке доступны переходы к src/a и src."
+  group "Анализ репозитория / Масштаб технической карты"
+}

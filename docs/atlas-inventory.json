@@ -567,6 +567,12 @@
       "requirements": ["lens_view"]
     },
     {
+      "id": "lens_navigation",
+      "title": "Навигация по каталогам технической карты",
+      "sources": ["tools/lens/view.css", "tools/lens/view.js::mountLens"],
+      "requirements": ["lens_navigation"]
+    },
+    {
       "id": "lens_workspace",
       "title": "Техническая карта проекта",
       "sources": ["tools/company.py::App.api", "tools/company.py::App.service", "tools/lens/delivery.py::_Symbols.exact", "tools/lens/project.py::summaries", "tools/lens/project.py::view", "tools/lens/view.js::mountLens", "tools/seed.py::sample", "tools/service.py::Project._action", "web/app.js::navigation", "web/app.js::render", "web/studio-shell.css", "web/technical.js::mountTechnical", "web/technical.js::readSnapshot", "web/workspace.js::start"],

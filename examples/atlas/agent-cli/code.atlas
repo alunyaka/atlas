@@ -1336,3 +1336,120 @@ implement LensBenchmark.check_budgets {
   call runCatalogBenchmark "Сравнение с порогами производительности"
   group "Анализ репозитория / Проверка производительности каталога"
 }
+
+implement LensNavigation.enterFolder {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Открыть каталог от корня · indexFolders, openFolder"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.directFiles {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Показать файлы без подкаталогов · folderMap, nodeList"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.treeFiles {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Открыть все файлы выбранного поддерева · zoomTo, nodeList"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.preview {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Показать символы каталога и вернуться · zoomTo, travel"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.showOverview {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Вернуться к обзору текущего каталога · zoomTo, openFolder"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.descend {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Раскрыть содержимое подкаталога · openFolder, folderMap"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.paginate {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Показать следующую страницу файлов · page"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.inspectFile {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Открыть символы файла по полному пути · openFile"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.inspectSymbol {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Показать связи выбранной функции · focusNode"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.followCall {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Перейти к вызываемой функции · focusNode"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.restore {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Восстановить страницу, прокрутку и фокус · position, travel"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.reload {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Открыть связи символа из адресной строки · readState"
+  group "Анализ репозитория / Масштаб технической карты"
+}
+
+implement LensNavigation.ascend {
+  status done
+  handler "mountLens"
+  source "tools/lens/view.js"
+  at Lens
+  call lensQuery "Перейти к предку с клавиатуры или по пути · ascend, breadcrumbs"
+  group "Анализ репозитория / Масштаб технической карты"
+}
