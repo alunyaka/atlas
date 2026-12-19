@@ -7,6 +7,7 @@ component Validator "Проверка модели" {
 connection checkSelf "Сверка с исходниками" { from Member to Validator }
 input ReviewInventory "Сверить список функций"
 input CheckDeclaration "Проверить функцию JavaScript"
+input CheckShellDeclaration "Найти объявление функции в сценарии оболочки"
 input MatchTest "Сопоставить тест с диапазоном строк"
 input ReviewChange "Проверить описание PR"
 
@@ -22,6 +23,8 @@ module Integrity "Проверка самоописания" {
   transition missing Review -> Missing on ReviewInventory when "В модели нет требования из перечня" path checkSelf
   transition index Review -> Listed on ReviewInventory when "Ссылки из перечня разрешены в модели" path checkSelf
   transition resolve Listed -> Linked on CheckDeclaration path checkSelf
+  transition shell Review -> Accepted on CheckShellDeclaration when "Найдено объявление именованной функции" path checkSelf
+  transition shellMissing Review -> Rejected on CheckShellDeclaration when "Указанная функция не объявлена" path checkSelf
   transition stale Linked -> Stale on MatchTest when "Диапазон указывает на другой код" path checkSelf
   transition valid Linked -> Matched on MatchTest when "Диапазон совпадает с объявлением" path checkSelf
   transition reject Matched -> Rejected on ReviewChange when "В PR указан неизвестный ID" path checkSelf
@@ -31,8 +34,8 @@ module Integrity "Проверка самоописания" {
 requirement model_integrity "Проследить изменение до требования и проверки" {
   priority high
   text "У каждой функции из проверенного перечня есть требование или явное описание пробела. Для новых функций автор PR связывает изменение с ID в обновлённой модели. Маркер в «Самом Atlas» указывает на границы реальной функции теста."
-  transitions Integrity.missing, Integrity.index, Integrity.resolve, Integrity.stale, Integrity.valid, Integrity.reject, Integrity.accept
-  scenarios inventory_loss, marker_shift, review_unknown, review_feature
+  transitions Integrity.missing, Integrity.index, Integrity.resolve, Integrity.shell, Integrity.shellMissing, Integrity.stale, Integrity.valid, Integrity.reject, Integrity.accept
+  scenarios inventory_loss, marker_shift, review_unknown, review_feature, check_shell_source
   group "Качество / Самоописание"
   annotation "Сверка проверяет существование связей. Полноту перечня и смысл утверждений теста оценивает команда. Для технических изменений без новой функции автор объясняет причину в PR."
 }
@@ -76,5 +79,17 @@ scenario review_feature "Изменение функции отражено в �
   step reviewed: check.accept
   expect named "В указанном JS-файле найдена именованная функция верхнего уровня."
   expect traced "Указанный в PR ID соответствует обновлённой части модели."
+  group "Качество / Самоописание"
+}
+
+scenario check_shell_source "Проверить привязку к функции оболочки" {
+  priority high
+  given "В модели указан путь к скрипту .sh и имя его обработчика. Проверка читает файл без запуска скрипта."
+  use declared: Integrity
+  use absent: Integrity
+  step resolve: declared.shell
+  step reject: absent.shellMissing
+  expect found "Объявление функции вида name() { подтверждает связь."
+  expect missing "Сам по себе вызов или комментарий с именем функции не подтверждает связь."
   group "Качество / Самоописание"
 }

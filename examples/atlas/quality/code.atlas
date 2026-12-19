@@ -67,3 +67,21 @@ implement Integrity.accept {
   call checkSelf "Сверка PR с изменённой частью модели"
   group "Инструменты / Проверка PR"
 }
+
+implement Integrity.shell {
+  status done
+  handler "check_links"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "Статическая сверка функции оболочки"
+  group "Инструменты / Проверка ссылок"
+}
+
+implement Integrity.shellMissing {
+  status done
+  handler "check_links"
+  source "tools/links.py"
+  at Validator
+  call checkSelf "Отказ при отсутствии объявления в скрипте"
+  group "Инструменты / Проверка ссылок"
+}

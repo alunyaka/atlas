@@ -39,3 +39,11 @@ test changed_rule for review_feature {
   covers traced
   group "Инструменты / Проверка модели"
 }
+
+test shell_handler_links for check_shell_source {
+  runner "unittest"
+  level unit
+  target "tests/test_setup_macos.py::ShellLinkTests::test_shell_links - 293:305"
+  covers found, missing
+  group "Инструменты / Проверка модели"
+}

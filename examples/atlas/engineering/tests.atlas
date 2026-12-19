@@ -1162,3 +1162,59 @@ test dev_public_sources_2 for dev_public_sources {
   covers result2
   group "Разработка / Модульные / SampleLinkTests"
 }
+
+test macos_desktop for mac_desktop {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_desktop - 164:178"
+  covers awake, checks, isolated, preparation
+  group "Разработка / Локальное демо / macOS"
+}
+
+test macos_start for mac_start {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_start - 180:193"
+  covers afterDown, existingDemo, startDemo, login
+  group "Разработка / Локальное демо / macOS"
+}
+
+test macos_colima for mac_colima {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_colima - 195:207"
+  covers packages, colima
+  group "Разработка / Локальное демо / macOS"
+}
+
+test macos_repeat for mac_repeat {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_repeat - 209:229"
+  covers existingPlugin, retained, preserved
+  group "Разработка / Локальное демо / macOS"
+}
+
+test macos_remote for mac_remote {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_remote - 231:245"
+  covers blocked, rechecked
+  group "Разработка / Локальное демо / macOS"
+}
+
+test macos_failures for mac_failures {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_failures - 247:272"
+  covers foreignVolume, conflict, usage, tools, service
+  group "Разработка / Локальное демо / macOS"
+}
+
+test macos_internal for mac_internal {
+  runner "unittest"
+  level integration
+  target "tests/test_setup_macos.py::MacOSSetupTests::test_internal - 274:289"
+  covers configured, offline, incomplete
+  group "Разработка / Локальное демо / macOS"
+}

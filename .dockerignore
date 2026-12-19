@@ -2,6 +2,7 @@
 !Dockerfile
 !compose.internal.yaml
 !update-demo.sh
+!setup-macos.sh
 !requirements.txt
 !plugins/
 plugins/*
@@ -106,6 +107,7 @@ tools/benchmarks/*
 !tests/test_comparison.py
 !tests/test_demo_compose.py
 !tests/test_demo_update.py
+!tests/test_setup_macos.py
 !tests/test_deviation.py
 !tests/test_dsl_v1.py
 !tests/test_evidence.py

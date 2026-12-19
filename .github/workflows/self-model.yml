@@ -10,6 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  macos-setup:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check macOS setup with isolated Docker and Homebrew commands
+        run: |
+          /bin/sh -n setup-macos.sh
+          python3 -B -m unittest discover -s tests -p test_setup_macos.py -v
+
   verify:
     runs-on: ubuntu-latest
     steps:

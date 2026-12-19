@@ -1050,3 +1050,209 @@ artifact Publisher {
   file "tools/observations.py"
   file "tools/reconcile.py"
 }
+
+artifact MacSetup {
+  technology "POSIX sh / Docker Compose / Homebrew"
+  file "setup-macos.sh"
+}
+
+implement MacEnvironment.desktop {
+  status done
+  handler "prepare_docker"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Проверить установленный клиент Docker"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.homebrew {
+  status done
+  handler "install_formula"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Установить недостающие инструменты через Homebrew"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.reject {
+  status done
+  handler "check_options"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Проверить платформу и аргументы"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.noInstaller {
+  status done
+  handler "install_formula"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Остановить установку без Homebrew"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.local {
+  status done
+  handler "check_context"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Подтвердить локальный сокет Docker"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.override {
+  status done
+  handler "check_options"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Исключить выбор другого движка или сборщика"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.remote {
+  status done
+  handler "check_context"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Отклонить удалённый контекст Docker"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.plugins {
+  status done
+  handler "ensure_plugin"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Подключить Compose и Buildx без перезаписи файлов"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.incompatible {
+  status done
+  handler "prepare_docker"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Проверить поддержку compose up --wait"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.broken {
+  status done
+  handler "ensure_plugin"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Сохранить существующую ссылку на плагин при ошибке"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.closed {
+  status done
+  handler "install_formula"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Отказаться от Homebrew с внутренней конфигурацией"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.wake {
+  status done
+  handler "start_engine"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Открыть имеющийся Docker Desktop"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.switched {
+  status done
+  handler "check_context"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Остановить запуск при нелокальном адресе после старта Colima"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.engine {
+  status done
+  handler "start_engine"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Дождаться локального движка Docker"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.ready {
+  status done
+  handler "check_builder"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Проверить BuildKit в выбранном контексте"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.unavailable {
+  status done
+  handler "check_builder"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Прервать команду при недоступном BuildKit"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.verify {
+  status done
+  handler "check_demo_container"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Проверить принадлежность тома и контейнера к проекту atlas-demo"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.conflict {
+  status done
+  handler "check_demo_container"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Отклонить несовместимый том или контейнер до сборки"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.launch {
+  status done
+  handler "start_demo"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Запустить стандартное демо"
+  call startMacDemo "compose up --wait и tools.local_demo"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.internal {
+  status done
+  handler "demo_compose"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Применить локальные настройки сборки"
+  call startMacDemo "Использовать окружение и оба файла Compose"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.failedLaunch {
+  status done
+  handler "start_demo"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Начать запуск демо"
+  call startMacDemo "Остановиться при ошибке compose up"
+  group "Разработка / Локальное демо / macOS"
+}
+
+implement MacEnvironment.missing {
+  status done
+  handler "check_options"
+  source "setup-macos.sh"
+  at MacSetup
+  call setupMac "Остановиться при неполном комплекте внутренних источников"
+  group "Разработка / Локальное демо / macOS"
+}

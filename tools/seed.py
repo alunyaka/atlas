@@ -73,6 +73,7 @@ SAMPLE_LINKS = {
         "tests/test_audit_api.py": "a6556427d116bb01d4c6f8cd65fe0709d14fc7e0",
         "tests/test_company.py": "ed6c436a82f63e2ed4481af55f4337b1603831b7",
         "tests/test_comparison.py": "eae09e83e58218894cc141df238f30180ac30483",
+        "tests/test_setup_macos.py": "58b4fcdaf24d6ca06ca6ebba66160d69f4608a28",
         "tests/test_demo_compose.py": "cfaba0d09143c70156d1a4cc0fd0644a5c7eaaa4",
         "tests/test_demo_update.py": "64aac0aa253637e421d32652c8e60d8aec40bb30",
         "tests/test_deviation.py": "becb46fe3c12df7f9d9bb4053f7ceed032edb1eb",
@@ -363,13 +364,18 @@ def sample(state, name, title, *, audit_demo=True):
         )
         if name == "atlas":
             # The demo grants code access only under tools/ and web/. Use the
-            # installed dependency pins there without widening existing grants.
+            # installed dependency pins and setup script there without widening grants.
             runtime = Path(work) / "tools/runtime"
             runtime.mkdir()
             shutil.copyfile(repo / "requirements.txt", runtime / "requirements.txt")
+            shutil.copyfile(repo / "setup-macos.sh", runtime / "setup-macos.sh")
             build = destination / "engineering/code.atlas"
             build.write_text(build.read_text(encoding="utf-8").replace(
                 'file "requirements.txt"', 'file "tools/runtime/requirements.txt"'
+            ).replace(
+                'file "setup-macos.sh"', 'file "tools/runtime/setup-macos.sh"'
+            ).replace(
+                'source "setup-macos.sh"', 'source "tools/runtime/setup-macos.sh"'
             ), encoding="utf-8")
             release = [destination / "release" / f"{layer}.atlas" for layer in ("analysis", "code", "tests")]
             binding = destination / "audit-demo/binding.atlas"

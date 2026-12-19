@@ -1774,3 +1774,225 @@ scenario dev_public_sources "Проверка публичных исходни�
   expect result2 "При изменении или удалении файла исчезают ссылки всех его методов. Ссылки на неизменённые файлы сохраняются."
   group "Разработка / Открыть точные строки теста на GitHub"
 }
+
+# Подготовка локального демо на macOS
+
+component MacSetup "Настройка macOS" {
+  kind service parent Clients
+  annotation "Из копии Atlas пользователь выполняет sh setup-macos.sh. Скрипт проверяет локальную среду и только по флагу --start запускает демо в Docker Compose."
+}
+connection setupMac "Подготовка локального Docker" { from Member to MacSetup protocol "CLI" }
+connection startMacDemo "Запуск локального демо" { from MacSetup to Api protocol "Docker Compose" }
+
+input PrepareMac "Подготовить окружение на macOS"
+input CheckMacDocker "Проверить адрес локального Docker"
+input SelectMacPlugins "Настроить Compose и Buildx"
+input VerifyMacEngine "Проверить локальный движок"
+input VerifyMacBuilder "Проверить BuildKit"
+input VerifyMacDemo "Проверить контейнер и том демо"
+input RunMacDemo "Запустить демо с --start"
+
+module MacEnvironment "Установка на macOS" {
+  initial Requested "Команда запущена"
+  state Available "Клиент Docker доступен"
+  state Local "Проверен локальный контекст"
+  state Plugins "Плагины готовы"
+  state Engine "Движок отвечает"
+  state Ready "Сборка доступна"
+  state Verified "Можно запускать демо"
+  final Started "Демо запущено"
+  final Stopped "Команда остановлена"
+  transition desktop Requested -> Available on PrepareMac when "Docker уже установлен" path setupMac
+  transition homebrew Requested -> Available on PrepareMac when "Инструменты можно установить через имеющийся Homebrew" path setupMac
+  transition reject Requested -> Stopped on PrepareMac when "Платформа или параметры не поддерживаются" path setupMac
+  transition noInstaller Requested -> Stopped on PrepareMac when "Клиент Docker не найден, Homebrew недоступен или вернул ошибку" path setupMac
+  transition local Available -> Local on CheckMacDocker when "Адрес указывает на локальный сокет" path setupMac
+  transition override Requested -> Stopped on CheckMacDocker when "Задан внешний адрес или сборщик через переменные окружения" path setupMac
+  transition remote Available -> Stopped on CheckMacDocker when "В выбранном контексте адрес не является локальным сокетом" path setupMac
+  transition plugins Local -> Plugins on SelectMacPlugins when "Доступны Compose с --wait и Buildx" path setupMac
+  transition incompatible Local -> Stopped on SelectMacPlugins when "Проверка Compose не пройдена" path setupMac
+  transition broken Local -> Stopped on SelectMacPlugins when "Существующая ссылка на плагин повреждена" path setupMac
+  transition closed Local -> Stopped on SelectMacPlugins when "Нужен плагин, но установка через Homebrew отключена для внутренних источников" path setupMac
+  transition engine Plugins -> Engine on VerifyMacEngine when "Движок доступен или запущена локальная Colima" path setupMac
+  transition wake Plugins -> Engine on VerifyMacEngine when "Нужно открыть установленный Docker Desktop" path setupMac
+  transition switched Plugins -> Stopped on VerifyMacEngine when "При запуске адрес нового контекста оказался нелокальным" path setupMac
+  transition ready Engine -> Ready on VerifyMacBuilder when "Локальный сборщик использует драйвер docker и находится в состоянии running" path setupMac
+  transition unavailable Engine -> Stopped on VerifyMacBuilder when "Сборщик недоступен" path setupMac
+  transition verify Ready -> Verified on VerifyMacDemo when "Том и контейнер отсутствуют или соответствуют локальному демо" path setupMac
+  transition conflict Ready -> Stopped on VerifyMacDemo when "Метки тома, подключённый том или состав файлов Compose несовместимы с демо" path setupMac
+  transition launch Verified -> Started on RunMacDemo when "Используется стандартная сборка" path setupMac, startMacDemo
+  transition internal Verified -> Started on RunMacDemo when "Подготовлен полный комплект внутренних источников" path setupMac, startMacDemo
+  transition failedLaunch Verified -> Stopped on RunMacDemo when "Сборка или запуск Compose завершились ошибкой" path setupMac, startMacDemo
+  transition missing Requested -> Stopped on RunMacDemo when "Локальный комплект внутренних источников неполный" path setupMac
+}
+
+requirement setup_macos "Подготовка и запуск Atlas на macOS" {
+  priority high
+  text "Команда sh setup-macos.sh готовит локальную среду без sudo. Она использует имеющийся Docker или устанавливает недостающие инструменты через доступный Homebrew. Запуск демо требует --start и допускается только для проекта atlas-demo. Чужой контейнер или том подменять нельзя. Скрипт не должен направлять команды на удалённый Docker, удалять тома или заменять пользовательские настройки."
+  transitions MacEnvironment.desktop, MacEnvironment.homebrew, MacEnvironment.reject, MacEnvironment.noInstaller, MacEnvironment.local, MacEnvironment.override, MacEnvironment.remote, MacEnvironment.plugins, MacEnvironment.incompatible, MacEnvironment.broken, MacEnvironment.closed, MacEnvironment.engine, MacEnvironment.wake, MacEnvironment.switched, MacEnvironment.ready, MacEnvironment.unavailable, MacEnvironment.verify, MacEnvironment.conflict, MacEnvironment.launch, MacEnvironment.internal, MacEnvironment.failedLaunch, MacEnvironment.missing
+  scenarios mac_desktop, mac_start, mac_colima, mac_repeat, mac_remote, mac_failures, mac_internal
+  group "Разработка / Локальное демо"
+  annotation "В автоматических сценариях команды платформы и Docker подменены в изолированном PATH. Фактическую установку на Mac и запуск контейнеров проверяют отдельно."
+}
+
+scenario mac_desktop "Подготовить уже установленный Docker Desktop" {
+  priority high
+  given "Пользователь запускает скрипт без параметров с работающим и остановленным Docker Desktop."
+  use asleep: MacEnvironment
+  use setup: MacEnvironment
+  step desktop: setup.desktop
+  step local: setup.local
+  step plugins: setup.plugins
+  step engine: setup.engine
+  step ready: setup.ready
+  step installed: asleep.desktop
+  step validate: asleep.local
+  step connected: asleep.plugins
+  step startDesktop: asleep.wake
+  step checked: asleep.ready
+  expect awake "Для остановленного Docker Desktop запрошено открытие приложения. Запуск демо не запрошен."
+  expect checks "Проверены Compose с поддержкой --wait, Buildx и доступность BuildKit для локального контекста desktop-linux."
+  expect isolated "Buildx использует временный каталог конфигурации. После проверки каталог удалён."
+  expect preparation "Скрипт не запускает Homebrew, Colima или демо и не меняет config.json."
+  group "Разработка / Локальное демо / macOS"
+}
+
+scenario mac_start "Запустить демо одной командой" {
+  priority high
+  given "Копия Atlas находится в каталоге с пробелами. При первом вызове --start задан ATLAS_DEMO_PORT=3177. Пользователь повторяет запуск с томом после down и с существующим контейнером демо."
+  use setup: MacEnvironment
+  step desktop: setup.desktop
+  step local: setup.local
+  step plugins: setup.plugins
+  step engine: setup.engine
+  step ready: setup.ready
+  step verify: setup.verify
+  step launch: setup.launch
+  expect afterDown "Перед запросом контейнера проверены метки сохранённого тома atlas-demo_demo-data. При совпадении меток после down запуск разрешён."
+  expect existingDemo "Повторный запуск с контейнером демо разрешён после проверки параметров контейнера."
+  expect startDemo "Из каталога Atlas вызван Docker Compose для compose.demo.yaml со сборкой, фоновым запуском и ожиданием готовности. Даже с COMPOSE_PROJECT_NAME=atlas выбран проект atlas-demo."
+  expect login "После запуска скрипт вызывает tools.local_demo и показывает адрес http://127.0.0.1:3177/."
+  group "Разработка / Локальное демо / macOS"
+}
+
+scenario mac_colima "Подготовить окружение через Homebrew и Colima" {
+  priority high
+  given "В системе есть Homebrew. Не хватает клиента Docker, Compose, Buildx и Colima."
+  use setup: MacEnvironment
+  step install: setup.homebrew
+  step local: setup.local
+  step plugins: setup.plugins
+  step engine: setup.engine
+  step ready: setup.ready
+  expect packages "Через Homebrew запрошены docker, docker-compose, docker-buildx и colima."
+  expect colima "Созданы ссылки на плагины. Команда запуска Colima включает флаги --activate=false и --save-config=false. Для её контекста выполняется проверка BuildKit."
+  group "Разработка / Локальное демо / macOS"
+}
+
+scenario mac_repeat "Повторить подготовку рабочего окружения" {
+  priority high
+  given "Docker, Colima и docker-compose уже установлены. Пользователь запрашивает --start, повторяет подготовку без запуска с DOCKER_CONTEXT=colima и проверяет случай с повреждённой ссылкой."
+  use damaged: MacEnvironment
+  use first: MacEnvironment
+  use setup: MacEnvironment
+  step client: first.desktop
+  step localFirst: first.local
+  step pluginsFirst: first.plugins
+  step engineFirst: first.engine
+  step prepared: first.ready
+  step verified: first.verify
+  step launch: first.launch
+  step desktop: setup.desktop
+  step local: setup.local
+  step plugins: setup.plugins
+  step engine: setup.engine
+  step ready: setup.ready
+  step third: damaged.desktop
+  step inspect: damaged.local
+  step broken: damaged.broken
+  expect existingPlugin "При первом запуске подключён docker-compose из PATH. Homebrew устанавливает только docker-buildx. Демо запускается через Colima."
+  expect retained "При повреждённой ссылке на плагин Compose скрипт оставляет её на месте и останавливается."
+  expect preserved "Повтор сохраняет конфигурацию Docker и ссылки на плагины. Установка инструментов и запуск Colima повторно не вызываются."
+  group "Разработка / Локальное демо / macOS"
+}
+
+scenario mac_remote "Остановить команду при удалённом Docker" {
+  priority critical
+  given "Заданы DOCKER_HOST, BUILDKIT_HOST или BUILDX_BUILDER либо выбран удалённый контекст."
+  use setup: MacEnvironment
+  use started: MacEnvironment
+  use context: MacEnvironment
+  step refuse: setup.override
+  step available: context.desktop
+  step inspect: context.remote
+  step retry: started.desktop
+  step local: started.local
+  step plugins: started.plugins
+  step recheck: started.switched
+  expect blocked "При внешней настройке или удалённом адресе скрипт отказывается от запуска до обращения к движку."
+  expect rechecked "Перед повторным обращением к движку проверен адрес контекста Colima. При нелокальном адресе команда остановлена."
+  group "Разработка / Локальное демо / macOS"
+}
+
+scenario mac_failures "Объяснить, почему подготовка не завершена" {
+  priority high
+  given "Пользователь проверяет ошибки подготовки и запуска, в том числе несовместимый том или контейнер."
+  use environment: MacEnvironment
+  use installation: MacEnvironment
+  use compose: MacEnvironment
+  use builder: MacEnvironment
+  use service: MacEnvironment
+  use occupied: MacEnvironment
+  step refuse: environment.reject
+  step install: installation.noInstaller
+  step desktop: compose.desktop
+  step local: compose.local
+  step incompatible: compose.incompatible
+  step retry: builder.desktop
+  step localAgain: builder.local
+  step plugins: builder.plugins
+  step engine: builder.engine
+  step unavailable: builder.unavailable
+  step startAgain: service.desktop
+  step serviceLocal: service.local
+  step servicePlugins: service.plugins
+  step serviceEngine: service.engine
+  step serviceReady: service.ready
+  step verified: service.verify
+  step stop: service.failedLaunch
+  step conflictClient: occupied.desktop
+  step conflictLocal: occupied.local
+  step conflictPlugins: occupied.plugins
+  step conflictEngine: occupied.engine
+  step conflictReady: occupied.ready
+  step refuseConflict: occupied.conflict
+  expect foreignVolume "При чужих метках тома скрипт останавливается до запроса контейнера через Compose."
+  expect conflict "Скрипт не вызывает compose up при другом томе, серверной конфигурации, лишнем файле Compose или попытке перейти с внутренней сборки на публичную."
+  expect usage "Ошибочный параметр, неподдерживаемая ОС и отсутствие необходимого Homebrew приводят к остановке. При ошибке brew install docker демо не запускается."
+  expect tools "При несовместимой версии Compose, ошибке BuildKit или диагностике Error от Buildx даже с кодом выхода 0 сборка не начинается."
+  expect service "Если запуск через Compose завершился ошибкой, команда вернула ошибку без запуска помощника tools.local_demo."
+  group "Разработка / Локальное демо / macOS"
+}
+
+scenario mac_internal "Запустить демо с внутренними источниками" {
+  priority high
+  given "При --start пользователь проверяет полный и неполный комплекты .atlas-build."
+  use configured: MacEnvironment
+  use incomplete: MacEnvironment
+  use limited: MacEnvironment
+  step desktop: configured.desktop
+  step local: configured.local
+  step plugins: configured.plugins
+  step engine: configured.engine
+  step ready: configured.ready
+  step verify: configured.verify
+  step launch: configured.internal
+  step limited: limited.desktop
+  step confirmed: limited.local
+  step stopped: limited.closed
+  step missing: incomplete.missing
+  expect configured "Для нового и действующего демо команды ps, up и exec используют compose.demo.yaml, compose.internal.yaml и .atlas-build/build.env. Значение секрета не напечатано."
+  expect offline "С внутренними настройками отсутствующий плагин не устанавливается через Homebrew, сборка не начинается."
+  expect incomplete "При неполной настройке скрипт не запускает сборку из публичных источников."
+  group "Разработка / Локальное демо / macOS"
+}

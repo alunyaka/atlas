@@ -1,4 +1,4 @@
-"""Статическая проверка маркеров и обработчиков Python и JS без исполнения кода проекта."""
+"""Статическая проверка маркеров и обработчиков Python, JS и shell без исполнения кода проекта."""
 
 import ast
 import re
@@ -231,11 +231,21 @@ def check_links(model, repo_root):
     def javascript(name):
         return _js_symbols(_file(root, name))
 
+    @cache
+    def shell(name):
+        # Match the documented, line-based POSIX convention. Never source project files.
+        script = _file(root, name).read_text(encoding="utf-8-sig")
+        return set(re.findall(r"^([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\([ \t]*\)[ \t]*\{[ \t]*$", script, re.M))
+
     def implementation(binding):
         source, handler = binding.get("source"), binding["handler"]
         if source:
             _file(root, source)
         if not handler:
+            return
+        if source and source.endswith(".sh"):
+            if handler not in shell(source):
+                raise ValueError(f"нет объявления shell-функции {handler!r} в {source!r}")
             return
         if source and source.endswith(".js"):
             if handler not in javascript(source):
