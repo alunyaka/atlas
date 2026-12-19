@@ -3,6 +3,7 @@ from collections import defaultdict
 from pathlib import PurePosixPath
 import re
 
+from .blob_cache import parse
 from .core import digest
 
 LANG = {".ts": "typescript", ".tsx": "typescript", ".java": "java", ".scala": "scala"}
@@ -79,7 +80,7 @@ def _imports(tokens, language):
 
 def _matches(imported, package):
     if package["ecosystem"] == "npm":
-        return "explicit" if imported == package["name"] else None
+        return "explicit" if imported == digest(package["name"]) else None
     group = package.get("group", "").lower()
     name = re.sub(r"_\d+(?:\.\d+)?$", "", package["name"].lower())
     prefix = _JVM.get((group, name))
@@ -90,21 +91,27 @@ def _matches(imported, package):
     return None
 
 
-def _bindings(graph, path, syntax, language, dependencies):
+def _bindings(graph, path, imports, jdbc, language, dependencies):
     source = f"file:{path}"
     folder = PurePosixPath(path)
     ecosystem = "npm" if language == "typescript" else "maven"
     packages = next((dependencies[str(root), ecosystem] for root in folder.parents
                      if (str(root), ecosystem) in dependencies), [])
-    for imported, i in _imports(syntax.tokens, language):
+    for imported, line in imports:
         choices = [(pkg["id"], _matches(imported, pkg)) for pkg in packages]
         matches = [(key, status) for key, status in choices if status == "explicit"] or [
             (key, status) for key, status in choices if status]
         if len(matches) == 1:
-            graph.edge(source, matches[0][0], "imports", line=syntax.lines[i],
+            graph.edge(source, matches[0][0], "imports", line=line,
                        certainty=matches[0][1], evidence="import")
-    if language == "typescript":
-        return
+    for name, line in jdbc:
+        key = f"tech:{path}::{name}"
+        if key not in graph.nodes:
+            graph.node(key, "technology", name, path, line, protocol="jdbc")
+        graph.edge(source, key, "uses", line=line, evidence="jdbc", certainty="explicit")
+
+
+def _jdbc(syntax):
     for i, word in enumerate(syntax.tokens):
         if i < 2 or syntax.tokens[i - 1] != "(":
             continue
@@ -112,16 +119,13 @@ def _bindings(graph, path, syntax, language, dependencies):
             continue
         match = _JDBC.match(word)
         if match and syntax.tokens[i + 1:i + 2] in ([")"], [","]):
-            name = match[1].lower()
-            key = f"tech:{path}::{name}"
-            if key not in graph.nodes:
-                graph.node(key, "technology", name, path, syntax.lines[i], protocol="jdbc")
-            graph.edge(source, key, "uses", line=syntax.lines[i], evidence="jdbc", certainty="explicit")
+            yield match[1].lower(), syntax.lines[i]
 
 
-def _symbols(graph, path, language, syntax):
+def _symbols(syntax, language):
     tokens, lines, pairs = syntax.tokens, syntax.lines, syntax.pairs
     owners = []
+    index = 0
     for i, token in enumerate(tokens[:-1]):
         while owners and owners[-1][0] < i:
             owners.pop()
@@ -161,19 +165,25 @@ def _symbols(graph, path, language, syntax):
             while end + 1 < len(tokens) and lines[end + 1] == lines[end] and tokens[end + 1] not in (";", "}"):
                 end += 1
         owner = owners[-1][1] if owners else None
-        symbol = "::".join([owner["symbol"], name]) if owner else name
-        kind = "class" if declared else "method" if owner else "function"
+        kind = "class" if declared else "method" if owner is not None else "function"
         signature = " ".join(t if not t.startswith(("'", '"', "\x60")) else "…" for t in tokens[i:pos])
-        key = f"{language}:{path}::{symbol}"
-        if key in graph.nodes:
-            key += "@" + digest(signature)[:16]
-        node = graph.node(key, kind, symbol.replace("::", "."), path, lines[i], lines[end],
-                          language=language, symbol=symbol, signature=signature,
-                          digest=digest(tokens[pos:end + 1]), evidence="lexical")
-        if owner:
-            graph.edge(owner["id"], key, "contains")
+        yield name, kind, owner, lines[i], lines[end], signature, digest(tokens[pos:end + 1])
         if declared and tokens[pos:pos + 1] == ["{"]:
-            owners.append((end, node))
+            owners.append((end, index))
+        index += 1
+
+
+def _declarations(text, path):
+    language = LANG[PurePosixPath(path).suffix.lower()]
+    try:
+        syntax = Syntax(text)
+    except ValueError:
+        return None
+    # TypeScript can import arbitrary literal strings, including private URLs.
+    # Their hash is sufficient for comparison with the current package names.
+    ts = language == "typescript"
+    imports = [(digest(name) if ts else name, syntax.lines[i]) for name, i in _imports(syntax.tokens, language)]
+    return imports, [] if ts else list(_jdbc(syntax)), list(_symbols(syntax, language))
 
 
 def source_files(files, graph):
@@ -186,10 +196,20 @@ def source_files(files, graph):
         if not language:
             continue
         graph.nodes["file:" + path]["language"] = language
-        try:
-            syntax = Syntax(text)
-        except ValueError:
+        facts = parse(graph, language, path, text, _declarations)
+        if facts is None:
             graph.issue(path, "Исходник не разобран. Проверьте синтаксис, размер и вложенность")
             continue
-        _bindings(graph, path, syntax, language, dependencies)
-        _symbols(graph, path, language, syntax)
+        imports, jdbc, rows = facts
+        _bindings(graph, path, imports, jdbc, language, dependencies)
+        symbols = []
+        for name, kind, owner, start, end, signature, body in rows:
+            symbol = symbols[owner][0] + "::" + name if owner is not None else name
+            key = f"{language}:{path}::{symbol}"
+            if key in graph.nodes:
+                key += "@" + digest(signature)[:16]
+            graph.node(key, kind, symbol.replace("::", "."), path, start, end,
+                       language=language, symbol=symbol, signature=signature, digest=body, evidence="lexical")
+            if owner is not None:
+                graph.edge(symbols[owner][1], key, "contains")
+            symbols.append((symbol, key))

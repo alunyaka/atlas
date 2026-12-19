@@ -1446,3 +1446,278 @@ scenario lens_index_check_catalog_background "Дождаться готовно�
   expect result "Поиск gunicorn при первой индексации обновляется сам. Пока готовится следующая версия, видны прежний результат и его дата. После обновления SHA меняется, фильтр остаётся на месте, сброс показывает все три сервиса."
   group "Анализ репозитория / Фоновый индекс каталога"
 }
+
+# Индексация и поиск в крупных проектах
+
+component IndexWorker "Процесс анализа" {
+  kind service parent Server
+  annotation "Получает файлы выбранной ревизии для подготовки поискового индекса."
+}
+component CatalogIndex "catalog_index" {
+  kind table parent Storage
+  annotation "Состояние и сохранённые результаты по проектам и областям доступа."
+}
+component CatalogServices "catalog_services" { kind table parent Storage }
+component CatalogPackages "catalog_packages" { kind table parent Storage }
+component CatalogImports "catalog_imports" { kind table parent Storage }
+connection selectCatalogServices "Сервисы для области доступа" { from CatalogIndex to CatalogServices }
+connection matchCatalogPackages "Пакеты и версии" { from CatalogServices to CatalogPackages }
+connection resolveCatalogImports "Связь с исходным файлом" { from CatalogPackages to CatalogImports }
+connection startIndexAnalysis "Анализ для каталога" { from Lens to IndexWorker }
+connection queryCatalogIndex "Выборка по правам и фильтрам" { from Lens to CatalogIndex }
+connection runCatalogBenchmark "Проверка каталога в CI" { from Lens to Api }
+
+module LensIncremental "Повторное использование разбора" {
+  initial Ready "Выбрана новая ревизия"
+  final Reviewed "Зависимости сопоставлены"
+  transition check_paths Ready -> Reviewed on ReadSnapshot when "Отобрать тысячи разрешённых путей" path callProject, analyzeProject
+  transition check_python Ready -> Reviewed on ReadSnapshot when "Пересчитать вызовы после изменения и удаления модуля" path callProject, analyzeProject
+  transition check_identity Ready -> Reviewed on ReadSnapshot when "Различить одинаковый текст в разных местах проекта" path callProject, analyzeProject
+  transition check_javascript Ready -> Reviewed on ReadSnapshot when "Повторно использовать результат разбора JavaScript" path callProject, analyzeProject
+  transition check_sources Ready -> Reviewed on ReadSnapshot when "Перепривязать импорты после изменения манифеста" path callProject, analyzeProject
+  transition check_sql Ready -> Reviewed on ReadSnapshot when "Обновить связи ORM и SQL с таблицами" path callProject, analyzeProject
+  transition check_failure Ready -> Reviewed on ReadSnapshot when "Продолжить работу при повреждении кеша" path callProject, analyzeProject
+}
+
+requirement lens_incremental "Повторное использование разбора" {
+  priority high
+  text "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  transitions LensIncremental.check_paths, LensIncremental.check_python, LensIncremental.check_identity, LensIncremental.check_javascript, LensIncremental.check_sources, LensIncremental.check_sql, LensIncremental.check_failure
+  scenarios lens_incremental_check_paths, lens_incremental_check_python, lens_incremental_check_identity, lens_incremental_check_javascript, lens_incremental_check_sources, lens_incremental_check_sql, lens_incremental_check_failure
+  group "Анализ репозитория"
+}
+
+scenario lens_incremental_check_paths "Отобрать тысячи разрешённых путей" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_paths
+  expect result "Точные пути отбираются без повторного обхода дерева для каждого файла. При выборе каталога учитываются его вложенные файлы, соседние пути исключены. Пропущенные пути отмечены."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+scenario lens_incremental_check_python "Пересчитать вызовы после изменения и удаления модуля" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_python
+  expect result "При правке одного файла Python повторный разбор ограничен изменённым файлом. Связи отражают новый вызов. Ссылок на удалённый обработчик не остаётся."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+scenario lens_incremental_check_identity "Различить одинаковый текст в разных местах проекта" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_identity
+  expect result "Разбор учитывает путь, содержимое и версию анализатора. Результаты для индекса Git и рабочей копии соответствуют их содержимому. Чужой файл за пределами выборки отсутствует."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+scenario lens_incremental_check_javascript "Повторно использовать результат разбора JavaScript" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_javascript
+  expect result "Для файлов JS и MJS доступны сохранённые результаты. Сведения об ошибках не пропадают при повторном обращении."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+scenario lens_incremental_check_sources "Перепривязать импорты после изменения манифеста" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_sources
+  expect result "Для Java, Scala и TypeScript сохраняются результаты локального разбора. Изменение манифеста приводит к повторному сопоставлению зависимостей с учётом новой версии."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+scenario lens_incremental_check_sql "Обновить связи ORM и SQL с таблицами" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_sql
+  expect result "Сохранённые сведения о вызовах Python позволяют заново сопоставить ORM и статические запросы с текущими таблицами. Значения из текста запроса не попадают в кеш."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+scenario lens_incremental_check_failure "Продолжить работу при повреждении кеша" {
+  priority high
+  given "Индексатор повторно использует разбор неизменившихся исходников. При смене контекста или версии анализатора результат должен совпадать с чистой сборкой в той же области доступа."
+  use project: LensIncremental
+  step inspect: project.check_failure
+  expect result "При недоступном или испорченном кеше итоговый граф совпадает с чистым анализом. Файл кеша не создаётся в анализируемом репозитории."
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+module LensLargeGraph "Анализ крупных репозиториев" {
+  initial Ready "Выбраны каталоги"
+  final Reviewed "Снимок проверен"
+  transition check_modules Ready -> Reviewed on ReadSnapshot when "Связать оплату и сохранение заказа в разных каталогах" path lensQuery
+  transition check_bounds Ready -> Reviewed on ReadSnapshot when "Применить общие ограничения к нескольким модулям" path lensQuery
+  transition check_scale Ready -> Reviewed on ReadSnapshot when "Найти импорт пакета в графе из 64 модулей" path lensQuery
+}
+
+requirement lens_large_graph "Анализ крупных репозиториев" {
+  priority high
+  text "Снимок сохраняет общие идентификаторы и связи между каталогами крупного проекта. Ограничения на объём и размер графа действуют на весь снимок."
+  transitions LensLargeGraph.check_modules, LensLargeGraph.check_bounds, LensLargeGraph.check_scale
+  scenarios lens_large_graph_check_modules, lens_large_graph_check_bounds, lens_large_graph_check_scale
+  group "Анализ репозитория"
+}
+
+scenario lens_large_graph_check_modules "Связать оплату и сохранение заказа в разных каталогах" {
+  priority high
+  given "Снимок сохраняет общие идентификаторы и связи между каталогами крупного проекта. Ограничения на объём и размер графа действуют на весь снимок."
+  use project: LensLargeGraph
+  step inspect: project.check_modules
+  expect result "Функция send из billing/pay.py вызывает save из store/orders.py. Повтор одного вызова не создаёт дубликат, а другая строка учитывается отдельно. Неразрешённые концы связей отмечены как неполный анализ."
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+scenario lens_large_graph_check_bounds "Применить общие ограничения к нескольким модулям" {
+  priority high
+  given "Снимок сохраняет общие идентификаторы и связи между каталогами крупного проекта. Ограничения на объём и размер графа действуют на весь снимок."
+  use project: LensLargeGraph
+  step inspect: project.check_bounds
+  expect result "Точный дубликат не расходует лимит. При превышении общего числа объектов, числа связей или их объёма анализ останавливается с диагностикой."
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+scenario lens_large_graph_check_scale "Найти импорт пакета в графе из 64 модулей" {
+  priority high
+  given "Снимок сохраняет общие идентификаторы и связи между каталогами крупного проекта. Ограничения на объём и размер графа действуют на весь снимок."
+  use project: LensLargeGraph
+  step inspect: project.check_scale
+  expect result "В снимке 60 002 объекта и 180 004 связи. Вызов из последнего объекта в первый и путь до пакета db доступны без признака неполноты."
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+module LensIndexProcess "Отдельный процесс для анализа" {
+  initial Ready "Индекс требует обновления"
+  final Reviewed "Сборка завершена"
+  transition check_isolated_reuse Ready -> Reviewed on ReadSnapshot when "Обновить SHA без изменений в разрешённых файлах" path callProject, analyzeProject, startIndexAnalysis
+  transition check_change_and_corruption Ready -> Reviewed on ReadSnapshot when "Изменить обработчик и повредить сохранённый результат" path callProject, analyzeProject, startIndexAnalysis
+  transition check_timeout_keeps_previous_revision Ready -> Reviewed on ReadSnapshot when "Прервать анализ по тайм-ауту и повторить его" path callProject, analyzeProject, startIndexAnalysis
+}
+
+requirement lens_index_process "Отдельный процесс для анализа" {
+  priority high
+  text "Atlas выполняет тяжёлый анализ отдельно от процесса, который отвечает на запросы. При ошибке сборки каталог сохраняет предыдущие доступные сведения и сообщает о сбое."
+  transitions LensIndexProcess.check_isolated_reuse, LensIndexProcess.check_change_and_corruption, LensIndexProcess.check_timeout_keeps_previous_revision
+  scenarios lens_index_process_check_isolated_reuse, lens_index_process_check_change_and_corruption, lens_index_process_check_timeout_keeps_previous_revision
+  group "Анализ репозитория"
+}
+
+scenario lens_index_process_check_isolated_reuse "Обновить SHA без изменений в разрешённых файлах" {
+  priority high
+  given "Atlas выполняет тяжёлый анализ отдельно от процесса, который отвечает на запросы. При ошибке сборки каталог сохраняет предыдущие доступные сведения и сообщает о сбое."
+  use project: LensIndexProcess
+  step inspect: project.check_isolated_reuse
+  expect result "У анализатора свой идентификатор процесса. Пустой коммит позволяет повторно использовать сведения с новой ревизией. При ограничении области только тестами сведения о коде не переносятся."
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+scenario lens_index_process_check_change_and_corruption "Изменить обработчик и повредить сохранённый результат" {
+  priority high
+  given "Atlas выполняет тяжёлый анализ отдельно от процесса, который отвечает на запросы. При ошибке сборки каталог сохраняет предыдущие доступные сведения и сообщает о сбое."
+  use project: LensIndexProcess
+  step inspect: project.check_change_and_corruption
+  expect result "После изменения файла и после повреждения сохранённого снимка анализатор строит сведения заново. Они совпадают с результатом без кеша."
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+scenario lens_index_process_check_timeout_keeps_previous_revision "Прервать анализ по тайм-ауту и повторить его" {
+  priority high
+  given "Atlas выполняет тяжёлый анализ отдельно от процесса, который отвечает на запросы. При ошибке сборки каталог сохраняет предыдущие доступные сведения и сообщает о сбое."
+  use project: LensIndexProcess
+  step inspect: project.check_timeout_keeps_previous_revision
+  expect result "При ошибке времени ожидания предыдущая выборка сохранена со статусом failed. Повторная сборка завершается в состоянии ready."
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+module LensCatalogSql "Поиск по индексу SQLite" {
+  initial Ready "Получен запрос"
+  final Reviewed "Результат проверен"
+  transition check_equivalent_search Ready -> Reviewed on ReadSnapshot when "Найти библиотеку и проследить её использование" path callProject, analyzeProject, queryCatalogIndex, selectCatalogServices, matchCatalogPackages, resolveCatalogImports
+  transition check_scopes Ready -> Reviewed on ReadSnapshot when "Проверить видимость кода и тестов в разных репозиториях" path callProject, analyzeProject, queryCatalogIndex, selectCatalogServices, matchCatalogPackages
+  transition check_rebuild Ready -> Reviewed on ReadSnapshot when "Прервать замену пакетов в SQLite и повторить обновление" path callProject, analyzeProject, queryCatalogIndex, selectCatalogServices, matchCatalogPackages
+  transition check_scale Ready -> Reviewed on ReadSnapshot when "Найти пакет последнего из ста проектов" path callProject, analyzeProject, queryCatalogIndex, selectCatalogServices, matchCatalogPackages
+}
+
+requirement lens_catalog_sql "Поиск по индексу SQLite" {
+  priority high
+  text "Каталог отбирает сведения по правам и фильтрам до загрузки подробностей. Состав выдачи, связи, версии и разбиение на страницы не должны меняться из-за ускорения поиска."
+  transitions LensCatalogSql.check_equivalent_search, LensCatalogSql.check_scopes, LensCatalogSql.check_rebuild, LensCatalogSql.check_scale
+  scenarios lens_catalog_sql_check_equivalent_search, lens_catalog_sql_check_scopes, lens_catalog_sql_check_rebuild, lens_catalog_sql_check_scale
+  group "Анализ репозитория"
+}
+
+scenario lens_catalog_sql_check_equivalent_search "Найти библиотеку и проследить её использование" {
+  priority high
+  given "Каталог отбирает сведения по правам и фильтрам до загрузки подробностей. Состав выдачи, связи, версии и разбиение на страницы не должны меняться из-за ускорения поиска."
+  use project: LensCatalogSql
+  step inspect: project.check_equivalent_search
+  expect result "Сервисы, пакеты и карта совпадают с результатами чтения полных документов при фильтрации и разбиении на страницы. Для псевдонима MySQL доступны доказательства за пределами первых пяти примеров файлов."
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+scenario lens_catalog_sql_check_scopes "Проверить видимость кода и тестов в разных репозиториях" {
+  priority high
+  given "Каталог отбирает сведения по правам и фильтрам до загрузки подробностей. Состав выдачи, связи, версии и разбиение на страницы не должны меняться из-за ускорения поиска."
+  use project: LensCatalogSql
+  step inspect: project.check_scopes
+  expect result "Смена прав меняет счётчики и выдачу сервисов, пакетов и карты. Закрытый проект отсутствует. Сведения о каждом слое видны только при доступе к нему."
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+scenario lens_catalog_sql_check_rebuild "Прервать замену пакетов в SQLite и повторить обновление" {
+  priority high
+  given "Каталог отбирает сведения по правам и фильтрам до загрузки подробностей. Состав выдачи, связи, версии и разбиение на страницы не должны меняться из-за ускорения поиска."
+  use project: LensCatalogSql
+  step inspect: project.check_rebuild
+  expect result "После сбоя сохранены прежний SHA и признак устаревания. После замены старый пакет исчезает из списка, пакетов и карты. Смена основной ветки закрывает прежнюю выборку."
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+scenario lens_catalog_sql_check_scale "Найти пакет последнего из ста проектов" {
+  priority high
+  given "Каталог отбирает сведения по правам и фильтрам до загрузки подробностей. Состав выдачи, связи, версии и разбиение на страницы не должны меняться из-за ускорения поиска."
+  use project: LensCatalogSql
+  step inspect: project.check_scale
+  expect result "Поиск dep-99 находит shop-99 и его пакет при запрете чтения полных документов. Все сто индексов готовы. Карта и последняя страница доступны."
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+module LensBenchmark "Проверка производительности каталога" {
+  initial Ready "Стенд подготовлен"
+  final Reviewed "Результат измерен"
+  transition check_small_catalog Ready -> Reviewed on ReadSnapshot when "Проверить измерения на трёх локальных проектах" path runCatalogBenchmark
+  transition check_budgets Ready -> Reviewed on ReadSnapshot when "Проверить пороговые значения времени ответа" path runCatalogBenchmark
+}
+
+requirement lens_benchmark "Проверка производительности каталога" {
+  priority high
+  text "При проверке поставки Atlas измеряет поиск и обновление каталога в изолированном окружении на 100 синтетических проектах. Проверка учитывает полноту выдачи и допустимую задержку."
+  transitions LensBenchmark.check_small_catalog, LensBenchmark.check_budgets
+  scenarios lens_benchmark_check_small_catalog, lens_benchmark_check_budgets
+  group "Анализ репозитория"
+}
+
+scenario lens_benchmark_check_small_catalog "Проверить измерения на трёх локальных проектах" {
+  priority high
+  given "При проверке поставки Atlas измеряет поиск и обновление каталога в изолированном окружении на 100 синтетических проектах. Проверка учитывает полноту выдачи и допустимую задержку."
+  use project: LensBenchmark
+  step inspect: project.check_small_catalog
+  expect result "На трёх проектах проверены видимость, страницы и замена зависимости после смены SHA. Есть по два замера точного, группового и пустого поиска и получения списка. Полный прогон на 100 проектах выполняется отдельно в CI."
+  group "Анализ репозитория / Проверка производительности каталога"
+}
+
+scenario lens_benchmark_check_budgets "Проверить пороговые значения времени ответа" {
+  priority high
+  given "При проверке поставки Atlas измеряет поиск и обновление каталога в изолированном окружении на 100 синтетических проектах. Проверка учитывает полноту выдачи и допустимую задержку."
+  use project: LensBenchmark
+  step inspect: project.check_budgets
+  expect result "Значение на границе допустимо. Превышение порога, отсутствие измерения или NaN отмечены как нарушение для каждого показателя."
+  group "Анализ репозитория / Проверка производительности каталога"
+}

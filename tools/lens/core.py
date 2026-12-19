@@ -10,13 +10,16 @@ import tempfile
 
 from ..reconcile import _git
 from ..service import Problem
+from .blob_cache import BlobCache
 
 SCHEMA = "atlas-scan/1"
-ANALYZER = "1.0.1"
+ANALYZER = "1.1.0"
 MAX_FILE = 2 * 1024**2
-MAX_INPUT = 48 * 1024**2
+MAX_INPUT = 64 * 1024**2
 MAX_OUTPUT = 128 * 1024**2
-MAX_FILES = 8000
+MAX_FILES = 16000
+MAX_NODES = 160000
+MAX_EDGES = 480000
 SKIP_DIRS = {"node_modules", "__pycache__", "venv", "target", "dist", "build", "vendor"}
 
 
@@ -24,7 +27,7 @@ def load(path):
     with open(path, "rb") as stream:
         raw = stream.read(MAX_OUTPUT + 1)
     if len(raw) > MAX_OUTPUT:
-        raise ValueError("Документ превышает 128 МиБ")
+        raise ValueError(f"Документ превышает {MAX_OUTPUT // 1024**2} МиБ")
     result = json.loads(raw)
     if not isinstance(result, dict):
         raise ValueError("Ожидается объект JSON")
@@ -55,18 +58,44 @@ def save(path, doc):
 
 
 class Graph:
+    """Partition by source directory, with one symbol lookup across modules."""
+
+    class _Module:
+        def __init__(self):
+            self.ids = []
+            self.links = {}
+
     def __init__(self, profile="default"):
         self.profile = profile
         self.nodes = {}
-        self.edges = []
+        self._modules = {}
+        self._owners = {}
+        self._pending = {}
+        self._edge_count = 0
+        self._edge_bytes = 0
         self.issues = []
-        self._seen = set()
         self._notes = set()
-        self.cache_dir = None
+        self.parsed = None
+
+    @property
+    def edges(self):
+        """Include unresolved references for diagnostics during collection."""
+        rows = [e for module in self._modules.values() for e in module.links.values()]
+        rows.extend(e for pending in self._pending.values() for e in pending.values())
+        return rows
 
     def node(self, id, kind, name, path, line=1, end=None, **extra):
-        if len(self.nodes) >= 60000:
-            raise ValueError("Слишком много объектов. Ограничьте --root.")
+        if id not in self.nodes:
+            if len(self.nodes) >= MAX_NODES:
+                raise ValueError("Слишком много объектов. Ограничьте --root.")
+            directory = path.rpartition("/")[0]
+            if directory not in self._modules:
+                self._modules[directory] = self._Module()
+            module = self._modules[directory]
+            self._owners[id] = module
+            module.ids.append(id)
+            if id in self._pending:
+                module.links.update(self._pending.pop(id))
         item = dict(id=id, kind=kind, name=name, path=path, line=line, end=end or line, **extra)
         if "digest" not in item:
             item["digest"] = digest([kind, name, extra])
@@ -76,12 +105,21 @@ class Graph:
         return item
 
     def edge(self, source, target, kind, **extra):
-        if len(self.edges) >= 160000:
+        # A collector may emit an edge before either endpoint is declared.
+        # Route by source only and resolve targets after all collectors finish.
+        if source in self._owners:
+            links = self._owners[source].links
+        else:
+            links = self._pending.setdefault(source, {})
+        edge = dict(source=source, target=target, kind=kind, **extra)
+        key = encode(edge)
+        if key in links:
+            return
+        if self._edge_count >= MAX_EDGES or self._edge_bytes + len(key) > MAX_OUTPUT:
             raise ValueError("Слишком много связей. Ограничьте --root.")
-        key = (source, target, kind, encode(extra))
-        if key not in self._seen:
-            self._seen.add(key)
-            self.edges.append(dict(source=source, target=target, kind=kind, **extra))
+        links[key] = edge
+        self._edge_count += 1
+        self._edge_bytes += len(key)
 
     def issue(self, path, reason, code="partial"):
         if (path, reason, code) in self._notes:
@@ -91,15 +129,22 @@ class Graph:
             self.issues.append(dict(path=path, reason=reason, code=code))
 
     def result(self):
-        edges = [e for e in self.edges if e["source"] in self.nodes and e["target"] in self.nodes]
-        if len(edges) < len(self.edges):
+        from heapq import merge
+
+        # Reuse canonical edge keys for deterministic merging. A cross-module
+        # reference is missing only if the global directory lacks its endpoint.
+        modules = self._modules.values()
+        ids = merge(*(sorted(m.ids) for m in modules))
+        links = merge(*(sorted(m.links.items()) for m in modules))
+        edges = [e for _, e in links if e["target"] in self.nodes]
+        if len(edges) < self._edge_count:
             self.issue(".", "Часть связей выходит за пределы снимка")
-        return dict(nodes=[self.nodes[k] for k in sorted(self.nodes)],
-                    edges=sorted(edges, key=encode), issues=sorted(self.issues, key=encode),
+        return dict(nodes=[self.nodes[k] for k in ids],
+                    edges=edges, issues=sorted(self.issues, key=encode),
                     partial=any(i["code"] not in {"info", "excluded"} for i in self.issues))
 
 
-def git(repo, *args, data=b"", limit=MAX_INPUT + 1024**2, index=None):
+def git(repo, *args, data=b"", limit=MAX_INPUT + 2 * 1024**2, index=None):
     try:
         return _git(repo, *args, data=data, limit=limit, index=index)
     except Problem as exc:
@@ -176,6 +221,37 @@ def _fingerprint(repo, name):
     return digest([str(repo), name])
 
 
+def _selection(candidates, skipped, roots, graph):
+    """Keep exact, authorized Git file lists linear. CLI roots can also be folders."""
+    wanted = set(roots)
+    if wanted.issubset(candidates):
+        return sorted(wanted), set()
+    if wanted == {"."}:
+        selected = sorted(candidates)
+        missing = set() if candidates else wanted
+    else:
+        selected, missing = [], wanted.copy()
+        for path in sorted(candidates):
+            found = False
+            for name in _ancestors(path):
+                if name in wanted:
+                    found = True
+                    missing.discard(name)
+            if found:
+                selected.append(path)
+    for path in skipped:
+        if any(name in wanted for name in _ancestors(path)):
+            graph.issue(path, "Ссылка, подмодуль или особый путь")
+    return selected, missing
+
+
+def _ancestors(path):
+    while path:
+        yield path
+        path = path.rpartition("/")[0]
+    yield "."
+
+
 def _sources(repo, ref, staged, worktree, roots, graph, accepts):
     mode = "index" if staged else "worktree" if worktree else "commit"
     skipped = []
@@ -194,18 +270,15 @@ def _sources(repo, ref, staged, worktree, roots, graph, accepts):
         else:
             revision = git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
         candidates = git_files(repo, revision, skipped=skipped)
-    def inside(p):
-        return any(r == "." or p == r or p.startswith(r + "/") for r in roots)
-    for name in skipped:
-        if inside(name):
-            graph.issue(name, "Ссылка, подмодуль или особый путь")
+    selected, missing = _selection(candidates, skipped, roots, graph)
     size = 0
     queue = []
     ignored = 0
     includes = {}
-    for p, (n, oid) in sorted(candidates.items()):
+    for p in selected:
+        n, oid = candidates[p]
         parts = p.split("/")
-        if not inside(p) or any(t.startswith(".") or t in SKIP_DIRS for t in parts):
+        if any(t.startswith(".") or t in SKIP_DIRS for t in parts):
             continue
         if not accepts(p):
             if p.endswith((".txt", ".in")) and n <= MAX_FILE:
@@ -222,9 +295,8 @@ def _sources(repo, ref, staged, worktree, roots, graph, accepts):
             break
         size += n
         queue.append((p, n, oid))
-    for root in roots:
-        if not any(root == "." or p == root or p.startswith(root + "/") for p in candidates):
-            graph.issue(root, "Указанный корень отсутствует")
+    for root in sorted(missing):
+        graph.issue(root, "Указанный корень отсутствует")
     if not queue:
         graph.issue(".", "Поддерживаемые файлы в области анализа не найдены", "unsupported")
     return revision, mode, queue, ignored, includes
@@ -252,7 +324,8 @@ def _read(repo, queue, graph, worktree):
     return files
 
 
-def scan(repo=".", ref="HEAD", *, profile="default", roots=(), worktree=False, staged=False, cache=True):
+def scan(repo=".", ref="HEAD", *, profile="default", roots=(), worktree=False, staged=False, cache=True,
+         blob_cache=None, cache_stats=None):
     from . import python_index, javascript, packages, schemas
     repo = Path(repo).resolve()
     roots = sorted(set(str(r).rstrip("/") for r in roots or ["."]))
@@ -273,8 +346,8 @@ def scan(repo=".", ref="HEAD", *, profile="default", roots=(), worktree=False, s
                 return hit["snapshot"]
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    if cache and not dest.resolve().is_relative_to(repo):
-        graph.cache_dir = dest.parents[1] / "python" / ANALYZER
+    if cache and blob_cache is None:
+        blob_cache = dest.parents[1] / "blobs.sqlite3"
     files = _read(repo, queue, graph, worktree)
     size = sum(row[1] for row in queue)
     batch = files.copy()
@@ -294,8 +367,12 @@ def scan(repo=".", ref="HEAD", *, profile="default", roots=(), worktree=False, s
         graph.issue(".", "Достигнут предел вложенности файлов требований", "limit")
     if worktree:
         info["revision"] = digest([(p, n["digest"]) for p,n in graph.nodes.items()])
-    for collector in (python_index, javascript, packages, schemas):
-        collector.collect(files, graph)
+    # Even on a hit, keep all current inputs for the global resolvers. The
+    # per-blob cache never contains an edge to another file or project.
+    with BlobCache(blob_cache, repo, ANALYZER, queue, cache_stats) as parsed:
+        graph.parsed = parsed
+        for collector in (python_index, javascript, packages, schemas):
+            collector.collect(files, graph)
     result = {**info, **graph.result()}
     if cache and not worktree and not dest.resolve().is_relative_to(repo):
         try:

@@ -45,6 +45,19 @@ CREATE TABLE IF NOT EXISTS catalog_index (
     project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
     signature TEXT NOT NULL, state TEXT NOT NULL, revision TEXT, updated TEXT,
     code TEXT NOT NULL DEFAULT '[]', tests TEXT NOT NULL DEFAULT '[]', both TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS catalog_services (
+    id INTEGER PRIMARY KEY, project TEXT NOT NULL REFERENCES catalog_index(project) ON DELETE CASCADE,
+    mask TEXT NOT NULL, ordinal INTEGER NOT NULL, summary TEXT NOT NULL,
+    UNIQUE(project,mask,ordinal));
+CREATE TABLE IF NOT EXISTS catalog_packages (
+    service INTEGER NOT NULL REFERENCES catalog_services(id) ON DELETE CASCADE,
+    ordinal INTEGER NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL,
+    test INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(service,ordinal)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS catalog_package_lookup ON catalog_packages(service,name,version,test);
+CREATE INDEX IF NOT EXISTS catalog_version_lookup ON catalog_packages(service,version,test);
+CREATE TABLE IF NOT EXISTS catalog_imports (
+    service INTEGER NOT NULL REFERENCES catalog_services(id) ON DELETE CASCADE,
+    source INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(service,source)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, password TEXT NOT NULL, email TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS external_identities (

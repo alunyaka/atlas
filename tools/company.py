@@ -239,7 +239,7 @@ class App:
             if projects is not None:
                 from .lens import organization
 
-                result = organization.search(self.state, projects, self.index.store.read, kind, query)
+                result = organization.search(self.state, projects, self.index.store.read, kind, query, indexed=True)
             else:
                 header = env.get("HTTP_AUTHORIZATION", "")
                 require(header.startswith("Bearer "), "Требуется ключ каталога", 401)

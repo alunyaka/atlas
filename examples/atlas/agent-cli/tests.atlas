@@ -923,3 +923,155 @@ test lens_index_check_catalog_background_test for lens_index_check_catalog_backg
   covers result
   group "Анализ репозитория / Фоновый индекс каталога"
 }
+
+test lens_incremental_check_paths_test for lens_incremental_check_paths {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_paths - 53:74"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_incremental_check_python_test for lens_incremental_check_python {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_python - 76:90"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_incremental_check_identity_test for lens_incremental_check_identity {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_identity - 92:109"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_incremental_check_javascript_test for lens_incremental_check_javascript {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_javascript - 111:122"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_incremental_check_sources_test for lens_incremental_check_sources {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_sources - 124:137"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_incremental_check_sql_test for lens_incremental_check_sql {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_sql - 139:158"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_incremental_check_failure_test for lens_incremental_check_failure {
+  runner "unittest"
+  level integration
+  target "tests/test_incremental.py::IncrementalTests::test_failure - 160:174"
+  covers result
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+test lens_large_graph_check_modules_test for lens_large_graph_check_modules {
+  runner "unittest"
+  level integration
+  target "tests/test_large_graph.py::LargeGraphTests::test_modules - 12:38"
+  covers result
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+test lens_large_graph_check_bounds_test for lens_large_graph_check_bounds {
+  runner "unittest"
+  level unit
+  target "tests/test_large_graph.py::LargeGraphTests::test_bounds - 40:54"
+  covers result
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+test lens_large_graph_check_scale_test for lens_large_graph_check_scale {
+  runner "unittest"
+  level integration
+  target "tests/test_large_graph.py::LargeGraphTests::test_scale - 56:74"
+  covers result
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+test lens_index_process_check_isolated_reuse_test for lens_index_process_check_isolated_reuse {
+  runner "unittest"
+  level integration
+  target "tests/test_index_process.py::ProcessTests::test_isolated_reuse - 40:56"
+  covers result
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+test lens_index_process_check_change_and_corruption_test for lens_index_process_check_change_and_corruption {
+  runner "unittest"
+  level integration
+  target "tests/test_index_process.py::ProcessTests::test_change_and_corruption - 58:70"
+  covers result
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+test lens_index_process_check_timeout_keeps_previous_revision_test for lens_index_process_check_timeout_keeps_previous_revision {
+  runner "unittest"
+  level integration
+  target "tests/test_index_process.py::ProcessTests::test_timeout_keeps_previous_revision - 72:86"
+  covers result
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+test lens_catalog_sql_check_equivalent_search_test for lens_catalog_sql_check_equivalent_search {
+  runner "unittest"
+  level integration
+  target "tests/test_catalog_sql.py::CatalogSQLTests::test_equivalent_search - 69:91"
+  covers result
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+test lens_catalog_sql_check_scopes_test for lens_catalog_sql_check_scopes {
+  runner "unittest"
+  level integration
+  target "tests/test_catalog_sql.py::CatalogSQLTests::test_scopes - 93:109"
+  covers result
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+test lens_catalog_sql_check_rebuild_test for lens_catalog_sql_check_rebuild {
+  runner "unittest"
+  level integration
+  target "tests/test_catalog_sql.py::CatalogSQLTests::test_rebuild - 111:141"
+  covers result
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+test lens_catalog_sql_check_scale_test for lens_catalog_sql_check_scale {
+  runner "unittest"
+  level integration
+  target "tests/test_catalog_sql.py::CatalogSQLTests::test_scale - 143:166"
+  covers result
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+test lens_benchmark_check_small_catalog_test for lens_benchmark_check_small_catalog {
+  runner "unittest"
+  level integration
+  target "tests/test_catalog_benchmark.py::CatalogBenchmarkTests::test_small_catalog - 9:19"
+  covers result
+  group "Анализ репозитория / Проверка производительности каталога"
+}
+
+test lens_benchmark_check_budgets_test for lens_benchmark_check_budgets {
+  runner "unittest"
+  level unit
+  target "tests/test_catalog_benchmark.py::CatalogBenchmarkTests::test_budgets - 21:27"
+  covers result
+  group "Анализ репозитория / Проверка производительности каталога"
+}

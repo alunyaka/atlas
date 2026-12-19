@@ -134,8 +134,11 @@ artifact Lens {
   file "tools/lens/viewer.py"
   file "tools/lens/organization.py"
   file "tools/lens/project.py"
+  file "tools/lens/blob_cache.py"
   file "tools/lens/index_store.py"
   file "tools/lens/indexer.py"
+  file "tools/benchmarks/__init__.py"
+  file "tools/benchmarks/catalog.py"
   file "tools/lens/projections.py"
   file "web/company-catalog.css"
   file "web/company-catalog.js"
@@ -1121,4 +1124,215 @@ implement LensIndex.check_catalog_background {
   call callProject "GET /api/catalog/v1/services"
   call analyzeProject "Дождаться готовности каталога с фильтром"
   group "Анализ репозитория / Фоновый индекс каталога"
+}
+
+artifact IndexWorker {
+  technology "Python"
+  file "tools/lens/process_worker.py"
+}
+
+artifact CatalogIndex {
+  technology "SQLite"
+  file "tools/lens/catalog_sql.py"
+}
+
+implement LensIncremental.check_paths {
+  status done
+  handler "_selection"
+  source "tools/lens/core.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Проверка точного списка путей и каталогов"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensIncremental.check_python {
+  status done
+  handler "collect"
+  source "tools/lens/python_index.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Пересборка связей Python"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensIncremental.check_identity {
+  status done
+  handler "BlobCache.read"
+  source "tools/lens/blob_cache.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Выбор сохранённого разбора по ключу файла"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensIncremental.check_javascript {
+  status done
+  handler "collect"
+  source "tools/lens/javascript.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Загрузка объявлений JavaScript и диагностик"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensIncremental.check_sources {
+  status done
+  handler "source_files"
+  source "tools/lens/schema_sources.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Связи исходников и текущих манифестов"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensIncremental.check_sql {
+  status done
+  handler "python_queries"
+  source "tools/lens/schema_python.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Сопоставление вызовов с актуальной схемой"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensIncremental.check_failure {
+  status done
+  handler "BlobCache.read"
+  source "tools/lens/blob_cache.py"
+  at Lens
+  call callProject "Обновление индекса"
+  call analyzeProject "Разбор исходника без сохранённых сведений"
+  group "Анализ репозитория / Повторное использование разбора"
+}
+
+implement LensLargeGraph.check_modules {
+  status done
+  handler "Graph.result"
+  source "tools/lens/core.py"
+  at Lens
+  call lensQuery "Сборка вызовов из разных каталогов"
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+implement LensLargeGraph.check_bounds {
+  status done
+  handler "Graph.edge"
+  source "tools/lens/core.py"
+  at Lens
+  call lensQuery "Проверка количества и размера связей"
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+implement LensLargeGraph.check_scale {
+  status done
+  handler "search"
+  source "tools/lens/packages.py"
+  at Lens
+  call lensQuery "Поиск пути импорта db"
+  group "Анализ репозитория / Анализ крупных репозиториев"
+}
+
+implement LensIndexProcess.check_isolated_reuse {
+  status done
+  handler "invoke"
+  source "tools/lens/process_worker.py"
+  at IndexWorker
+  call callProject "Подготовка индекса"
+  call analyzeProject "Запуск интерпретатора с выбранными файлами"
+  call startIndexAnalysis "Запуск интерпретатора с выбранными файлами"
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+implement LensIndexProcess.check_change_and_corruption {
+  status done
+  handler "analyze"
+  source "tools/lens/process_worker.py"
+  at IndexWorker
+  call callProject "Подготовка индекса"
+  call analyzeProject "Проверка входных файлов и целостности снимка"
+  call startIndexAnalysis "Проверка входных файлов и целостности снимка"
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+implement LensIndexProcess.check_timeout_keeps_previous_revision {
+  status done
+  handler "CatalogIndexer.refresh"
+  source "tools/lens/indexer.py"
+  at Lens
+  call callProject "Подготовка индекса"
+  call analyzeProject "Обработка тайм-аута и повторная сборка"
+  call startIndexAnalysis "Обработка тайм-аута и повторная сборка"
+  group "Анализ репозитория / Отдельный процесс для анализа"
+}
+
+implement LensCatalogSql.check_equivalent_search {
+  status done
+  handler "select_documents"
+  source "tools/lens/catalog_sql.py"
+  at CatalogIndex
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Чтение сведений SQLite для текущих фильтров"
+  call queryCatalogIndex "Чтение сведений SQLite для текущих фильтров"
+  call selectCatalogServices "Выборка доступных сервисов"
+  call matchCatalogPackages "Отбор по библиотеке и версии"
+  call resolveCatalogImports "Файлы с импортами и обращения к технологии"
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+implement LensCatalogSql.check_scopes {
+  status done
+  handler "IndexStore.read"
+  source "tools/lens/index_store.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Чтение индекса с текущими правами"
+  call queryCatalogIndex "Чтение индекса с текущими правами"
+  call selectCatalogServices "Выборка доступных сервисов"
+  call matchCatalogPackages "Отбор по библиотеке и версии"
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+implement LensCatalogSql.check_rebuild {
+  status done
+  handler "IndexStore.finish"
+  source "tools/lens/index_store.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Замена данных и ревизии в одной транзакции"
+  call queryCatalogIndex "Замена данных и ревизии в одной транзакции"
+  call selectCatalogServices "Выборка доступных сервисов"
+  call matchCatalogPackages "Отбор по библиотеке и версии"
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+implement LensCatalogSql.check_scale {
+  status done
+  handler "search"
+  source "tools/lens/organization.py"
+  at Lens
+  call callProject "GET /api/catalog/v1/services"
+  call analyzeProject "Поиск dep-99 без чтения полных документов"
+  call queryCatalogIndex "Поиск dep-99 без чтения полных документов"
+  call selectCatalogServices "Выборка доступных сервисов"
+  call matchCatalogPackages "Отбор по библиотеке и версии"
+  group "Анализ репозитория / Поиск по индексу SQLite"
+}
+
+implement LensBenchmark.check_small_catalog {
+  status done
+  handler "benchmark"
+  source "tools/benchmarks/catalog.py"
+  at Lens
+  call runCatalogBenchmark "Проверка измерений через WSGI на трёх проектах"
+  group "Анализ репозитория / Проверка производительности каталога"
+}
+
+implement LensBenchmark.check_budgets {
+  status done
+  handler "check_limits"
+  source "tools/benchmarks/catalog.py"
+  at Lens
+  call runCatalogBenchmark "Сравнение с порогами производительности"
+  group "Анализ репозитория / Проверка производительности каталога"
 }

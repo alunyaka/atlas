@@ -36,7 +36,12 @@ jobs:
           python3 -m unittest discover -s tests -p test_plugins.py
 
       - name: Check revision analysis, package inventory, catalog and delivery
-        run: python3 -B -m unittest discover -s tests -p 'test_lens_*.py'
+        run: |
+          python3 -B -m unittest discover -s tests -p 'test_lens_*.py'
+          python3 -B -m unittest discover -s tests -p test_catalog_sql.py
+          python3 -B -m unittest discover -s tests -p test_incremental.py
+          python3 -B -m unittest discover -s tests -p test_index_process.py
+          python3 -B -m unittest discover -s tests -p test_large_graph.py
 
   demo-compose:
     runs-on: ubuntu-latest

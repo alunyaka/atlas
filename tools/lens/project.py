@@ -79,13 +79,13 @@ def _areas(project, access, branches, branch, revision, *, remember=True):
     return areas
 
 
-def scan_scope(cache_path, repository, commit, scope):
+def scan_scope(cache_path, repository, commit, scope, **options):
     """Scan only files resolved against this exact Git tree, without Project state."""
     # core.scan treats empty roots as the repository root. Never use that
     # default in a server request, including comparisons with no common files.
     require(scope, "Для этой области нет доступных исходников.", 409)
     try:
-        document = core.scan(cache_path, commit, roots=sorted({path for _, path in scope}), cache=False)
+        document = core.scan(cache_path, commit, roots=sorted({path for _, path in scope}), cache=False, **options)
     except (ValueError, RecursionError, OverflowError, OSError):
         raise Problem(422, "Не удалось построить техническую карту для выбранной версии.") from None
     document["repo"] = repository

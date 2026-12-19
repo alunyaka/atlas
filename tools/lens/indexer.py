@@ -4,6 +4,7 @@ One worker per long-lived Atlas process. A synchronous refresh is also useful
 for short-lived callers, which never need to start a background thread.
 """
 from collections import OrderedDict
+from dataclasses import replace
 import logging
 import threading
 from time import monotonic
@@ -148,7 +149,8 @@ class CatalogIndexer:
         # interactive workspace requests while analyzing those objects.
         if self._closed:
             return
-        documents = projections.build(captured)
+        workspace = self.store.state.home.resolve() / "catalog-cache" / signature
+        documents = projections.build(replace(captured, workspace=workspace))
         with project.lock:
             if self._closed:
                 return

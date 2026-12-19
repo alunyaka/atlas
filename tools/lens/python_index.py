@@ -5,7 +5,9 @@ from pathlib import PurePosixPath
 import warnings
 
 from ..reconcile import inspect_tree
-from .core import digest, load, save
+from .blob_cache import parse
+from .core import digest
+from .schema_python import query_facts
 
 
 def _module(path):
@@ -62,8 +64,6 @@ def _parse(text, path):
         warnings.simplefilter("ignore")
         tree = ast.parse(text)
     state, symbols, routes = inspect_tree(tree, True)
-    if state != "ok":
-        raise ValueError("ambiguous")
     definitions = {n.lineno: n for n in ast.walk(tree)
                    if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))}
     rows, calls = [], []
@@ -83,42 +83,29 @@ def _parse(text, path):
         rows.append(dict(symbol=symbol, kind=kind, line=n.lineno, end=n.end_lineno, signature=_signature(n),
                          assertions=item["assertions"] if kind == "test" else "",
                          digest=digest([ast.dump(x) for x in body])))
-    return rows, routes, calls, _imports(tree, path)
+    return state, rows, routes, calls, _imports(tree, path), query_facts(tree, path, text, rows)
 
 
-def _cached_parse(path, text, graph):
-    # Reuse declaration metadata, never cache source text. All inter-file edges
-    # are resolved again against the complete index of the selected revision.
-    if not graph.cache_dir:
-        return _parse(text, path)
-    key = digest([path, text])
-    target = graph.cache_dir / key[:2] / (key + ".json")
-    if target.is_file():
-        try:
-            hit = load(target)
-            if hit["key"] == key and digest(hit["data"]) == hit["digest"]:
-                return hit["data"]
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-    value = _parse(text, path)
+def _declarations(text, path):
     try:
-        save(target, dict(key=key, data=value, digest=digest(value)))
-    except (OSError, ValueError):
-        pass
-    return value
+        return _parse(text, path)
+    except (ValueError, SyntaxError, RecursionError, OverflowError):
+        # Remember a negative parse too, without storing source diagnostics.
+        return "invalid", [], [], [], {}, None
 
 
 def collect(files, graph):
     modules = defaultdict(list)
     refs = {}
+    graph.python_sql = {}
     for path, text in files.items():
         if not path.endswith(".py"):
             continue
-        try:
-            rows, routes, calls, aliases = _cached_parse(path, text, graph)
-        except (ValueError, SyntaxError, RecursionError, OverflowError) as exc:
-            code = "ambiguous" if str(exc) == "ambiguous" else "invalid"
-            graph.issue(path, "Повтор определения" if code == "ambiguous" else "Не удалось разобрать Python", code)
+        state, rows, routes, calls, aliases, queries = parse(graph, "python", path, text, _declarations)
+        if queries:
+            graph.python_sql[path] = (aliases, *queries)
+        if state != "ok":
+            graph.issue(path, "Повтор определения" if state == "ambiguous" else "Не удалось разобрать Python", state)
             continue
         modules[_module(path)].append(path)
         refs[path] = (calls, aliases)

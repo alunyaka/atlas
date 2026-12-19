@@ -24,6 +24,7 @@ class _Capture:
     branch: str
     revision: str
     sources: tuple[_Source, ...]
+    workspace: Path | None = None
 
 
 def capture(service, branches, branch, revision):
@@ -42,6 +43,13 @@ def capture(service, branches, branch, revision):
 
 def build(captured):
     """Outside Project.lock, return only compact catalog rows, never raw scans."""
+    if captured.workspace is not None:
+        from .process_worker import invoke
+        return invoke(captured)["documents"]
+    return project_documents(captured)
+
+
+def project_documents(captured, **options):
     documents = {mask: [] for mask in ("both", *LAYERS)}
     for source in captured.sources:
         # Restrict inputs before analysis. Hidden files must not influence even
@@ -54,7 +62,7 @@ def build(captured):
         # With separate repositories each layer has the same inputs alone and
         # together. Scan that scope once, but project its nodes for each role.
         for scope, masks in scopes.items():
-            snapshot = scan_scope(source.cache, source.repository, source.commit, scope)
+            snapshot = scan_scope(source.cache, source.repository, source.commit, scope, **options)
             layer = "code" if any(name == "code" for name, _ in scope) else "tests"
             summary = dict(layer=layer, snapshot=snapshot, revision=captured.revision, branch=captured.branch)
             for mask in masks:

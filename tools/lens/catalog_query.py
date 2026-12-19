@@ -108,9 +108,14 @@ def _rows(config, documents, grant, opts):
         settings = config['services'][sid]
         if not _matches(opts, project=doc['project'], profile=doc['profile']):
             continue
-        if ('origin' in doc and opts['scope'] != 'all' and doc['nodes']
-                and not any(_scope(node, opts['scope']) for node in doc['nodes'])):
-            continue
+        if 'origin' in doc and opts['scope'] != 'all':
+            # SQL may omit all packages and sample only a few files. Visibility
+            # must reflect the original service even for a sparse result.
+            if '_scopes' in doc:
+                if doc['_scopes'] and (opts['scope'] == 'tests') not in doc['_scopes']:
+                    continue
+            elif doc['nodes'] and not any(_scope(node, opts['scope']) for node in doc['nodes']):
+                continue
         files = {idx for idx, n in enumerate(doc['nodes'])
                  if n['kind'] == 'file' and _scope(n, opts['scope'])}
         languages = {doc['nodes'][i]['language'] for i in files}
@@ -135,6 +140,8 @@ def _rows(config, documents, grant, opts):
                      stale=stale, languages=sorted(languages), packages=packages, adjacent=neighbor)
         if 'origin' in doc:
             entry.update({key: doc[key] for key in ('origin', 'title', 'layer', 'projectRevision')})
+        if '_packageCount' in doc:
+            entry['packageCount'] = doc['_packageCount']
         if allowed:
             entry.update(repo=doc['repo'], branch=doc['branch'], layers=doc['layers'])
             if doc.get('origin') == 'live':
@@ -205,7 +212,7 @@ def query_page(config, documents, grant, kind, opts, *, partial=None):
     contracts = []
     if kind in ('services', 'map'):
         for row in items:
-            row['packageCount'] = len(row['packages'])
+            row.setdefault('packageCount', len(row['packages']))
             row['morePackages'] = row['packageCount'] > 50
             row['packages'] = row['packages'][:50]
         contracts = _contracts(config, items)

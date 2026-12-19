@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 
 from ..admin import digest
+from . import catalog_sql
 from .core import ANALYZER
 
 
@@ -11,7 +12,7 @@ def _fingerprint(project, spec, version, repos):
     # Bump the format tag for incompatible changes to the projection or its inputs.
     config = [project[k] for k in ("id", "title", "remote", "root", "base", "code", "tests")]
     sources = [[row[k] for k in ("id", "remote", "base", "enabled")] for row in repos]
-    return digest(json.dumps(["catalog-index/1", ANALYZER, config, spec, version or "", sources],
+    return digest(json.dumps(["catalog-index/2", ANALYZER, config, spec, version or "", sources],
                              sort_keys=True))
 
 
@@ -56,8 +57,8 @@ class IndexStore:
             db.execute("BEGIN")
             return signature(db, pid)
 
-    def read(self, projects):
-        """One coherent snapshot, including config. Never load a broader projection."""
+    def read(self, projects, *, options=None, kind="services"):
+        """One coherent snapshot. Only diagnostic reads need entire documents."""
         results = {}
         with self.state.db() as db:
             db.execute("BEGIN")
@@ -68,14 +69,19 @@ class IndexStore:
                 if not (code or tests):
                     continue
                 column = "both" if code and tests else "code" if code else "tests"
+                fields = "state,updated" if options is not None else f"state,updated,{column}"
                 row = db.execute(
-                    f"SELECT state, updated, {column} FROM catalog_index WHERE project=? AND signature=?",
+                    f"SELECT {fields} FROM catalog_index WHERE project=? AND signature=?",
                     (pid, signature(db, pid)),
                 ).fetchone()
                 if not row:
                     results[pid] = dict(state="building", updated=None, docs=[])
                     continue
-                results[pid] = dict(state=row["state"], updated=row["updated"], docs=json.loads(row[column]))
+                if options is None:
+                    docs = json.loads(row[column])
+                else:
+                    docs = catalog_sql.select_documents(db, pid, column, options, kind)
+                results[pid] = dict(state=row["state"], updated=row["updated"], docs=docs)
         return results
 
     def changed(self, pid, revision):
@@ -107,16 +113,20 @@ class IndexStore:
     def finish(self, pid, expected, revision, projections):
         documents = [json.dumps(projections[k], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
                      for k in ("code", "tests", "both")]
+        rows = catalog_sql.prepare(projections)
         with self.state.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if not expected or signature(db, pid) != expected:
                 return False
             updated = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            return bool(db.execute(
+            saved = db.execute(
                 """UPDATE catalog_index SET state='ready', revision=?, updated=?, code=?, tests=?, both=?
                    WHERE project=? AND signature=? AND state IN ('building','updating')""",
                 (revision, updated, *documents, pid, expected),
-            ).rowcount)
+            ).rowcount
+            if saved:
+                catalog_sql.replace(db, pid, rows)
+            return bool(saved)
 
     def mark(self, pid, expected, state):
         if state not in ("waiting", "failed"):

@@ -4,7 +4,6 @@ import re
 import warnings
 from collections import defaultdict
 
-from .python_index import _imports, _module
 from .schema_sql import Reference
 
 _DB_CALLS = {"execute", "executescript", "executemany", "exec_driver_sql"}
@@ -56,7 +55,7 @@ def _models(tree):
             if isinstance(child, ast.ClassDef) and child.name == "Meta":
                 name = _constants(child).get("db_table", name)
         if name is not None:
-            yield node.name, name.value, name.lineno
+            yield node.name, _span(name), name.lineno
 
 
 def _orm(call):
@@ -82,18 +81,16 @@ def _orm(call):
     return None
 
 
-def _resolve(model, names, aliases):
-    if isinstance(model, ast.Name):
-        return names.get(model.id)
-    if isinstance(model, ast.Attribute) and isinstance(model.value, ast.Name):
-        return aliases.get((model.value.id, model.attr))
-    return None
+def _span(expr):
+    # Only coordinates are persisted. Even a literal SQL query may contain
+    # credentials or business data that must never appear in the parser cache.
+    return expr.lineno, expr.col_offset, expr.end_lineno, expr.end_col_offset
 
 
 class Calls(ast.NodeVisitor):
-    def __init__(self, db, tree, path, names, aliases):
-        self.db, self.path = db, path
-        self.names, self.aliases = names, aliases
+    def __init__(self, tree, path, symbols):
+        self.path, self.symbols = path, symbols
+        self.actions = []
         self.source = "file:" + path
         self.constants = _constants(tree)
         self.chained = set()
@@ -102,7 +99,7 @@ class Calls(ast.NodeVisitor):
         source, constants = self.source, self.constants
         prefix = f"py:{self.path}" if source.startswith("file:") else source
         key = f"{prefix}::{node.name}"
-        if key in self.db.graph.nodes:
+        if key in self.symbols:
             self.source = key
         self.constants = _constants(node, constants)
         self.generic_visit(node)
@@ -114,7 +111,7 @@ class Calls(ast.NodeVisitor):
         func = node.func
         if isinstance(func, ast.Attribute) and func.attr in _DB_CALLS and node.args:
             self._query(node)
-        if node not in self.chained and (self.names or self.aliases):
+        if node not in self.chained:
             inner = node.func
             while isinstance(inner, ast.Attribute) and isinstance(inner.value, ast.Call):
                 self.chained.add(inner.value)
@@ -122,9 +119,10 @@ class Calls(ast.NodeVisitor):
             model = _orm(node)
             if model:
                 cls, operation = model
-                table = _resolve(cls, self.names, self.aliases)
-                if table:
-                    self.db.refs.append(Reference(self.path, node.lineno, self.source, operation, table, "orm"))
+                if isinstance(cls, ast.Name):
+                    self.actions.append((operation, node.lineno, self.source, (cls.id,)))
+                elif isinstance(cls, ast.Attribute) and isinstance(cls.value, ast.Name):
+                    self.actions.append((operation, node.lineno, self.source, (cls.value.id, cls.attr)))
         self.generic_visit(node)
 
     def _query(self, call):
@@ -146,39 +144,81 @@ class Calls(ast.NodeVisitor):
                              and not sql.lstrip().startswith(("--", "/*"))):
                 return
             line = expr.lineno if first[0].upper() in ("CREATE", "ALTER", "DROP") else call.lineno
-            self.db.python(self.path, sql, line, self.source)
+            self.actions.append(("sql", line, self.source, _span(expr)))
         elif (call.func.attr != "execute" or len(call.args) <= 2
               or isinstance(expr, (ast.JoinedStr, ast.BinOp))):
-            self.db.graph.issue(self.path, f"Строка {call.lineno}. Динамический SQL не сопоставлен", code="sql")
+            self.actions.append(("dynamic", call.lineno, self.source, None))
+
+
+def query_facts(tree, path, text, rows):
+    """Extract local facts while the Python collector still has this one AST."""
+    if not _FILTER.search(text):
+        return None
+    symbols = {f"py:{path}::{row['symbol']}" for row in rows}
+    visitor = Calls(tree, path, symbols)
+    try:
+        visitor.visit(tree)
+    except RecursionError:
+        visitor.actions.append(("recursion", 0, None, None))
+    models = list(_models(tree))
+    if models or visitor.actions:
+        return models, visitor.actions
+
+
+class _Literals:
+    """Read only the recorded string spans from this exact, authorized blob."""
+
+    def __init__(self, text):
+        self.text = text.encode()
+        # AST offsets count UTF-8 bytes from the beginning of a physical line.
+        self.starts = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", self.text)]
+
+    def read(self, span):
+        row, start, end_row, end = span
+        value = self.text[self.starts[row - 1] + start:self.starts[end_row - 1] + end]
+        # Consecutive literals may originally have spanned multiple lines.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return _literal(ast.parse("(" + value.decode() + "\n)", mode="eval").body)
 
 
 def python_queries(files, db):
-    models, trees = defaultdict(dict), {}
-    for path, text in files.items():
-        if not path.endswith(".py") or not _FILTER.search(text):
+    from .python_index import _module
+
+    # Resolve modules afresh, including ORM models added in other files.
+    facts = getattr(db.graph, "python_sql", {})
+    models = defaultdict(dict)
+    for path, (_, declarations, _) in facts.items():
+        if not declarations:
             continue
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", SyntaxWarning)
-                tree = ast.parse(text)
-        except (SyntaxError, ValueError, OverflowError, RecursionError):
-            continue  # Already reported by the Python index.
-        trees[path] = tree
-        for name, table, line in _models(tree):
+        literals = _Literals(files[path])
+        for name, span, line in declarations:
             source = f"py:{path}::{name}"
             if source in db.graph.nodes:
+                table = literals.read(span)
                 models[_module(path)][name] = table
                 db.refs.append(Reference(path, line, source, "maps", table, "orm"))
-    for path, tree in trees.items():
+    for path, (imports, _, actions) in facts.items():
         names = models[_module(path)].copy()
         aliases = {}
-        for alias, qualified in _imports(tree, path).items():
+        for alias, qualified in imports.items():
             module, _, name = qualified.rpartition(".")
             if name in models.get(module, {}):
                 names[alias] = models[module][name]
             for name, table in models.get(qualified, {}).items():
                 aliases[alias, name] = table
-        try:
-            Calls(db, tree, path, names, aliases).visit(tree)
-        except RecursionError:
-            db.graph.issue(path, "Вложенность вызовов SQL превышает предел", code="sql")
+        literals = None
+        for action, line, source, arg in actions:
+            if action == "dynamic":
+                db.graph.issue(path, f"Строка {line}. Динамический SQL не сопоставлен", code="sql")
+            elif action == "recursion":
+                db.graph.issue(path, "Вложенность вызовов SQL превышает предел", code="sql")
+            elif action == "sql":
+                if literals is None:
+                    literals = _Literals(files[path])
+                db.python(path, literals.read(arg), line, source)
+            else:
+                table = names.get(arg[0]) if len(arg) == 1 else aliases.get(tuple(arg))
+                if table:
+                    db.refs.append(Reference(path, line, source, action, table, "orm"))
+    facts.clear()

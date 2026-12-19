@@ -93,6 +93,8 @@ def _permitted(project, doc):
     if _can_read_publication(project):
         return True
     tests_only = layer == 'tests'
+    if '_scopes' in doc:
+        return all(layer == tests_only for layer in doc['_scopes'])
     return all(node['testOnly'] == tests_only for node in doc['nodes'])
 
 
@@ -154,7 +156,7 @@ def _published(config, db, projects, allowed, opts):
                published, stale)
 
 
-def search(state, projects, read, kind, query):
+def search(state, projects, read, kind, query, *, indexed=False):
     """Use only the current session's effective project permissions. Do not cache grants."""
     opts = validate_options(kind, query)
     allowed = {p['id']: p for p in projects if _can_read(p, 'code') or _can_read(p, 'tests')}
@@ -182,10 +184,13 @@ def search(state, projects, read, kind, query):
             partial = True
 
     stale_publications = any(stale for _, _, stale in docs)
-    indexed, index = _indexed(live, read)
-    for doc, _, _ in indexed:
+    def select(records):
+        return read(records, options=opts, kind=kind) if indexed else read(records)
+
+    documents, index = _indexed(live, select)
+    for doc, _, _ in documents:
         config['services'][doc['service']] = {'owner': None}
-    docs.extend(indexed)
+    docs.extend(documents)
 
     grant = {'sources': {doc['service'] for doc, _, _ in docs}}
     # A missing match on an incomplete index cannot rule out a dependency.

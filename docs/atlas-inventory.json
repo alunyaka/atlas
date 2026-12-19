@@ -583,6 +583,36 @@
       "title": "Фоновый индекс каталога",
       "sources": ["compose.demo.yaml", "compose.yaml", "tools/admin.py::Store.__init__", "tools/company.py::App.api", "tools/company.py::App.catalog_api", "tools/company.py::App.index_service", "tools/company.py::App.notify_head", "tools/company.py::create_app", "tools/lens/index_store.py::IndexStore.begin", "tools/lens/index_store.py::IndexStore.changed", "tools/lens/index_store.py::IndexStore.finish", "tools/lens/index_store.py::IndexStore.mark", "tools/lens/index_store.py::IndexStore.read", "tools/lens/index_store.py::signature", "tools/lens/indexer.py::CatalogIndexer._run", "tools/lens/indexer.py::CatalogIndexer._stop", "tools/lens/indexer.py::CatalogIndexer._update", "tools/lens/indexer.py::CatalogIndexer.notify", "tools/lens/indexer.py::CatalogIndexer.refresh", "tools/lens/indexer.py::CatalogIndexer.start", "tools/lens/organization.py::_indexed", "tools/lens/organization.py::search", "tools/lens/project.py::scan_scope", "tools/lens/projections.py::build", "tools/lens/projections.py::capture", "update-demo.sh", "web/company-catalog.css", "web/company-catalog.js::indexStatus", "web/company-catalog.js::mountCompanyCatalog", "web/workspace.js::workspaceActions"],
       "requirements": ["lens_index"]
+    },
+    {
+      "id": "lens_incremental",
+      "title": "Повторное использование разбора",
+      "sources": ["tools/lens/blob_cache.py::BlobCache.read", "tools/lens/blob_cache.py::parse", "tools/lens/core.py::_selection", "tools/lens/core.py::_sources", "tools/lens/core.py::scan", "tools/lens/javascript.py::collect", "tools/lens/python_index.py::collect", "tools/lens/schema_python.py::python_queries", "tools/lens/schema_sources.py::source_files"],
+      "requirements": ["lens_incremental"]
+    },
+    {
+      "id": "lens_large_graph",
+      "title": "Анализ крупных репозиториев",
+      "sources": ["tools/lens/core.py::Graph.edge", "tools/lens/core.py::Graph.node", "tools/lens/core.py::Graph.result", "tools/lens/packages.py::search"],
+      "requirements": ["lens_large_graph"]
+    },
+    {
+      "id": "lens_index_process",
+      "title": "Отдельный процесс для анализа",
+      "sources": ["tools/lens/indexer.py::CatalogIndexer._update", "tools/lens/indexer.py::CatalogIndexer.refresh", "tools/lens/process_worker.py::_inputs", "tools/lens/process_worker.py::_reuse", "tools/lens/process_worker.py::analyze", "tools/lens/process_worker.py::invoke", "tools/lens/projections.py::build", "tools/lens/projections.py::project_documents"],
+      "requirements": ["lens_index_process"]
+    },
+    {
+      "id": "lens_catalog_sql",
+      "title": "Поиск по индексу SQLite",
+      "sources": ["tools/admin.py::Store.__init__", "tools/lens/catalog_query.py::query_page", "tools/lens/catalog_sql.py::prepare", "tools/lens/catalog_sql.py::replace", "tools/lens/catalog_sql.py::select_documents", "tools/lens/index_store.py::IndexStore.finish", "tools/lens/index_store.py::IndexStore.read", "tools/lens/organization.py::search"],
+      "requirements": ["lens_catalog_sql"]
+    },
+    {
+      "id": "lens_benchmark",
+      "title": "Проверка производительности каталога",
+      "sources": ["tools/benchmarks/catalog.py::benchmark", "tools/benchmarks/catalog.py::build_projects", "tools/benchmarks/catalog.py::check_limits", "tools/benchmarks/catalog.py::main", "tools/benchmarks/catalog.py::measure"],
+      "requirements": ["lens_benchmark"]
     }
   ]
 }

@@ -4,6 +4,7 @@ import posixpath
 import re
 from xml.etree.ElementTree import ParseError
 
+from .core import MAX_EDGES, MAX_NODES
 from .pkg_data import Inventory, check, version_matches
 from .pkg_docker import docker, link_usage
 from .pkg_exports import dependencies, sbom
@@ -135,8 +136,9 @@ def search(snapshot, query="", *, profile=None, ecosystem=None, version=None, ow
         raise ValueError("Слишком длинный запрос")
     try:
         check(snapshot["schema"] == "atlas-scan/1")
+        check(len(snapshot["nodes"]) <= MAX_NODES and len(snapshot["edges"]) <= MAX_EDGES)
         nodes = {node["id"]: node for node in snapshot["nodes"]}
-        check(len(nodes) == len(snapshot["nodes"]) and len(nodes) <= 60000)
+        check(len(nodes) == len(snapshot["nodes"]))
         incoming = defaultdict(list)
         for edge in snapshot["edges"]:
             if edge["kind"] in {"declares", "installs", "includes", "inherits", "copies", "depends",
